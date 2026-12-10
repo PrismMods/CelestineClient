@@ -377,9 +377,11 @@ hasn't reviewed.
   - `FINAL_NO_AUTO_UPDATE=1` turns off auto-update. The old
     `AMM_NO_AUTO_UPDATE` still works.
   - **The bundled backend is `final` too.** On macOS it lives at
-    `FINAL.app/Contents/Helpers/final`, not in `Contents/MacOS`: APFS is
-    case-insensitive by default, so `final` would collide with the shell
-    binary `Contents/MacOS/FINAL`.
+    `FINAL.app/Contents/Helpers/final-arm64` and `final-x86_64` (two thin
+    binaries; `lipo` breaks a Dart exe's appended snapshot), not in
+    `Contents/MacOS`: APFS is case-insensitive by default, so `final` would
+    collide with the shell binary `Contents/MacOS/FINAL`. The shell picks
+    one per slice at compile time.
 
 ## Repository rename (done 2026-12-10)
 
@@ -467,9 +469,9 @@ How installed copies update today, and what the new bundle must satisfy:
   - The Swift shell builds universal for almost nothing.
   - `amm` is per-architecture (`dart compile exe`). In v2.1.2,
     `amm-darwin-arm64` is 7.75MB and `amm-darwin-x64` is 8.10MB, so joining
-    them with `lipo` gives about 15.9MB, and the app about 16.5MB.
+    them side by side (not `lipo`) gives about 15.9MB, and the app about 16.5MB.
   - **Decided (owner): one universal app.** The Swift shell is built for both
-    architectures, and `amm` is joined with `lipo`. It ships as the one
+    architectures, and both thin `amm` builds ship side by side. It ships as the one
     `Installer-macos.zip`, so nothing changes for old clients.
   - Per-architecture zips at about 8.5MB each were considered and dropped:
     they'd need a universal transition zip as well.

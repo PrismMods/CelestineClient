@@ -1,7 +1,9 @@
 #!/bin/bash
 # Builds build/FINAL.app.
 #   build.sh --amm-arm64 <final binary> [--amm-x64 <final binary>]
-# Without --amm-x64 the bundled backend is arm64 only (local development; CI passes both).
+# The backends ship as thin Helpers/final-arm64 and Helpers/final-x86_64 (never lipo a Dart exe:
+# it breaks the appended snapshot). Without --amm-x64 only the arm64 one ships (local development;
+# CI passes both).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -27,12 +29,9 @@ done
 lipo -create "$tmp/FINAL-arm64" "$tmp/FINAL-x86_64" -output "$app/Contents/MacOS/FINAL"
 
 # Helpers/, not MacOS/: APFS is case-insensitive, so MacOS/final would be MacOS/FINAL.
-if [ -n "$x64" ]; then
-  lipo -create "$arm" "$x64" -output "$app/Contents/Helpers/final"
-else
-  cp "$arm" "$app/Contents/Helpers/final"
-fi
-chmod +x "$app/Contents/Helpers/final"
+cp "$arm" "$app/Contents/Helpers/final-arm64"
+[ -z "$x64" ] || cp "$x64" "$app/Contents/Helpers/final-x86_64"
+chmod +x "$app"/Contents/Helpers/final-*
 
 cp -R "$root/app/web" "$app/Contents/Resources/web"
 rm -f "$app/Contents/Resources/web/mock.js"
@@ -45,6 +44,6 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$set" -o "$app/Contents/Resources/AppIcon.icns"
 
-codesign --force -s - "$app/Contents/Helpers/final"   # lipo output is unsigned; Helpers/ is not covered by --deep
+for h in "$app"/Contents/Helpers/final-*; do codesign --force -s - "$h"; done   # Helpers/ is not covered by --deep
 codesign --force --deep -s - "$app"
 echo "built $app ($version)"

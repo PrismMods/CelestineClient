@@ -5,6 +5,12 @@ import WebKit
 
 let smoke = CommandLine.arguments.contains("--smoke")
 let env = ProcessInfo.processInfo.environment
+// One thin Dart backend per slice: lipo would break the snapshot appended to a Dart exe.
+#if arch(arm64)
+let helper = "Contents/Helpers/final-arm64"
+#else
+let helper = "Contents/Helpers/final-x86_64"
+#endif
 
 final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate,
                    WKUIDelegate, WKScriptMessageHandler {
@@ -16,6 +22,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     var loaded = false
     var queued: [String] = []   // JS held back until the page has loaded
     var partial = Data()        // the unfinished last line of backend stdout
+    var posted = false          // --smoke: the page has sent its first request
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let cfg = WKWebViewConfiguration()
@@ -42,7 +49,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
 
     func startBackend() {
         backend.executableURL = env["FINAL_AMM"].map { URL(fileURLWithPath: $0) }
-            ?? Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/final")
+            ?? Bundle.main.bundleURL.appendingPathComponent(helper)
         backend.arguments = ["backend"]
         backend.environment = env.merging(["FINAL_SHELL_PID": String(getpid())]) { $1 }
         backend.standardInput = toBackend
@@ -60,6 +67,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         backend.terminationHandler = { [unowned self] p in
             // Let the last stdout chunks arrive first.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                if smoke { exit(1) }   // the backend must outlive the smoke test
                 if p.terminationStatus == 0 { NSApp.terminate(nil) }
                 else { self.run("window.amm.backendDied(\(p.terminationStatus))") }
             }
@@ -76,6 +84,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
             let line = String(decoding: partial[partial.startIndex..<nl], as: UTF8.self)
             partial.removeSubrange(partial.startIndex...nl)
             if !line.isEmpty { run("window.amm.receive(\(line))") }  // a JSON object is a JS literal
+            if smoke && posted { exit(0) }   // a backend line after the first request: the reply
         }
     }
 
@@ -90,7 +99,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     }
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-        if smoke { exit(0) }   // the page posted a request: the round trip starts
+        posted = true
         if let s = m.body as? String, backend.isRunning {
             try? toBackend.fileHandleForWriting.write(contentsOf: Data((s + "\n").utf8))
         }
