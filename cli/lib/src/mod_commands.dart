@@ -106,7 +106,7 @@ List<String> _searchRow(CatalogEntry e) {
   final games = e.gameVersions;
   return [
     e.slug,
-    e.theirs?.version ?? e.ours?.version ?? '-',
+    e.theirs?.version ?? e.ours?.version ?? e.tuf?.version ?? '-',
     games.isEmpty ? '-' : games.join(', '),
     loaders,
     e.source.label,
@@ -114,10 +114,12 @@ List<String> _searchRow(CatalogEntry e) {
   ];
 }
 
-/// The mod's name and summary, flagged when it needs a particular loader.
+/// The mod's name and summary, flagged when it needs a particular loader or
+/// can't be installed by amm.
 String describe(CatalogEntry e) =>
     '${e.name}${e.summary.isEmpty ? '' : ' — ${e.summary}'}'
-    '${e.jalib ? '  [JALib: MelonLoader on macOS only]' : ''}';
+    '${e.jalib ? '  [JALib: MelonLoader on macOS only]' : ''}'
+    '${e.tuf?.installable == false ? '  [no direct download]' : ''}';
 
 /// Where [f]'s game takes mods.
 ModTarget targetFor(GameFacts f) => ModTarget(

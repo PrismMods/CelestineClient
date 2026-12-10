@@ -12,6 +12,7 @@ export 'src/models.dart';
 export 'src/net.dart';
 export 'src/record.dart';
 export 'src/release.dart';
+export 'src/tuf.dart';
 export 'src/platform/game_paths.dart';
 export 'src/platform/steam_config.dart';
 export 'src/version.dart';

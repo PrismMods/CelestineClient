@@ -101,13 +101,68 @@ void main() {
   });
 
   test('Catalog.load keeps working when one source fails', () async {
-    httpClient = MockClient((req) async => req.url.host == 'modlist.org'
-        ? http.Response('x', 500)
-        : http.Response(modsJson, 200));
+    httpClient = MockClient((req) async => switch (req.url.host) {
+          'modlist.org' => http.Response('x', 500),
+          'api.tuforums.com' => http.Response('{"mods":[],"hasMore":false}', 200),
+          _ => http.Response(modsJson, 200),
+        });
     final c = await Catalog.load();
     expect(c.entries.map((e) => e.slug), ['quartz']);
     expect(c.warnings, hasLength(1));
     expect(c.warnings.single, startsWith('modlist.org unreachable: '));
+  });
+
+  Map<String, dynamic> tufJson(String slug, {String? url, String? deprecated}) => {
+        'slug': slug,
+        'name': slug.toUpperCase(),
+        'version': '1.0',
+        'description': '**Bold** first line\nmore',
+        'downloadUrl': url,
+        'creatorUsername': 'me',
+        'downloadCount': 7,
+        'deprecatedAfter': deprecated,
+      };
+
+  test('TUF adds only mods the others lack, by slug or name', () {
+    final c = Catalog.merge(ours, [theirs('x')], [], [
+      TufMod.fromJson(tufJson('quartz')),
+      TufMod.fromJson(tufJson('jrp')..['name'] = 'X'),
+      TufMod.fromJson(tufJson('gone', deprecated: '2026-01-01')),
+      TufMod.fromJson(tufJson('fresh', url: 'https://g/r/f.zip')),
+    ]);
+    expect(c.entries.map((e) => e.slug), ['fresh', 'old', 'quartz', 'x']);
+    final f = c.find('fresh')!;
+    expect(f.source, Source.tuf);
+    expect(f.source.label, 'TUF');
+    expect(f.summary, 'Bold first line');
+    expect(f.author, 'me');
+    expect(f.downloads, 7);
+  });
+
+  test('TUF entries are installable only from a zip or TUF CDN link', () {
+    bool ok(String? u) => TufMod.fromJson(tufJson('a', url: u)).installable;
+    expect(ok('https://github.com/o/r/releases/download/v1/A.zip'), isTrue);
+    expect(ok('https://api.tuforums.com/cdn/0f3a'), isTrue);
+    expect(ok('https://github.com/o/r/releases/tag/v1'), isFalse);
+    expect(ok('http://x/a.zip'), isFalse);
+    expect(ok(null), isFalse);
+  });
+
+  test('TufClient.fetchAll pages until hasMore is false', () async {
+    final offsets = <String>[];
+    httpClient = MockClient((req) async {
+      final o = req.url.queryParameters['offset']!;
+      offsets.add(o);
+      return http.Response(
+          jsonEncode({
+            'mods': [tufJson('m$o'), tufJson('Bad Slug')],
+            'hasMore': o == '0',
+          }),
+          200);
+    });
+    final mods = await TufClient.fetchAll();
+    expect(offsets, ['0', '100']);
+    expect(mods.map((m) => m.slug), ['m0', 'm100']);
   });
 
   test('Catalog.load throws when both fail', () async {

@@ -164,7 +164,21 @@ class ModOps {
         version: ours.resolvedVersion(isGameV2: t.isV2, isMelonLoader: t.melon),
       );
     }
-    final theirs = e.theirs!;
+    final theirs = e.theirs;
+    if (theirs == null) {
+      // TUF lists UMM mods with a single download for every loader.
+      final tuf = e.tuf!;
+      if (!tuf.installable) {
+        throw ModOpsException("${e.slug} has no direct download on TUF; get it "
+            'from ${tuf.downloadUrl ?? tuf.projectUrl ?? 'tuforums.com'}.');
+      }
+      return (
+        url: tuf.downloadUrl!,
+        modsDir: t.melon ? melonDir : umm,
+        melonNative: false,
+        version: tuf.version,
+      );
+    }
     final l = theirs.loaders;
     String loader;
     String modsDir;

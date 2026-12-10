@@ -96,6 +96,21 @@ void main() {
       expect(File(p.join(game, 'Mods', 'Folder', 'M.dll')).existsSync(), isTrue);
     });
 
+    test('installs a TUF zip into the mods folder; refuses a page link', () async {
+      final c = Catalog.merge([], [], [], const [
+        TufMod(slug: 'tz', name: 'TZ', version: '2', downloadUrl: 'https://g/tz.zip'),
+        TufMod(slug: 'tp', name: 'TP', downloadUrl: 'https://github.com/o/r/releases/tag/v1'),
+      ]);
+      final e = await ModOps.install(c.find('tz')!, target(melon: true));
+      expect(requested.last.toString(), 'https://g/tz.zip');
+      expect(e.source, 'TUF');
+      expect(e.version, '2');
+      expect(e.paths, ['UMMMods/Folder']);
+      expect(() => ModOps.install(c.find('tp')!, target()),
+          throwsA(isA<ModOpsException>().having((x) => x.message, 'message',
+              contains('no direct download on TUF'))));
+    });
+
     test('refuses jalib on UMM', () {
       expect(
           ModOps.install(catalog.find('j')!, target()),

@@ -1,14 +1,17 @@
 import 'mod_registry.dart';
 import 'modlist.dart';
+import 'tuf.dart';
 
 enum Source {
-  modsJson,
-  modlist;
+  modsJson('mods.json'),
+  modlist('modlist.org'),
+  tuf('TUF');
 
-  String get label => this == Source.modsJson ? 'mods.json' : 'modlist.org';
+  final String label;
+  const Source(this.label);
 }
 
-/// One installable mod, from mods.json and/or modlist.org.
+/// One installable mod, from mods.json and/or modlist.org, or else TUF.
 class CatalogEntry {
   final String slug;
   final String name;
@@ -17,20 +20,27 @@ class CatalogEntry {
   final Mod? ours;
   final ModlistMod? theirs;
 
-  CatalogEntry({required this.ours, required this.theirs})
-      : slug = (ours?.slug ?? theirs!.slug).toLowerCase(),
-        name = ours?.id ?? theirs!.name,
+  /// Set only for a mod neither mods.json nor modlist.org lists.
+  final TufMod? tuf;
+
+  CatalogEntry({required this.ours, required this.theirs, this.tuf})
+      : slug = (ours?.slug ?? theirs?.slug ?? tuf!.slug).toLowerCase(),
+        name = ours?.id ?? theirs?.name ?? tuf!.name,
         summary = (theirs?.summary ?? '').isNotEmpty
             ? theirs!.summary
-            : ours?.summary ?? '',
-        source = ours != null ? Source.modsJson : Source.modlist;
+            : ours?.summary ?? tuf?.summary ?? '',
+        source = ours != null
+            ? Source.modsJson
+            : theirs != null
+                ? Source.modlist
+                : Source.tuf;
 
   bool get jalib => ours?.jalib ?? false;
   List<String> get dependencies => theirs?.dependencies ?? const [];
 
-  // Card details only modlist.org has; absent for mods.json-only entries.
-  String? get author => theirs?.author;
-  int? get downloads => theirs?.downloads;
+  // Card details from modlist.org or TUF; absent for mods.json-only entries.
+  String? get author => theirs?.author ?? tuf?.author;
+  int? get downloads => theirs?.downloads ?? tuf?.downloads;
   List<String> get categories => theirs?.categories ?? const [];
   String? get logo => theirs?.logo;
 
@@ -63,8 +73,10 @@ class Catalog {
   /// in UMMMods/, and a second one starts UMM twice and crashes the game.
   static const compatPlugins = {'ummcompat', 'ummcompatrevival'};
 
+  /// [tuf] only adds mods the other two don't list, matched by slug or name,
+  /// and drops the ones TUF marks deprecated.
   static Catalog merge(List<Mod> ours, List<ModlistMod> theirs,
-      [List<String> warnings = const []]) {
+      [List<String> warnings = const [], List<TufMod> tuf = const []]) {
     final bySlug = {
       for (final t in theirs)
         if (!compatPlugins.contains(t.slug.toLowerCase())) t.slug.toLowerCase(): t
@@ -73,11 +85,22 @@ class Catalog {
       for (final o in ours)
         CatalogEntry(ours: o, theirs: bySlug.remove(o.slug.toLowerCase())),
       for (final t in bySlug.values) CatalogEntry(ours: null, theirs: t),
-    ]..sort((a, b) => a.slug.compareTo(b.slug));
+    ];
+    final known = {
+      for (final e in entries) ...[e.slug, e.name.toLowerCase()]
+    };
+    for (final t in tuf) {
+      if (t.deprecated || compatPlugins.contains(t.slug.toLowerCase())) continue;
+      final (s, n) = (t.slug.toLowerCase(), t.name.toLowerCase());
+      if (known.contains(s) || known.contains(n)) continue;
+      known.addAll([s, n]);
+      entries.add(CatalogEntry(ours: null, theirs: null, tuf: t));
+    }
+    entries.sort((a, b) => a.slug.compareTo(b.slug));
     return Catalog(entries, warnings);
   }
 
-  /// Fetches both sources at once; one failing becomes a warning.
+  /// Fetches all three sources at once; one failing becomes a warning.
   static Future<Catalog> load() async {
     Future<(T?, String?)> attempt<T>(Future<T> f, String name) async {
       try {
@@ -90,13 +113,16 @@ class Catalog {
     final results = await Future.wait([
       attempt(ModRegistry.fetch(), 'mods.json'),
       attempt(ModlistClient.fetchAll(), 'modlist.org'),
+      attempt(TufClient.fetchAll(), 'tuforums.com'),
     ]);
     final (mine, mineErr) = results[0] as (List<Mod>?, String?);
     final (their, theirErr) = results[1] as (List<ModlistMod>?, String?);
-    if (mine == null && their == null) {
-      throw ModRegistryException('$mineErr\n$theirErr');
+    final (tuf, tufErr) = results[2] as (List<TufMod>?, String?);
+    if (mine == null && their == null && tuf == null) {
+      throw ModRegistryException('$mineErr\n$theirErr\n$tufErr');
     }
-    return merge(mine ?? const [], their ?? const [], [?theirErr, ?mineErr]);
+    return merge(mine ?? const [], their ?? const [],
+        [?theirErr, ?mineErr, ?tufErr], tuf ?? const []);
   }
 
   CatalogEntry? find(String slug) {
