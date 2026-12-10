@@ -22,8 +22,10 @@ void main() {
       ..createSync(recursive: true)
       ..writeAsStringSync('x');
     (AmmRecord()
-          ..mods['foo'] =
-              const RecordEntry(source: 'mods.json', paths: ['Mods/Foo']))
+          ..mods['foo'] = const RecordEntry(
+            source: 'mods.json',
+            paths: ['Mods/Foo'],
+          ))
         .save(game);
 
     expect(await remove(env.ctx(), ['foo']), 0);

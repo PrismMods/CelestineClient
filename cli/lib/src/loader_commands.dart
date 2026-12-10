@@ -154,6 +154,7 @@ void printStatus(Ctx c, GameFacts f, Method current) {
   final missing = missingLoaderFiles(f);
   final launch = SteamConfig.launchOptionsSet();
   final archived = ModStore.scanArchived().length;
+  final queued = PendingQueue.load(f.gamePath).length;
   final rows = [
     ('Game:', f.gamePath),
     (
@@ -186,6 +187,8 @@ void printStatus(Ctx c, GameFacts f, Method current) {
       '${ModStore.scanInstalled().length} installed'
           '${archived > 0 ? ', $archived archived' : ''}',
     ),
+    if (queued > 0)
+      ('Queued:', '$queued change(s) for when the game closes (amm pending)'),
   ];
   final w = rows.map((r) => r.$1.length).reduce((a, b) => a > b ? a : b);
   for (final (label, value) in rows) {

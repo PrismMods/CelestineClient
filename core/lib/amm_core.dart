@@ -10,6 +10,7 @@ export 'src/modlist.dart';
 export 'src/mod_store.dart';
 export 'src/models.dart';
 export 'src/net.dart';
+export 'src/pending.dart';
 export 'src/record.dart';
 export 'src/release.dart';
 export 'src/tuf.dart';

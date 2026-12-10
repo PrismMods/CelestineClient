@@ -1,0 +1,64 @@
+import 'dart:io';
+
+import 'package:amm/src/context.dart';
+import 'package:amm/src/history_commands.dart';
+import 'package:amm/src/mod_commands.dart';
+import 'package:amm/src/pending_commands.dart';
+import 'package:amm_core/amm_core.dart';
+import 'package:test/test.dart';
+
+import 'helpers.dart';
+
+void main() {
+  late TestEnv env;
+  late String game;
+  setUp(() {
+    env = testEnv();
+    game = env.game.path;
+    File('$game/Mods/Foo/Foo.dll')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('x');
+    (AmmRecord()
+          ..mods['foo'] = const RecordEntry(
+            source: 'mods.json',
+            paths: ['Mods/Foo'],
+          ))
+        .save(game);
+  });
+
+  Ctx ctx() => env.ctx(facts: env.facts(loader: LoaderKind.umm), yes: true);
+
+  test('mr while the game runs queues; apply runs it once closed', () async {
+    GameProcess.overrideRunning(true);
+    expect(await remove(ctx(), ['foo']), 0);
+    expect(env.sink.toString(), contains('`remove foo` is queued'));
+    expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isTrue);
+
+    env.sink.clear();
+    expect(await pending(ctx(), null), 0);
+    expect(env.sink.toString(), contains('1. remove foo'));
+
+    expect(await pending(ctx(), 'apply'), 1);
+    expect(env.sink.toString(), contains('ADOFAI is still running.'));
+    expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isTrue);
+
+    GameProcess.overrideRunning(false);
+    expect(await pending(ctx(), 'apply'), 0);
+    expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isFalse);
+    expect(PendingQueue.load(game), isEmpty);
+  });
+
+  test('clear empties the queue', () async {
+    PendingQueue.add(game, const PendingOp('upgrade', []));
+    expect(await pending(ctx(), 'clear'), 0);
+    expect(PendingQueue.load(game), isEmpty);
+  });
+
+  test('revert refuses while the game runs', () async {
+    expect(await remove(ctx(), ['foo']), 0);
+    GameProcess.overrideRunning(true);
+    expect(await revert(ctx(), '1'), 1);
+    expect(env.sink.toString(), contains('Close ADOFAI first'));
+    expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isFalse);
+  });
+}

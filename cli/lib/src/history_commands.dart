@@ -24,9 +24,13 @@ Future<int> history(Ctx c) async {
       TxStatus.reverted => '  (undone)',
       TxStatus.open => '  (incomplete: revert it to clean up)',
     };
-    c.out.line('${'${i + 1}'.padLeft(3)}  ${_when(t.created)}  ${t.description}$state');
+    c.out.line(
+      '${'${i + 1}'.padLeft(3)}  ${_when(t.created)}  ${t.description}$state',
+    );
   }
-  c.out.line('Undo with `amm revert <number>`; later changes are undone with it.');
+  c.out.line(
+    'Undo with `amm revert <number>`; later changes are undone with it.',
+  );
   return 0;
 }
 
@@ -34,6 +38,10 @@ Future<int> history(Ctx c) async {
 Future<int> revert(Ctx c, String which) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
+  if (GameProcess.isRunning()) {
+    c.out.log(LogLevel.error, 'Close ADOFAI first, then undo.');
+    return 1;
+  }
   final all = Journal.list(f.gamePath);
   final n = which.length < 6 ? int.tryParse(which) : null;
   final target = n != null
@@ -45,7 +53,7 @@ Future<int> revert(Ctx c, String which) async {
   }
   final todo = [
     for (final t in all)
-      if (t.id.compareTo(target.id) >= 0 && t.status != TxStatus.reverted) t
+      if (t.id.compareTo(target.id) >= 0 && t.status != TxStatus.reverted) t,
   ];
   if (todo.isEmpty) {
     c.out.line('"${target.description}" is already undone.');

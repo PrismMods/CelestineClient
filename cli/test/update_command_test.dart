@@ -106,8 +106,11 @@ void main() {
   });
 
   test('update refuses a release that lists no checksum', () async {
-    release('v99.0.0', {ammAsset()!: utf8.encode(runs)},
-        digests: {ammAsset()!: null});
+    release(
+      'v99.0.0',
+      {ammAsset()!: utf8.encode(runs)},
+      digests: {ammAsset()!: null},
+    );
     expect(await update(env.ctx()), 1);
     expect(bin.readAsStringSync(), 'old');
     expect(env.sink.toString(), contains('lists no checksum for amm'));

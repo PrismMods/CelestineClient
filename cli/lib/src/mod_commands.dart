@@ -3,6 +3,7 @@ import 'package:path/path.dart' as p;
 
 import 'context.dart';
 import 'loader_commands.dart' show gameFound;
+import 'pending_commands.dart';
 
 /// `amm default [ml|native|rosetta]`.
 Future<int> setDefault(Ctx c, String? value) async {
@@ -203,6 +204,8 @@ Future<int> modinstall(
 }) async {
   final f = await _readyGame(c);
   if (f == null) return 1;
+  final op = PendingOp('install', slugs, beta: beta, branch: branch);
+  if (queueIfRunning(c, f.gamePath, op)) return 0;
   final cat = await c.catalog();
   for (final w in cat.warnings) {
     c.out.line(w);
@@ -255,6 +258,8 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
       ? 'Archive ${slugs.length} mod(s): $list? You can restore them in the GUI.'
       : 'Delete ${slugs.length} mod(s): $list?';
   if (!c.out.confirm(question, yes: c.yes)) return 1;
+  final op = PendingOp('remove', slugs, keep: keep);
+  if (queueIfRunning(c, f.gamePath, op)) return 0;
   final record = AmmRecord.load(f.gamePath);
   var failed = false;
   for (final s in slugs) {
@@ -277,6 +282,7 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
 Future<int> upgrade(Ctx c, List<String> slugs) async {
   final f = await _readyGame(c);
   if (f == null) return 1;
+  if (queueIfRunning(c, f.gamePath, PendingOp('upgrade', slugs))) return 0;
   final cat = await c.catalog();
   for (final w in cat.warnings) {
     c.out.line(w);
