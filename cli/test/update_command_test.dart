@@ -3,6 +3,7 @@ import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:amm/src/config.dart';
+import 'package:amm/src/gui_launch.dart';
 import 'package:amm/src/update_command.dart';
 import 'package:amm_core/amm_core.dart';
 import 'package:http/http.dart' as http;
@@ -17,6 +18,7 @@ final notMac = Platform.isMacOS ? false : 'macOS GUI';
 final notLinux = Abi.current() == Abi.linuxX64 ? false : 'Linux x64 GUI';
 
 void main() {
+  moveThenUpdate();
   late TestEnv env;
   late File bin;
   setUp(() {
@@ -352,5 +354,44 @@ void main() {
     expect(await setAutoUpdate(env.ctx(), 'off'), 0);
     expect(Config.load(env: env.configEnv).autoUpdate, isFalse);
     expect(await setAutoUpdate(env.ctx(), 'maybe'), 2);
+  });
+}
+
+void moveThenUpdate() {
+  test('update right after the move writes final, not a new amm', () async {
+    final env = testEnv();
+    final amm = File('${env.tmp.path}/bin/amm')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('old');
+    final exe = ammExecutable, apps = appFolders;
+    ammExecutable = () => amm.path;
+    appFolders = () => ['${env.tmp.path}/none'];
+    addTearDown(() {
+      ammExecutable = exe;
+      appFolders = apps;
+    });
+    expect(moveToFinal((_) {}), isTrue);
+    final bytes = utf8.encode(runs);
+    httpClient = MockClient((req) async {
+      if (req.url.host == 'api.github.com') {
+        return http.Response(
+          jsonEncode({
+            'tag_name': 'v99.0.0',
+            'assets': [
+              {
+                'name': ammAsset(),
+                'browser_download_url': 'https://dl/x',
+                'digest': 'sha256:${sha256Hex(bytes)}',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response.bytes(bytes, 200);
+    });
+    expect(await update(env.ctx()), 0);
+    expect(File('${env.tmp.path}/bin/final').readAsStringSync(), runs);
+    expect(File('${env.tmp.path}/bin/amm').existsSync(), isFalse);
   });
 }
