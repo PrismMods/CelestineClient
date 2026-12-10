@@ -26,11 +26,16 @@ Future<GameFacts> _game(Ctx c) async {
 final Map<String, Query> queries = {
   // Exactly what would be sent, already redacted.
   'reportPreview': (c, a) async {
-    final r = await collectReport(
-      c,
-      note: a['note'] as String? ?? '',
-      discord: a['discord'] as String? ?? '',
-    );
+    final Report r;
+    try {
+      r = await collectReport(
+        c,
+        note: a['note'] as String? ?? '',
+        discord: a['discord'] as String? ?? '',
+      );
+    } catch (_) {
+      throw 'Could not collect the report.';
+    }
     return {'meta': r.meta, 'logs': r.logs};
   },
   // GitHub being unreachable is not an error: there is just nothing newer.

@@ -46,14 +46,24 @@ class Report {
     final h = home.replaceFirst(RegExp(r'/+$'), '');
     if (h.isNotEmpty) {
       r = r.replaceAll(
-        RegExp('${RegExp.escape(h)}(?!$_word)', unicode: true),
+        RegExp(
+          '${RegExp.escape(h)}(?!$_word)',
+          unicode: true,
+          caseSensitive: false,
+        ),
         '~',
       );
     }
     r = r.replaceAll(RegExp(r'userdata/\d+'), 'userdata/<steamid>');
+    // A SteamID64: 17 digits starting 7656119, not inside a longer number.
+    r = r.replaceAll(RegExp(r'(?<!\d)7656119\d{10}(?!\d)'), '<steamid>');
     if (user.isNotEmpty) {
       r = r.replaceAll(
-        RegExp('(?<!$_word)${RegExp.escape(user)}(?!$_word)', unicode: true),
+        RegExp(
+          '(?<!$_word)${RegExp.escape(user)}(?!$_word)',
+          unicode: true,
+          caseSensitive: false,
+        ),
         '<user>',
       );
     }
@@ -225,7 +235,11 @@ class Report {
             body: body,
           )
           .timeout(const Duration(seconds: 30));
-    } on SocketException {
+    } on FormatException {
+      // A malformed endpoint is as good as none.
+      throw const ReportException(ReportFailure.notSetUp);
+    } on IOException {
+      // Socket, TLS and certificate errors; their text may name the host.
       throw const ReportException(ReportFailure.offline);
     } on http.ClientException {
       throw const ReportException(ReportFailure.offline);

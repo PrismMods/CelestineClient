@@ -10,6 +10,8 @@ import 'context.dart';
 String reportUrl = reportEndpoint;
 Map<String, String>? reportEnv;
 
+const _collectFailed = 'Could not collect the report.';
+
 /// The failure marker a job logs: the UI matches `failure:<name>` and shows
 /// its own translated text.
 String failureMarker(ReportFailure f) => 'failure:${f.name}';
@@ -45,7 +47,13 @@ Future<int> report(Ctx c, {String note = '', String discord = ''}) async {
     c.out.log(LogLevel.error, failureText(ReportFailure.notSetUp));
     return 1;
   }
-  final r = await collectReport(c, note: note, discord: discord);
+  final Report r;
+  try {
+    r = await collectReport(c, note: note, discord: discord);
+  } catch (_) {
+    c.out.log(LogLevel.error, _collectFailed);
+    return 1;
+  }
   c.out.line(previewText(r));
   if (!c.out.confirm('Send this report to the developer?', yes: c.yes)) {
     c.out.line('Not sent.');
@@ -58,18 +66,31 @@ Future<int> report(Ctx c, {String note = '', String discord = ''}) async {
   } on ReportException catch (e) {
     c.out.log(LogLevel.error, failureText(e.failure));
     return 1;
+  } catch (_) {
+    c.out.log(LogLevel.error, failureText(ReportFailure.server));
+    return 1;
   }
 }
 
 /// The GUI's Send button: no prompt, the user's click is the consent.
 Future<int> reportSend(Ctx c, {String note = '', String discord = ''}) async {
+  final Report r;
   try {
-    final r = await collectReport(c, note: note, discord: discord);
+    r = await collectReport(c, note: note, discord: discord);
+  } catch (_) {
+    c.out.log(LogLevel.error, _collectFailed);
+    return 1;
+  }
+  try {
     final id = await Report.send(r, endpoint: reportUrl);
     c.out.log(LogLevel.ok, 'Report sent. Your report ID is $id.');
     return 0;
   } on ReportException catch (e) {
     c.out.log(LogLevel.error, failureMarker(e.failure));
+    return 1;
+  } catch (_) {
+    // Error text can name the host; log only the marker.
+    c.out.log(LogLevel.error, failureMarker(ReportFailure.server));
     return 1;
   }
 }
@@ -106,6 +127,9 @@ Future<int> reportSave(
     return 1;
   } on FileSystemException catch (e) {
     c.out.log(LogLevel.error, 'Could not save the report: ${e.message}');
+    return 1;
+  } catch (_) {
+    c.out.log(LogLevel.error, _collectFailed);
     return 1;
   }
 }

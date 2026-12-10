@@ -183,4 +183,120 @@ void main() {
       expect(e.failure, ReportFailure.notSetUp);
     }
   });
+
+  test('redact covers other homes, cases, and steam ids', () {
+    String r(String s, {String home = '/Users/Ann', String user = 'Ann'}) =>
+        Report.redact(s, home: home, user: user);
+    expect(r('/Users/Ann/x', home: '/Users/Ann/'), '~/x');
+    expect(r('/home/bob/x y', home: '/home/bob', user: 'bob'), '~/x y');
+    expect(r(r'C:\Users\Ann\x'), r'C:\Users\<user>\x');
+    expect(r('/Users/ann/x USER ANN.'), '~/x USER <user>.');
+    expect(r('/s/userdata/123456/c'), '/s/userdata/<steamid>/c');
+    expect(
+      r('id 76561198012345678 and 176561198012345678 x'),
+      'id <steamid> and 176561198012345678 x',
+    );
+  });
+
+  test('collect redacts every surface', () async {
+    final home = '${tmp.path}/home/hong';
+    final game = '$home/game';
+    GamePaths.overrideGamePath(game);
+    SteamConfig.overrideRoots(['$home/steam']);
+    File('$home/steam/userdata/1/config/localconfig.vdf')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { '
+        '"977950" { "LaunchOptions" "$home/hong/setup_helper.sh %command%" } '
+        '} } } } }',
+      );
+    File('$game/Mods/Foo/Foo.dll')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('x');
+    (AmmRecord()
+          ..mods['foo'] = RecordEntry(
+            source: '$home/hong/mods.json',
+            version: '1',
+            paths: const ['Mods/Foo'],
+          ))
+        .save(game);
+    File('$game/.adofai-archive/bar/_archive.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        jsonEncode({
+          'name': 'Bar',
+          'slug': 'bar',
+          'items': [
+            {'origin': '$home/hong/Bar', 'payload': 'Bar'},
+          ],
+          'record': RecordEntry(
+            source: '$home/hong/src',
+            paths: const ['Mods/Bar'],
+          ).toJson(),
+        }),
+      );
+    PendingQueue.save(game, [
+      PendingOp('install', ['$home/hong/x.zip', 'hong']),
+    ]);
+    Journal.begin(game, 'Install from $home/hong/x').commit();
+    File('$game/MelonLoader/Latest.log')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('loading $home/hong/a as hong');
+    LoadReport.pathsOverride = ['$game/MelonLoader/Latest.log'];
+    File('$home/Library/Logs/7th Beat Games/A Dance of Fire and Ice/Player.log')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        'C:\\Users\\hong\\x 76561198012345678 HONG $home/hong/y',
+      );
+    final r = await Report.collect(
+      facts: GameFacts(
+        os: 'macos',
+        found: true,
+        gamePath: game,
+        version: '3.4.0',
+        major: 3,
+        appleSilicon: true,
+        hasArm64Slice: true,
+        loader: LoaderKind.melonLoader,
+      ),
+      note: 'n hong',
+      discord: 'hong#1',
+      env: {'HOME': home, 'USER': 'hong'},
+    );
+    final all = jsonEncode({'m': r.meta, 'l': r.logs});
+    expect(all, isNot(contains(home)));
+    expect(all.toLowerCase(), isNot(contains('hong')));
+    expect(all, isNot(contains('76561198012345678')));
+    expect(r.logs['loader.log'], contains('~'));
+    expect(r.meta['launchOptions'], isNotNull);
+    expect((r.meta['mods'] as List), hasLength(2));
+    expect((r.meta['pending'] as List), hasLength(1));
+    expect((r.meta['history'] as List), hasLength(1));
+  });
+
+  Future<ReportFailure> failureAt(http.Client c, String endpoint) async {
+    try {
+      await Report.send(Report({}, {}), client: c, endpoint: endpoint);
+    } on ReportException catch (e) {
+      return e.failure;
+    }
+    throw StateError('did not fail');
+  }
+
+  test('send maps TLS errors and bad endpoints', () async {
+    expect(
+      await failureAt(
+        MockClient((_) async => throw const HandshakeException('host.test')),
+        'https://x.test/',
+      ),
+      ReportFailure.offline,
+    );
+    expect(
+      await failureAt(
+        MockClient((_) async => http.Response('', 200)),
+        'http://[',
+      ),
+      ReportFailure.notSetUp,
+    );
+  });
 }

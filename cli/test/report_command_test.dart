@@ -106,6 +106,41 @@ void main() {
     expect(await jobs['reportSave']!(env.ctx(), {'path': out}), 0);
     expect(File(out).existsSync(), isTrue);
   });
+
+  test('reportSend maps TLS and unexpected errors to markers only', () async {
+    final events = <String>[];
+    final c = env.ctx().copyWith(out: _Rec(events));
+    httpClient = MockClient(
+      (_) async => throw const HandshakeException('host.test'),
+    );
+    expect(await jobs['reportSend']!(c, {}), 1);
+    httpClient = MockClient((_) async => throw StateError('host.test'));
+    expect(await jobs['reportSend']!(c, {}), 1);
+    reportUrl = 'http://[';
+    expect(await jobs['reportSend']!(c, {}), 1);
+    expect(events, ['failure:offline', 'failure:server', 'failure:notSetUp']);
+  });
+
+  test('a collect error is a plain error, with no detail', () async {
+    final events = <String>[];
+    final c = env.ctx().copyWith(
+      out: _Rec(events),
+      facts: () async => throw StateError('/secret/host.test'),
+    );
+    expect(await jobs['reportSend']!(c, {}), 1);
+    expect(await jobs['reportSave']!(c, {}), 1);
+    expect(events.join(), isNot(contains('host.test')));
+    expect(events, hasLength(2));
+    expect(await report(c.copyWith(yes: true)), 1);
+  });
+
+  test('final report survives a TLS error', () async {
+    httpClient = MockClient(
+      (_) async => throw const HandshakeException('host.test'),
+    );
+    expect(await report(env.ctx(yes: true)), 1);
+    expect(env.sink.toString(), isNot(contains('host.test')));
+  });
 }
 
 class _Rec extends Out {
