@@ -5,6 +5,11 @@ import 'package:test/test.dart';
 import 'helpers.dart';
 
 void main() {
+  test('usage says final, not amm', () {
+    expect(usageText, contains('Usage: final '));
+    expect(RegExp(r'\bamm\b').hasMatch(usageText), isFalse);
+  });
+
   test('normalize maps -l, -s, mi', () {
     expect(normalize(['-l']), ['list']);
     expect(normalize(['-s', 'x']), ['search', 'x']);

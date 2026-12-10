@@ -9,7 +9,7 @@ String _when(DateTime t) {
   return '${l.year}-${two(l.month)}-${two(l.day)} ${two(l.hour)}:${two(l.minute)}';
 }
 
-/// `amm history`: the undoable changes, newest first, numbered for `revert`.
+/// `final history`: the undoable changes, newest first, numbered for `revert`.
 Future<int> history(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -29,12 +29,12 @@ Future<int> history(Ctx c) async {
     );
   }
   c.out.line(
-    'Undo with `amm revert <number>`; later changes are undone with it.',
+    'Undo with `final revert <number>`; later changes are undone with it.',
   );
   return 0;
 }
 
-/// `amm revert <number|id>`: undoes that change and every later one.
+/// `final revert <number|id>`: undoes that change and every later one.
 Future<int> revert(Ctx c, String which) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -48,7 +48,7 @@ Future<int> revert(Ctx c, String which) async {
       ? (n >= 1 && n <= all.length ? all[n - 1] : null)
       : all.where((t) => t.id == which).firstOrNull;
   if (target == null) {
-    c.out.log(LogLevel.error, 'No change "$which". See `amm history`.');
+    c.out.log(LogLevel.error, 'No change "$which". See `final history`.');
     return 1;
   }
   final todo = [

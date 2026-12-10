@@ -39,7 +39,7 @@ bool gameFound(Ctx c, GameFacts f) {
   return f.found;
 }
 
-/// `amm install [--ml|--native|--rosetta] [--dry-run]`. With a loader
+/// `final install [--ml|--native|--rosetta] [--dry-run]`. With a loader
 /// present it only prints the status.
 Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
   final f = await c.facts();
@@ -48,7 +48,7 @@ Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
     final current = currentMethod(f);
     printStatus(c, f, current);
     if (method != null && method != current) {
-      c.out.line('To switch, run: amm reinstall --${method.name}');
+      c.out.line('To switch, run: final reinstall --${method.name}');
     }
     return 0;
   }
@@ -68,7 +68,7 @@ Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
   }
 }
 
-/// `amm reinstall [--ml|--native|--rosetta] [--dry-run]`: the same loader
+/// `final reinstall [--ml|--native|--rosetta] [--dry-run]`: the same loader
 /// again, or a switch to another one.
 Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
   final f = await c.facts();
@@ -99,7 +99,7 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
     if (dryRun) {
       c.out.line(
         'Would uninstall ${current.name}; you then verify game files in Steam '
-        'and run `amm install --${target.name}`. Nothing changed (--dry-run).',
+        'and run `final install --${target.name}`. Nothing changed (--dry-run).',
       );
       return 0;
     }
@@ -116,7 +116,7 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
       'Verify game files in Steam to restore the arm64 slice: '
       'steam://validate/${SteamConfig.appId}',
     );
-    c.out.line('Then run: amm install --${target.name}');
+    c.out.line('Then run: final install --${target.name}');
     return 0;
   }
   // Resolve before uninstalling so a refusal changes nothing.
@@ -146,7 +146,7 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
   }
 }
 
-/// `amm uninstall`: removes the loader, leaves the mods where they are.
+/// `final uninstall`: removes the loader, leaves the mods where they are.
 Future<int> uninstall(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -164,7 +164,7 @@ Future<int> uninstall(Ctx c) async {
   return _uninstallCurrent(c, f, current);
 }
 
-/// `amm status`: reads the disk only.
+/// `final status`: reads the disk only.
 Future<int> status(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -172,7 +172,7 @@ Future<int> status(Ctx c) async {
   return 0;
 }
 
-/// `amm failed`: mods the last launch's loader logs say failed to load.
+/// `final failed`: mods the last launch's loader logs say failed to load.
 Future<int> failed(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -194,7 +194,7 @@ Future<int> failed(Ctx c) async {
   return 0;
 }
 
-/// What `amm status` prints, and `amm install` when a loader is already there.
+/// What `final status` prints, and `final install` when a loader is already there.
 void printStatus(Ctx c, GameFacts f, Method current) {
   final missing = missingLoaderFiles(f);
   final launch = SteamConfig.launchOptionsSet();
@@ -236,9 +236,9 @@ void printStatus(Ctx c, GameFacts f, Method current) {
           '${archived > 0 ? ', $archived archived' : ''}',
     ),
     if (queued > 0)
-      ('Queued:', '$queued change(s) for when the game closes (amm pending)'),
+      ('Queued:', '$queued change(s) for when the game closes (final pending)'),
     if (problems > 0)
-      ('Load problems:', '$problems in the last launch (amm failed)'),
+      ('Load problems:', '$problems in the last launch (final failed)'),
   ];
   final w = rows.map((r) => r.$1.length).reduce((a, b) => a > b ? a : b);
   for (final (label, value) in rows) {

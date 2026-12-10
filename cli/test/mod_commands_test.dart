@@ -180,7 +180,7 @@ void main() {
     expect(await modinstall(yesCtx(c), ['main', 'nope']), 1);
     expect(
       env.sink.toString(),
-      contains('Unknown mod(s): nope. Try `amm search`.'),
+      contains('Unknown mod(s): nope. Try `final search`.'),
     );
     expect(Directory('$game/UMMMods/main').existsSync(), isFalse);
   });
@@ -191,7 +191,7 @@ void main() {
     expect(await modinstall(yesCtx(c, f: f), ['main']), 1);
     expect(
       env.sink.toString(),
-      contains('No mod loader installed. Run `amm install` first.'),
+      contains('No mod loader installed. Run `final install` first.'),
     );
   });
 
@@ -345,7 +345,7 @@ void main() {
     expect(await upgrade(yesCtx(c), ['a']), 0);
     expect(
       env.sink.toString(),
-      contains("a is not installed (or amm can't tell where it came from)."),
+      contains("a is not installed (or final can't tell where it came from)."),
     );
   });
 

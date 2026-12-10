@@ -129,7 +129,7 @@ for ext in .original_ .bak; do
 done
 
 # CLI release: asset names must be the bare binaries, and install.sh must
-# install amm plus the ammtui symlink and add it to PATH once (curl stubbed,
+# install final plus the finaltui and finalgui symlinks and add it to PATH once (curl stubbed,
 # nothing downloaded, HOME sandboxed).
 bash -n "$ROOT/cli/install.sh"
 targets="$(sed -n '/^  cli:/,$p' "$ROOT/.github/workflows/release-gui.yml" | grep -o 'target: [a-z0-9-]*' | sed 's/target: /amm-/' | sort | tr '\n' ' ')"
@@ -146,12 +146,12 @@ for _ in 1 2; do
     PATH="$TMP/bin2:$PATH" HOME="$TMP/home" SHELL=/bin/bash AMM_INSTALL_DIR="$TMP/inst" \
         bash "$ROOT/cli/install.sh" >/dev/null
 done
-[ -x "$TMP/inst/amm" ] || fail "amm not installed"
-[ -L "$TMP/inst/ammtui" ] || fail "ammtui link"
+[ -x "$TMP/inst/final" ] || fail "final not installed"
+[ -L "$TMP/inst/finaltui" ] && [ -L "$TMP/inst/finalgui" ] || fail "finaltui or finalgui link"
 [ "$(grep -cxF "export PATH=\"$TMP/inst:\$PATH\"" "$TMP/home/.bashrc")" = 1 ] || fail "PATH line in .bashrc"
 
 # uninstall.sh undoes install.sh and leaves the rest of the profile alone.
-# PATH is cut down so it can't find (and remove) a real amm.
+# PATH is cut down so it can't find (and remove) a real final.
 bash -n "$ROOT/cli/uninstall.sh"
 UH="$TMP/uhome"; UI="$TMP/uinst"
 mkdir -p "$UH/.config/amm" "$UI"
@@ -162,7 +162,7 @@ SANDBOX_PATH="$TMP/bin2:/usr/bin:/bin"
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" SHELL=/bin/bash AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/install.sh" >/dev/null
 grep -q "$UI" "$UH/.bashrc" || fail "install didn't add PATH"
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/uninstall.sh" --keep-config >/dev/null
-[ ! -e "$UI/amm" ] && [ ! -L "$UI/ammtui" ] || fail "uninstall left amm or ammtui"
+[ ! -e "$UI/final" ] && [ ! -L "$UI/finaltui" ] && [ ! -L "$UI/finalgui" ] || fail "uninstall left final, finaltui or finalgui"
 cmp -s "$UH/.bashrc" "$TMP/bashrc.orig" || { diff "$TMP/bashrc.orig" "$UH/.bashrc" >&2; fail "uninstall changed .bashrc beyond the installer's lines"; }
 [ -f "$UH/.config/amm/config.json" ] || fail "--keep-config removed the settings"
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/uninstall.sh" >/dev/null || fail "second uninstall failed"

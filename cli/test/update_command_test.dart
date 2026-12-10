@@ -74,7 +74,7 @@ void main() {
     expect(await update(env.ctx()), 0);
     expect(bin.readAsStringSync(), runs);
     expect(bin.statSync().mode & 0x40, isNot(0), reason: 'owner can run it');
-    expect(env.sink.toString(), contains('amm $appVersion → 99.0.0'));
+    expect(env.sink.toString(), contains('final $appVersion → 99.0.0'));
     expect(leftovers(bin.parent.path), isEmpty);
   });
 
@@ -82,14 +82,14 @@ void main() {
     release('v$appVersion', {ammAsset()!: utf8.encode(runs)});
     expect(await update(env.ctx()), 0);
     expect(bin.readAsStringSync(), 'old');
-    expect(env.sink.toString(), contains('amm $appVersion is up to date.'));
+    expect(env.sink.toString(), contains('final $appVersion is up to date.'));
   });
 
   test('update keeps amm when the download does not run', () async {
     release('v99.0.0', {ammAsset()!: utf8.encode('not a program')});
     expect(await update(env.ctx()), 1);
     expect(bin.readAsStringSync(), 'old');
-    expect(env.sink.toString(), contains("✗ Couldn't update amm"));
+    expect(env.sink.toString(), contains("✗ Couldn't update final"));
     expect(leftovers(bin.parent.path), isEmpty);
   });
 
@@ -113,7 +113,7 @@ void main() {
     );
     expect(await update(env.ctx()), 1);
     expect(bin.readAsStringSync(), 'old');
-    expect(env.sink.toString(), contains('lists no checksum for amm'));
+    expect(env.sink.toString(), contains('lists no checksum for final'));
   });
 
   test('update skips amm when not run from an amm binary', () async {

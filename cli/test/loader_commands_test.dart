@@ -26,7 +26,7 @@ void main() {
     expect(s, contains('Version:        3.4.0'));
     expect(s, contains('Launch options: Steam config not found'));
     expect(s, contains('arm64 slice:    present'));
-    expect(s, isNot(contains('amm reinstall')));
+    expect(s, isNot(contains('final reinstall')));
   });
 
   test('status shows the loader and mod counts and changes nothing', () async {
@@ -71,7 +71,7 @@ void main() {
     expect(await install(env.ctx(facts: f), method: Method.native), 0);
     expect(
       env.sink.toString(),
-      contains('To switch, run: amm reinstall --native'),
+      contains('To switch, run: final reinstall --native'),
     );
   });
 
@@ -210,7 +210,10 @@ void main() {
     expect(s, contains('UMM loaded 1 of 2 mod(s).'));
     env.sink.clear();
     expect(await status(env.ctx(facts: f)), 0);
-    expect(env.sink.toString(), contains('1 in the last launch (amm failed)'));
+    expect(
+      env.sink.toString(),
+      contains('1 in the last launch (final failed)'),
+    );
   });
 
   test('failed without logs says so', () async {
@@ -315,7 +318,7 @@ void main() {
       expect(env.calls, [uninst(Method.rosetta)]);
       final s = env.sink.toString();
       expect(s, contains('steam://validate/977950'));
-      expect(s, contains('Then run: amm install --ml'));
+      expect(s, contains('Then run: final install --ml'));
     },
   );
 

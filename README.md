@@ -16,13 +16,13 @@ https://github.com/sbrothers7/FINAL/releases/latest
 - macOS: `Installer-macos.zip`
 - Linux (x64): `Installer-linux.tar.gz`. Unpack it anywhere and run `adofai-mod-installer/adofai_mod_installer`; the first launch adds it to your app menu. Needs GTK 3, which most desktops include.
 
-## Command line (amm)
+## Command line (final)
 
 ```
 curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/install.sh | bash
 ```
 
-To remove amm (add `-s -- --keep-config` after `bash` to keep its settings; mod loaders, mods and the GUI app stay):
+To remove final (add `-s -- --keep-config` after `bash` to keep its settings; mod loaders, mods and the GUI app stay):
 
 ```
 curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/uninstall.sh | bash
@@ -30,24 +30,24 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/uninstall.s
 
 | Command | What it does |
 |---|---|
-| `amm install` | Install the default loader (or show what is installed) |
-| `amm install --ml` / `--native` / `--rosetta` | Install MelonLoader / UMM native / UMM Rosetta |
-| `amm install --umm` | Install UMM with the classic patch (the same as `--rosetta`; Rosetta only on an Apple Silicon Mac) |
-| `amm reinstall` | Reinstall the current loader |
-| `amm reinstall --<method>` | Reinstall with another method |
-| `amm uninstall` | Remove the loader |
-| `amm default [method]` | Show or set the default loader |
-| `amm status` | Show the game, loader and mod counts |
-| `amm list` / `-l` | List installed mods |
-| `amm search [text]` / `-s` | Search the mod list (no text lists every mod with its versions and game versions) |
-| `amm install --mod <mod>` / `mi` | Install a mod |
-| `amm mr <mod>` (`--keep`) | Remove a mod (`--keep` keeps its settings) |
-| `amm upgrade` | Upgrade all installed mods |
-| `amm upgrade <slug>` | Upgrade one mod |
-| `amm update` | Update the CLI, TUI and GUI app (in Applications, or on Linux the copy in your app menu) to the latest release |
-| `amm auto-update [on\|off]` | Show or set automatic updates (on by default: amm checks once a day before a command) |
+| `final install` | Install the default loader (or show what is installed) |
+| `final install --ml` / `--native` / `--rosetta` | Install MelonLoader / UMM native / UMM Rosetta |
+| `final install --umm` | Install UMM with the classic patch (the same as `--rosetta`; Rosetta only on an Apple Silicon Mac) |
+| `final reinstall` | Reinstall the current loader |
+| `final reinstall --<method>` | Reinstall with another method |
+| `final uninstall` | Remove the loader |
+| `final default [method]` | Show or set the default loader |
+| `final status` | Show the game, loader and mod counts |
+| `final list` / `-l` | List installed mods |
+| `final search [text]` / `-s` | Search the mod list (no text lists every mod with its versions and game versions) |
+| `final install --mod <mod>` / `mi` | Install a mod |
+| `final mr <mod>` (`--keep`) | Remove a mod (`--keep` keeps its settings) |
+| `final upgrade` | Upgrade all installed mods |
+| `final upgrade <slug>` | Upgrade one mod |
+| `final update` | Update the CLI, TUI and GUI app (in Applications, or on Linux the copy in your app menu) to the latest release |
+| `final auto-update [on\|off]` | Show or set automatic updates (on by default: final checks once a day before a command) |
 
-`ammtui` opens the interactive menu (press `c` there to check for updates). Add `-y` to skip confirmations. On Linux (x64), the native build supports MelonLoader (recommended) or UMM (`--umm`), which needs `mono` and `expect` (e.g. `sudo apt install mono-complete expect`).
+`finaltui` opens the terminal UI (press `c` there to check for updates) and `finalgui` opens the FINAL app. Add `-y` to skip confirmations. On Linux (x64), the native build supports MelonLoader (recommended) or UMM (`--umm`), which needs `mono` and `expect` (e.g. `sudo apt install mono-complete expect`).
 
 
 ## Requirements

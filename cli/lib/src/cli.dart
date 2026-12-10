@@ -14,7 +14,7 @@ import 'tui.dart';
 import 'update_command.dart';
 
 const _usage = '''
-Usage: amm <command> [options]
+Usage: final <command> [options]
 
 Commands:
   install [--ml|--native|--rosetta|--umm]     Install a mod loader
@@ -41,10 +41,13 @@ Commands:
 --umm is the classic UMM patch, another name for --rosetta. Only an Apple
 Silicon Mac runs it under Rosetta.
 
-amm updates itself and the GUI once a day before a command; turn that off
-with `amm auto-update off` or AMM_NO_AUTO_UPDATE=1.
+final updates itself and the GUI once a day before a command; turn that off
+with `final auto-update off` or FINAL_NO_AUTO_UPDATE=1.
 
 Global flags: -y/--yes (skip confirmations), -h/--help''';
+
+/// The help text, for tests.
+String get usageText => _usage;
 
 const _methodFlags = ['ml', 'native', 'rosetta', 'umm'];
 
@@ -99,7 +102,7 @@ ArgParser _parser() {
 
 Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
   if (!Platform.isMacOS && !Platform.isLinux) {
-    stderr.writeln('amm supports macOS and Linux only.');
+    stderr.writeln('final supports macOS and Linux only.');
     return 1;
   }
   int usageError(String msg) {
@@ -150,6 +153,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
     f.then((_) {}, onError: (Object _) => loading = null);
     return f;
   }
+
   try {
     return await switch (name) {
       'install' when mod && methods.isNotEmpty => Future.value(
@@ -189,7 +193,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       'upgrade' => upgrade(c, cmd.rest),
       'history' => history(c),
       'revert' when cmd.rest.length != 1 => Future.value(
-        usageError('revert needs one change number from `amm history`.'),
+        usageError('revert needs one change number from `final history`.'),
       ),
       'revert' => revert(c, cmd.rest.single),
       'failed' => failed(c),

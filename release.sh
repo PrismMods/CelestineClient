@@ -86,7 +86,7 @@ ${CHANGES:-- (no commits)}
 
 - macOS: \`Installer-macos.zip\`
 - Linux (x64): \`Installer-linux.tar.gz\`
-- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v2/cli/install.sh | bash\`, or \`amm update\`
+- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v2/cli/install.sh | bash\`, or \`final update\`
 
 Unzip Installer-macos.zip, then open the resulting app
 Installer-macos.zip을 압축 해제 후 설치기 앱을 실행해주세요

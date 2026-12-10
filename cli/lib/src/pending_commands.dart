@@ -12,13 +12,13 @@ bool queueIfRunning(Ctx c, String gameRoot, PendingOp op) {
   PendingQueue.add(gameRoot, op);
   c.out.line(
     'ADOFAI is running, so this waits: `$op` is queued. Run '
-    '`amm pending apply` after closing the game, or '
-    '`amm pending apply --restart` to restart it now.',
+    '`final pending apply` after closing the game, or '
+    '`final pending apply --restart` to restart it now.',
   );
   return true;
 }
 
-/// `amm pending [apply [--wait | --restart] | clear]`.
+/// `final pending [apply [--wait | --restart] | clear]`.
 Future<int> pending(
   Ctx c,
   String? sub, {
@@ -78,7 +78,7 @@ Future<int> pending(
           c.out.log(
             LogLevel.error,
             "ADOFAI didn't quit; it may be asking to save a level. Close it, "
-            'then run `amm pending apply`.',
+            'then run `final pending apply`.',
           );
           return 1;
         }

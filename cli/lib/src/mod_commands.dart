@@ -5,7 +5,7 @@ import 'context.dart';
 import 'loader_commands.dart' show gameFound;
 import 'pending_commands.dart';
 
-/// `amm default [ml|native|rosetta]`.
+/// `final default [ml|native|rosetta]`.
 Future<int> setDefault(Ctx c, String? value) async {
   if (value != null) {
     final m = Method.parse(value);
@@ -24,7 +24,7 @@ Future<int> setDefault(Ctx c, String? value) async {
   return 0;
 }
 
-/// `amm list`: installed mods; reads the disk only.
+/// `final list`: installed mods; reads the disk only.
 Future<int> list(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -70,7 +70,7 @@ List<String> _table(List<List<String>> rows) {
   ];
 }
 
-/// `amm search [<query>]`: the one command here that uses the network. An
+/// `final search [<query>]`: the one command here that uses the network. An
 /// empty query lists every mod.
 Future<int> search(Ctx c, String query) async {
   final cat = await c.catalog();
@@ -92,7 +92,7 @@ Future<int> search(Ctx c, String query) async {
   return 0;
 }
 
-/// [entries] as aligned lines under a header line, as `amm search` prints them.
+/// [entries] as aligned lines under a header line, as `final search` prints them.
 List<String> catalogTable(List<CatalogEntry> entries) => _table([
   ['SLUG', 'VERSION', 'GAME', 'LOADERS', 'SOURCE', 'NAME'],
   for (final e in entries) _searchRow(e),
@@ -118,7 +118,7 @@ List<String> _searchRow(CatalogEntry e) {
 }
 
 /// The mod's name and summary, flagged when it needs a particular loader or
-/// can't be installed by amm.
+/// can't be installed by final.
 String describe(CatalogEntry e) =>
     '${e.name}${e.summary.isEmpty ? '' : ' — ${e.summary}'}'
     '${e.jalib ? '  [JALib: MelonLoader on macOS only]' : ''}'
@@ -141,7 +141,7 @@ Future<GameFacts?> _readyGame(Ctx c) async {
   if (f.loader == LoaderKind.none) {
     c.out.log(
       LogLevel.error,
-      'No mod loader installed. Run `amm install` first.',
+      'No mod loader installed. Run `final install` first.',
     );
     return null;
   }
@@ -194,7 +194,7 @@ Future<ModlistBranch?> _branch(Ctx c, String slug, String? want) async {
   return b;
 }
 
-/// `amm install --mod <slug>... [--beta|--branch <name>]` (`amm mi`). The
+/// `final install --mod <slug>... [--beta|--branch <name>]` (`final mi`). The
 /// branch applies to the mods asked for, not to their dependencies.
 Future<int> modinstall(
   Ctx c,
@@ -213,7 +213,9 @@ Future<int> modinstall(
   final record = AmmRecord.load(f.gamePath);
   final plan = ModOps.plan(cat, slugs, record);
   if (plan.missing.isNotEmpty) {
-    c.out.line('Unknown mod(s): ${plan.missing.join(', ')}. Try `amm search`.');
+    c.out.line(
+      'Unknown mod(s): ${plan.missing.join(', ')}. Try `final search`.',
+    );
     return 1;
   }
   final asked = {for (final s in slugs) s.toLowerCase()};
@@ -249,7 +251,7 @@ Future<int> modinstall(
   return failed ? 1 : 0;
 }
 
-/// `amm mr <name>... [--keep]`.
+/// `final mr <name>... [--keep]`.
 Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -280,7 +282,7 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   return failed ? 1 : 0;
 }
 
-/// `amm upgrade [<name>...]`; no names means everything.
+/// `final upgrade [<name>...]`; no names means everything.
 Future<int> upgrade(Ctx c, List<String> slugs) async {
   final f = await _readyGame(c);
   if (f == null) return 1;
@@ -314,7 +316,7 @@ Future<int> upgrade(Ctx c, List<String> slugs) async {
     c.out.line(
       scan.installed.contains(s)
           ? '$s is up to date.'
-          : "$s is not installed (or amm can't tell where it came from).",
+          : "$s is not installed (or final can't tell where it came from).",
     );
   }
   if (todo.isEmpty && asked.isEmpty) c.out.line('All mods are up to date.');
