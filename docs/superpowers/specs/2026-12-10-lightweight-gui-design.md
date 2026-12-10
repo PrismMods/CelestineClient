@@ -109,7 +109,8 @@ Mockup: `.superpowers/brainstorm/59491-1796863352/content/visual-style-v3.html`
 
 - **Shape:** 0px corners everywhere, hairline 1px borders, no shadows inside
   the window, no gradients, no animation or transitions. Progress bars move
-  because they carry information.
+  because they carry information. The one round shape is the Installed
+  tab's on/off circle (owner, 2026-12-10).
 - **Theme:** follows the system's light or dark setting (the owner chose dark;
   supporting light too was my call).
 
@@ -158,8 +159,12 @@ Mockup: `.superpowers/brainstorm/59491-1796863352/content/visual-style-v3.html`
 - **Failed-mods alert:** shown only when the last launch's loader log reports
   failures. It names each failed mod with a one-line reason, a "Show log" button,
   and "Turn off <mod>".
-- **Installed list:** on/off toggle, name, version (or "old → new" when an
+- **Installed list:** on/off circle, name, version (or "old → new" when an
   update exists), Update, and Remove.
+  - The circle (about 12px) is an indicator: filled accent when on, a dim
+    ring when off. The row is the switch: a click anywhere but its buttons
+    and links, or Space/Enter on the focused row, turns the mod on or off
+    (owner, 2026-12-10).
   - **On/off is built on the existing archive** (my call). Off means
     `ModOps.remove(keep: true)` / `ModStore.archive`: "moves the mod into the
     archive so it stops loading but can be restored". On means

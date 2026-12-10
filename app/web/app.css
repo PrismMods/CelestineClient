@@ -1,4 +1,4 @@
-/* Flat: 0px corners, 1px hairlines, no shadows, gradients or motion. */
+/* Flat: 0px corners (but .dot), 1px hairlines, no shadows, gradients or motion. */
 
 :root {
   color-scheme: dark;
@@ -117,7 +117,7 @@ textarea { resize: vertical; }
 .btn.warn { color: var(--bad); border-color: var(--bad); }
 .btn.link { border-color: transparent; color: var(--dim); padding: 4px 2px; }
 .btn.small { padding: 1px 8px; }
-.btn:disabled, .tog:disabled, select:disabled { opacity: .45; }
+.btn:disabled, select:disabled { opacity: .45; }
 
 /* Body */
 main { flex: 1; overflow-y: auto; }
@@ -152,11 +152,10 @@ main { flex: 1; overflow-y: auto; }
 ol.steps { margin: 0; padding-left: 18px; }
 ol.steps li + li { margin-top: 3px; }
 
-/* On/off toggle */
-.tog { flex: none; position: relative; width: 26px; height: 14px; padding: 0; background: transparent; border: 1px solid var(--line); }
-.tog::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; background: var(--dim); }
-.tog.on { background: var(--acc); border-color: var(--acc); }
-.tog.on::after { left: 14px; background: #fff; }
+/* On/off: the row is the switch; the circle, the one round shape, shows it. */
+.dot { flex: none; width: 12px; height: 12px; border: 1px solid var(--dim); border-radius: 50%; }
+.dot.on { background: var(--acc); border-color: var(--acc); }
+[aria-disabled="true"] > .dot { opacity: .45; }
 
 /* Progress */
 .prog { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }

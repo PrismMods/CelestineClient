@@ -389,15 +389,26 @@ function notFound(s) {
     h('div', {}, btn(t('checkAgain'), refresh, '', true)));
 }
 
-function toggle(isOn, name, onclick) {
-  return h('button', {
-    class: isOn ? 'tog on' : 'tog',
-    'aria-pressed': String(isOn),
-    'aria-label': t(isOn ? 'turnOff' : 'turnOn', { name }),
+// An Installed row that is its mod's on/off switch: a click anywhere but on
+// its buttons and links, or Space/Enter on the row, flips it. The circle
+// only shows the state.
+function switchRow(key, isOn, name, flip, ...children) {
+  const go = () => { if (!busy()) flip(); };
+  return h('div', {
+    class: rowClass(key),
+    tabindex: 0,
+    role: 'switch',
+    'aria-checked': String(isOn),
+    'aria-label': name,
+    'aria-disabled': busy() && 'true',
     title: t(isOn ? 'turnOff' : 'turnOn', { name }),
-    disabled: busy(),
-    onclick,
-  });
+    onclick: (ev) => { if (!ev.target.closest('button, a, select')) go(); },
+    onkeydown: (ev) => {
+      if (ev.target !== ev.currentTarget || (ev.key !== ' ' && ev.key !== 'Enter')) return;
+      ev.preventDefault();
+      go();
+    },
+  }, h('span', { class: isOn ? 'dot on' : 'dot' }), children);
 }
 
 function drawInstalled() {
@@ -464,8 +475,7 @@ function offRow(a) {
     twoStep: true,
     onOk: () => runJob('modDelete', { key: a.key }, a.key),
   });
-  return h('div', { class: rowClass(a.key) },
-    toggle(false, a.name, () => runJob('modOn', { key: a.key }, a.key)),
+  return switchRow(a.key, false, a.name, () => runJob('modOn', { key: a.key }, a.key),
     h('div', { class: 'grow ell' }, h('b', {}, a.name), ' ', h('span', { class: 'dim' }, t('offTag'))),
     slot(a.key, btn(t('remove'), remove)));
 }
@@ -495,8 +505,7 @@ function onRow(m) {
     twoStep: true,
     onOk: () => runJob('modRemove', ref, key),
   });
-  return h('div', { class: rowClass(key) },
-    toggle(true, m.name, () => runJob('modOff', ref, key)),
+  return switchRow(key, true, m.name, () => runJob('modOff', ref, key),
     h('div', { class: 'grow ell' }, h('b', {}, m.name), ' ',
       h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version)),
     slot(key,
