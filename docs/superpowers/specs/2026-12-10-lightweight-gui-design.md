@@ -351,6 +351,35 @@ hasn't reviewed.
 
   Renaming them is possible later behind a transition release; nothing gains
   from it now.
+- **The command is `final`** (owner's request, 2026-12-10). It replaces `amm`.
+  - `final`: the CLI. Every usage line, message, script and doc says
+    `final`.
+  - `finaltui`: the terminal UI, a symlink to `final`. It was `ammtui`.
+  - `finalgui`: opens the FINAL app, also a symlink to `final`. On macOS it
+    runs `open -b com.sbrothers.adofaiModInstaller`. On Linux it runs the
+    launcher found through the menu entry's `Path=`. If the app isn't
+    installed, it prints where to download it.
+  - **Old installs move over once.** When the binary runs as a file named
+    `amm`, it:
+    - renames itself to `final`
+    - replaces `ammtui` with `finaltui` and `finalgui`
+    - prints one line saying `amm` is now `final`
+
+    No `amm` alias is kept. 2.1.x copies update themselves by writing the
+    new binary over `amm`, so the next run completes the move.
+  - **These names stay**, because installed copies or user data depend on
+    them:
+    - the release assets `amm-<os>-<arch>`, which 2.1.x `amm update`
+      downloads by name
+    - the settings folder `~/.config/amm`
+    - the `.amm/` state folder in the game
+    - the package name `amm_core`
+  - `FINAL_NO_AUTO_UPDATE=1` turns off auto-update. The old
+    `AMM_NO_AUTO_UPDATE` still works.
+  - **The bundled backend is `final` too.** On macOS it lives at
+    `FINAL.app/Contents/Helpers/final`, not in `Contents/MacOS`: APFS is
+    case-insensitive by default, so `final` would collide with the shell
+    binary `Contents/MacOS/FINAL`.
 
 ## Repository rename (done 2026-12-10)
 
