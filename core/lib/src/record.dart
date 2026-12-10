@@ -16,18 +16,31 @@ class RecordEntry {
   /// SHA-256 (hex) of the download it was installed from.
   final String? sha256;
 
+  /// The modlist.org branch it follows (e.g. `alpha`); null for the default.
+  final String? branch;
+
   const RecordEntry(
-      {required this.source, this.version, required this.paths, this.sha256});
+      {required this.source,
+      this.version,
+      required this.paths,
+      this.sha256,
+      this.branch});
 
   factory RecordEntry.fromJson(Map<String, dynamic> e) => RecordEntry(
         source: e['source'] as String,
         version: e['version'] as String?,
         paths: (e['paths'] as List).cast<String>(),
         sha256: e['sha256'] as String?,
+        branch: e['branch'] as String?,
       );
 
-  Map<String, dynamic> toJson() =>
-      {'source': source, 'version': version, 'paths': paths, 'sha256': ?sha256};
+  Map<String, dynamic> toJson() => {
+        'source': source,
+        'version': version,
+        'paths': paths,
+        'sha256': ?sha256,
+        'branch': ?branch,
+      };
 
   /// Whether [relPath] is one of [paths] or inside one.
   bool owns(String relPath) =>
@@ -91,6 +104,7 @@ class AmmRecord {
         source: e.source,
         version: e.version,
         sha256: e.sha256,
+        branch: e.branch,
         paths: [
           for (final path in e.paths)
             names.any((n) => path == '$fromDir/$n' || path.startsWith('$fromDir/$n/'))

@@ -34,11 +34,13 @@ Future<int> list(Ctx c) async {
         .relative(m.path, from: f.gamePath)
         .replaceAll(p.separator, '/');
     final owner = record.ownerOf(rel);
+    final version =
+        owner?.version ??
+        (m.isDirectory ? ModStore.infoField(m.path, 'Version') : null) ??
+        '-';
     rows.add([
       m.name,
-      owner?.version ??
-          (m.isDirectory ? ModStore.infoField(m.path, 'Version') : null) ??
-          '-',
+      owner?.branch == null ? version : '$version (${owner!.branch})',
       p.basename(p.dirname(m.path)),
       owner?.source ?? '-',
     ]);
@@ -170,8 +172,35 @@ Future<bool> _step(
   return false;
 }
 
-/// `amm install --mod <slug>...` (`amm mi`).
-Future<int> modinstall(Ctx c, List<String> slugs) async {
+/// The modlist.org branch of [slug] that [want] names (null: the beta one).
+/// Null after printing why when there is none or it can't be fetched.
+Future<ModlistBranch?> _branch(Ctx c, String slug, String? want) async {
+  final List<ModlistBranch> all;
+  try {
+    all = await ModlistClient.branches(slug);
+  } on Exception catch (e) {
+    c.out.log(LogLevel.error, "$slug: couldn't fetch its branches: $e");
+    return null;
+  }
+  final b = ModlistBranch.pick(all, want);
+  if (b == null) {
+    c.out.log(
+      LogLevel.error,
+      '$slug has no ${want == null ? 'beta' : '"$want"'} branch '
+      '(branches: ${all.map((b) => b.name).join(', ')}).',
+    );
+  }
+  return b;
+}
+
+/// `amm install --mod <slug>... [--beta|--branch <name>]` (`amm mi`). The
+/// branch applies to the mods asked for, not to their dependencies.
+Future<int> modinstall(
+  Ctx c,
+  List<String> slugs, {
+  bool beta = false,
+  String? branch,
+}) async {
   final f = await _readyGame(c);
   if (f == null) return 1;
   final cat = await c.catalog();
@@ -185,16 +214,28 @@ Future<int> modinstall(Ctx c, List<String> slugs) async {
     return 1;
   }
   final asked = {for (final s in slugs) s.toLowerCase()};
-  c.out.line(
-    'Installing: ${[for (final e in plan.order) asked.contains(e.slug) ? e.slug : '${e.slug} (dependency)'].join(', ')}',
-  );
+  final branches = <String, ModlistBranch>{};
+  if (beta || branch != null) {
+    for (final e in plan.order) {
+      if (!asked.contains(e.slug)) continue;
+      final b = await _branch(c, e.slug, branch);
+      if (b == null) return 1;
+      branches[e.slug] = b;
+    }
+  }
+  String label(CatalogEntry e) => !asked.contains(e.slug)
+      ? '${e.slug} (dependency)'
+      : branches[e.slug] == null
+      ? e.slug
+      : '${e.slug} (${branches[e.slug]!.name})';
+  c.out.line('Installing: ${plan.order.map(label).join(', ')}');
   final target = targetFor(f);
   var failed = false;
   for (final e in plan.order) {
     final ok = await _step(
       c,
       e.slug,
-      (p) => ModOps.install(e, target, onProgress: p),
+      (p) => ModOps.install(e, target, onProgress: p, branch: branches[e.slug]),
       (r) {
         record.mods[e.slug] = r;
         record.save(f.gamePath);
@@ -242,7 +283,19 @@ Future<int> upgrade(Ctx c, List<String> slugs) async {
   }
   final record = AmmRecord.load(f.gamePath);
   final target = targetFor(f);
-  final scan = ModOps.upgrades(cat, record, ModStore.scanInstalled(), target);
+  // Mods installed from a branch stay on it.
+  final branches = <String, ModlistBranch>{};
+  for (final MapEntry(key: slug, value: e) in record.mods.entries) {
+    if (e.branch == null) continue;
+    if (await _branch(c, slug, e.branch) case final b?) branches[slug] = b;
+  }
+  final scan = ModOps.upgrades(
+    cat,
+    record,
+    ModStore.scanInstalled(),
+    target,
+    branches: branches,
+  );
   final asked = {for (final s in slugs) s.toLowerCase()};
   final todo = [
     for (final u in scan.upgrades)

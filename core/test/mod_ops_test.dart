@@ -270,6 +270,44 @@ void main() {
     });
   });
 
+  group('branches', () {
+    const alpha = ModlistBranch(id: 'a1', name: 'alpha', isBeta: true, version: '3.0-a7');
+
+    test('install on a branch asks for it and records it', () async {
+      final e = await ModOps.install(catalog.find('both')!, target(), branch: alpha);
+      expect(requested.last.queryParameters['branch'], 'a1');
+      expect(e.version, '3.0-a7');
+      expect(e.branch, 'alpha');
+      expect(RecordEntry.fromJson(e.toJson()).branch, 'alpha');
+    });
+
+    test('a branch overrides mods.json for a mod modlist.org also lists', () async {
+      final c = Catalog.merge(
+          [const Mod(id: 'Q', slug: 'q', url: 'https://x/q.zip', version: '1')],
+          [theirs('q', version: '1')]);
+      final e = await ModOps.install(c.find('q')!, target(), branch: alpha);
+      expect(requested.last.host, 'modlist.org');
+      expect(e.source, 'modlist.org');
+    });
+
+    test('refuses a branch for a mod modlist.org does not list', () {
+      final t = Catalog.merge([], [], [], const [TufMod(slug: 't', name: 'T')]).find('t')!;
+      expect(() => ModOps.install(t, target(), branch: alpha),
+          throwsA(isA<ModOpsException>()));
+    });
+
+    test('upgrades follows the recorded branch, and skips it when unknown', () {
+      final r = AmmRecord()
+        ..mods['both'] = const RecordEntry(
+            source: 'modlist.org', version: '3.0-a6', paths: ['Mods/b'], branch: 'alpha');
+      Directory(p.join(game, 'Mods', 'b')).createSync(recursive: true);
+      expect(ModOps.upgrades(catalog, r, [], target()).upgrades, isEmpty);
+      final ups = ModOps.upgrades(catalog, r, [], target(), branches: {'both': alpha}).upgrades;
+      expect(ups.single.to, '3.0-a7');
+      expect(ups.single.branch, alpha);
+    });
+  });
+
   group('upgrades', () {
     test('offers differing version only', () {
       final r = AmmRecord()

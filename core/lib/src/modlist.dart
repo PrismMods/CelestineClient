@@ -63,6 +63,39 @@ class ModlistMod {
   }
 }
 
+/// A release line of a modlist.org mod: `main`, or e.g. an `alpha` beta.
+class ModlistBranch {
+  final String id;
+  final String name;
+  final bool isDefault;
+  final bool isBeta;
+
+  /// Its latest version; null when it has none yet.
+  final String? version;
+
+  const ModlistBranch(
+      {required this.id,
+      required this.name,
+      this.isDefault = false,
+      this.isBeta = false,
+      this.version});
+
+  factory ModlistBranch.fromJson(Map<String, dynamic> j) => ModlistBranch(
+        id: j['_id'] as String,
+        name: j['name'] as String,
+        isDefault: j['isDefault'] as bool? ?? false,
+        isBeta: j['isBeta'] as bool? ?? false,
+        version: (j['latestVersion'] as Map<String, dynamic>?)?['version'] as String?,
+      );
+
+  /// The branch [want] names (any case), or the beta one when [want] is
+  /// null; null when [branches] has no such branch.
+  static ModlistBranch? pick(List<ModlistBranch> branches, String? want) =>
+      branches.where((b) => want == null
+          ? b.isBeta
+          : b.name.toLowerCase() == want.toLowerCase()).firstOrNull;
+}
+
 class ModlistClient {
   static const site = 'https://modlist.org';
   static const base = '$site/api/mods';
@@ -92,11 +125,32 @@ class ModlistClient {
     }
   }
 
+  /// The branches of mod [slug], from its detail page. Throws on any failure.
+  static Future<List<ModlistBranch>> branches(String slug) async {
+    if (!_safeSlug.hasMatch(slug)) throw ModRegistryException('Bad slug: $slug');
+    final resp = await httpClient
+        .get(Uri.parse('$base/$slug'))
+        .timeout(const Duration(seconds: 8));
+    if (resp.statusCode >= 400) {
+      throw ModRegistryException("Couldn't fetch $slug from modlist.org (HTTP ${resp.statusCode}).");
+    }
+    final mod = (jsonDecode(resp.body) as Map<String, dynamic>)['mod'] as Map<String, dynamic>;
+    return [
+      for (final b in (mod['branches'] as List?) ?? const [])
+        ModlistBranch.fromJson(b as Map<String, dynamic>)
+    ];
+  }
+
+  /// [branch] is a [ModlistBranch.id]; without one the default branch.
   static Uri downloadUri(String slug,
-          {required String loader, required String platform, String? gameVersion}) =>
+          {required String loader,
+          required String platform,
+          String? gameVersion,
+          String? branch}) =>
       Uri.parse('$base/$slug/download').replace(queryParameters: {
         'loader': loader,
         'platform': platform,
         'gameVersion': ?gameVersion,
+        'branch': ?branch,
       });
 }

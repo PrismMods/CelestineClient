@@ -53,8 +53,15 @@ class Upgrade {
   /// Relative to the game root; replaced once the new download succeeds.
   final List<String> oldPaths;
 
+  /// The modlist.org branch the installed mod follows; null for the default.
+  final ModlistBranch? branch;
+
   const Upgrade(
-      {required this.entry, this.from, required this.to, required this.oldPaths});
+      {required this.entry,
+      this.from,
+      required this.to,
+      required this.oldPaths,
+      this.branch});
 }
 
 class UpgradeScan {
@@ -114,12 +121,15 @@ class ModOps {
     return InstallPlan(order, missing);
   }
 
-  /// Downloads, then places [e] in one undoable transaction.
+  /// Downloads, then places [e] in one undoable transaction. [branch] picks
+  /// a modlist.org branch other than the default (see [ModlistClient.branches]).
   static Future<RecordEntry> install(CatalogEntry e, ModTarget t,
-      {void Function(double)? onProgress}) async {
-    final bytes = await _fetch(e, t, onProgress);
-    return _journaled(t.gameRoot, 'Install ${e.slug} ${_source(e, t).version ?? ''}'.trim(),
-        (tx) => _place(e, t, bytes, tx));
+      {void Function(double)? onProgress, ModlistBranch? branch}) async {
+    final bytes = await _fetch(e, t, onProgress, branch);
+    return _journaled(
+        t.gameRoot,
+        'Install ${e.slug} ${_source(e, t, branch).version ?? ''}'.trim(),
+        (tx) => _place(e, t, bytes, tx, branch));
   }
 
   /// Runs [job] in a transaction: committed when it returns, rolled back
@@ -137,8 +147,8 @@ class ModOps {
   }
 
   /// Throws if [e] can't go on [t]; otherwise downloads it.
-  static Future<List<int>> _fetch(
-      CatalogEntry e, ModTarget t, void Function(double)? onProgress) {
+  static Future<List<int>> _fetch(CatalogEntry e, ModTarget t,
+      void Function(double)? onProgress, [ModlistBranch? branch]) {
     // JALib's patcher needs the fork UMMBridge's detour redirect, which the
     // installer ships (and was tested) on macOS only.
     if (e.jalib && !(t.melon && t.platform == 'macos')) {
@@ -148,15 +158,17 @@ class ModOps {
     if (!e.visibleOn(t.isV2)) {
       throw ModOpsException("${e.slug} isn't available for game v${t.isV2 ? 2 : 3}.");
     }
-    return ModDownloader.download(_source(e, t).url, onProgress: onProgress);
+    return ModDownloader.download(_source(e, t, branch).url,
+        onProgress: onProgress);
   }
 
   static ({String url, String modsDir, bool melonNative, String? version}) _source(
-      CatalogEntry e, ModTarget t) {
+      CatalogEntry e, ModTarget t, [ModlistBranch? branch]) {
     final umm = p.join(t.gameRoot, 'Mods');
     final melonDir = p.join(t.gameRoot, 'UMMMods');
     final ours = e.ours;
-    if (ours != null) {
+    // A branch is modlist.org's, so it overrides mods.json.
+    if (ours != null && branch == null) {
       return (
         url: ours.resolvedUrl(isGameV2: t.isV2, isMelonLoader: t.melon),
         modsDir: t.melon ? melonDir : umm,
@@ -165,6 +177,10 @@ class ModOps {
       );
     }
     final theirs = e.theirs;
+    if (theirs == null && branch != null) {
+      throw ModOpsException(
+          "${e.slug} isn't on modlist.org, so it has no branches to pick from.");
+    }
     if (theirs == null) {
       // TUF lists UMM mods with a single download for every loader.
       final tuf = e.tuf!;
@@ -199,17 +215,20 @@ class ModOps {
     }
     return (
       url: ModlistClient.downloadUri(e.slug,
-              loader: loader, platform: t.platform, gameVersion: t.gameVersion)
+              loader: loader,
+              platform: t.platform,
+              gameVersion: t.gameVersion,
+              branch: branch?.id)
           .toString(),
       modsDir: modsDir,
       melonNative: native,
-      version: theirs.version,
+      version: branch == null ? theirs.version : branch.version,
     );
   }
 
-  static RecordEntry _place(
-      CatalogEntry e, ModTarget t, List<int> bytes, Tx tx) {
-    final s = _source(e, t);
+  static RecordEntry _place(CatalogEntry e, ModTarget t, List<int> bytes, Tx tx,
+      [ModlistBranch? branch]) {
+    final s = _source(e, t, branch);
     final placed = ModDownloader.installBytes(bytes,
         // A modlist.org name is free text; its slug is safe as a folder name.
         modId: e.ours?.id ?? e.slug,
@@ -218,13 +237,14 @@ class ModOps {
         melonNative: s.melonNative,
         tx: tx);
     return RecordEntry(
-      source: e.source.label,
+      source: branch == null ? e.source.label : Source.modlist.label,
       version: s.version,
       paths: [
         for (final path in placed)
           p.relative(path, from: t.gameRoot).replaceAll(r'\', '/'),
       ],
       sha256: sha256Hex(bytes),
+      branch: branch?.name,
     );
   }
 
@@ -303,27 +323,34 @@ class ModOps {
       have == null || _bare(latest) != _bare(have);
 
   /// The version an upgrade would install; null when [upgrade] would refuse.
-  static String? _latest(CatalogEntry e, ModTarget t) {
+  static String? _latest(CatalogEntry e, ModTarget t, [ModlistBranch? branch]) {
     // JALib updates its own mods at runtime, past the catalog's version.
     if (e.jalib || !e.visibleOn(t.isV2)) return null;
     try {
-      return _source(e, t).version;
+      return _source(e, t, branch).version;
     } on ModOpsException {
       return null;
     }
   }
 
+  /// [branches] holds, by slug, the branch each recorded mod that follows
+  /// one is on now (see [RecordEntry.branch]); a mod whose branch is missing
+  /// from it is left alone.
   static UpgradeScan upgrades(
-      Catalog c, AmmRecord r, List<InstalledMod> onDisk, ModTarget t) {
+      Catalog c, AmmRecord r, List<InstalledMod> onDisk, ModTarget t,
+      {Map<String, ModlistBranch> branches = const {}}) {
     final ups = <Upgrade>[];
     final installed = {for (final k in r.mods.keys) k.toLowerCase()};
     for (final kv in r.mods.entries) {
       final have = kv.value.version;
       final e = c.find(kv.key);
       if (have == null || e == null) continue;
-      final latest = _latest(e, t);
+      final b = kv.value.branch == null ? null : branches[kv.key];
+      if (kv.value.branch != null && b == null) continue;
+      final latest = _latest(e, t, b);
       if (latest != null && _differs(latest, have)) {
-        ups.add(Upgrade(entry: e, from: have, to: latest, oldPaths: kv.value.paths));
+        ups.add(Upgrade(
+            entry: e, from: have, to: latest, oldPaths: kv.value.paths, branch: b));
       }
     }
 
@@ -396,7 +423,7 @@ class ModOps {
   static Future<RecordEntry> upgrade(Upgrade u, ModTarget t,
       {void Function(double)? onProgress}) async {
     final olds = [for (final path in u.oldPaths) _inside(t.gameRoot, path)];
-    final bytes = await _fetch(u.entry, t, onProgress);
+    final bytes = await _fetch(u.entry, t, onProgress, u.branch);
     // A 200 that isn't a zip must not cost the user the old mod.
     try {
       if (ZipDecoder().decodeBytes(bytes).isEmpty) throw const FormatException();
@@ -409,7 +436,7 @@ class ModOps {
         for (final abs in olds)
           if (tx.remove(abs) case final backup?) (abs, backup),
       ];
-      final e = _place(u.entry, t, bytes, tx);
+      final e = _place(u.entry, t, bytes, tx, u.branch);
       _restoreUserFiles(saved, t.gameRoot);
       return e;
     });

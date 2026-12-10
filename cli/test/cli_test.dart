@@ -30,6 +30,13 @@ void main() {
     return (code, env.sink.toString());
   }
 
+  test('--beta and --branch need --mod and exclude each other', () async {
+    expect((await run(['install', '--beta'])).$1, 2);
+    expect((await run(['install', '--branch', 'x'])).$1, 2);
+    expect((await run(['mi', 'a', '--beta', '--branch', 'x'])).$1, 2);
+    expect((await run(['revert'])).$1, 2);
+  });
+
   test('two method flags is a usage error', () async {
     expect((await run(['install', '--ml', '--native'])).$1, 2);
     expect((await run(['install', '--umm', '--rosetta'])).$1, 2);

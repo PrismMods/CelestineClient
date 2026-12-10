@@ -120,4 +120,35 @@ void main() {
             .queryParameters['gameVersion'],
         '2.9');
   });
+
+  test('branches reads the detail page; pick finds beta or a name', () async {
+    httpClient = MockClient((req) async {
+      expect(req.url.toString(), 'https://modlist.org/api/mods/quartz');
+      return http.Response(
+          jsonEncode({
+            'mod': {
+              'branches': [
+                {'_id': 'm1', 'name': 'main', 'isDefault': true, 'isBeta': false,
+                  'latestVersion': {'version': '2.1.1'}},
+                {'_id': 'a1', 'name': 'alpha', 'isDefault': false, 'isBeta': true,
+                  'latestVersion': {'version': '3.0.0-alpha-7'}},
+              ],
+            },
+          }),
+          200);
+    });
+    final bs = await ModlistClient.branches('quartz');
+    expect(bs.map((b) => (b.id, b.name, b.version)),
+        [('m1', 'main', '2.1.1'), ('a1', 'alpha', '3.0.0-alpha-7')]);
+    expect(ModlistBranch.pick(bs, null)!.name, 'alpha');
+    expect(ModlistBranch.pick(bs, 'MAIN')!.id, 'm1');
+    expect(ModlistBranch.pick(bs, 'nope'), isNull);
+  });
+
+  test('downloadUri passes a branch id', () {
+    expect(
+        ModlistClient.downloadUri('quartz', loader: 'umm', platform: 'macos', branch: 'a1')
+            .queryParameters['branch'],
+        'a1');
+  });
 }

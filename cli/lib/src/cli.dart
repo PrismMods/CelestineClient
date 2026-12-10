@@ -22,6 +22,7 @@ Commands:
   list (-l)                                   List installed mods
   search (-s) [<query>]                       Search the mod catalog (all if no query)
   install --mod <slug>... (mi)                Install mods
+      [--beta | --branch <name>]              ...from a modlist.org branch
   mr <name>... [--keep]                       Remove mods
   upgrade [<name>...]                         Upgrade mods
   history                                     List undoable mod changes
@@ -67,7 +68,10 @@ ArgParser _parser() {
   return ArgParser()
     ..addFlag('yes', abbr: 'y', negatable: false)
     ..addFlag('help', abbr: 'h', negatable: false)
-    ..addCommand('install', cmd([..._methodFlags, 'mod']))
+    ..addCommand(
+      'install',
+      cmd([..._methodFlags, 'mod', 'beta'])..addOption('branch'),
+    )
     ..addCommand('reinstall', cmd(_methodFlags))
     ..addCommand('uninstall', cmd())
     ..addCommand('default', cmd())
@@ -138,7 +142,16 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       'install' when mod && cmd.rest.isEmpty => Future.value(
         usageError('install --mod needs at least one mod.'),
       ),
-      'install' when mod => modinstall(c, cmd.rest),
+      'install' when !mod && (cmd['beta'] as bool || cmd['branch'] != null) =>
+        Future.value(usageError('--beta and --branch go with --mod.')),
+      'install' when mod && cmd['beta'] as bool && cmd['branch'] != null =>
+        Future.value(usageError('Use --beta or --branch, not both.')),
+      'install' when mod => modinstall(
+        c,
+        cmd.rest,
+        beta: cmd['beta'] as bool,
+        branch: cmd['branch'] as String?,
+      ),
       'install' => install(c, method: method),
       'reinstall' => reinstall(c, method: method),
       'uninstall' => uninstall(c),
