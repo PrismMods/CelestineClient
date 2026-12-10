@@ -25,16 +25,17 @@ The scripts auto-detect the game across all Steam libraries (via the registry + 
 > [!Note]
 > macOS and Linux (x64) have the GUI app and `final`. `finaltui` opens the terminal UI and `finalgui` opens the app. Linux offers MelonLoader (recommended) or UMM via UMM's own installer under mono (needs `mono` and `expect`). Windows ships the MelonLoader script only.
 
-## Build from Source (Swift GUI Application)
-
-Build the SwiftUI app:
+## Build from Source
 
 ```bash
-cd swift
-./build.sh                              # host arch; requires Swift CLI tools
-./build.sh --version 1.0.10              # set bundle version (matches GitHub release tag)
-./build.sh --version 1.0.10 --zip        # also produce a distributable .zip
-UNIVERSAL=1 ./build.sh --version 1.0.10  # universal arm64+x86_64 (requires full Xcode)
+# macOS: build/FINAL.app (universal when both backends are given)
+app/macos/build.sh --amm-arm64 <path> [--amm-x64 <path>]
+
+# Linux x64: build/Installer-linux.tar.gz (needs libgtk-3-dev libwebkit2gtk-4.1-dev)
+app/linux/build.sh --amm <path>
+
+# the backend binary passed above
+cd cli && dart compile exe bin/amm.dart -o <out>
 ```
 
 ## Version-specific Notes
@@ -46,8 +47,6 @@ UNIVERSAL=1 ./build.sh --version 1.0.10  # universal arm64+x86_64 (requires full
 ## GUI Features
 
 - **Auto-update on launch:** The app checks GitHub Releases on every launch and self-replaces if a newer version is available (no manual download required).
-
-- **In-app Homebrew install:** If Homebrew is missing, a single native macOS auth dialog appears; the installer runs as the user (via a temporary sudoers entry) and streams its output into the same progress log used for UMM. No Terminal popup or app relaunch needed.
 
 - **MelonLoader support:** On v3.x+ you can install [MelonLoader](https://melonwiki.xyz/) (recommended) instead of UMM — it auto-installs the UMMBridge plugin (on macOS a fork of modlist.org's, so JALib mods work), sets the Steam launch options for you, and routes mods into `UMMMods/`. If UMM is already installed, the app offers to migrate (uninstall UMM, install MelonLoader, and move existing UMM mods to `UMMMods/`). Mods that ship a dedicated MelonLoader build (e.g. Quartz) use it automatically when MelonLoader is the active loader.
 

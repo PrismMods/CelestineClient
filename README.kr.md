@@ -1,10 +1,10 @@
 # FINAL
 
-"FINAL Is Not A mod Loader"의 약자입니다.
+"FINAL Is Not A mod Loader"의 약자입니다. ADOFAI용 모드 로더와 모드를 설치해 주는 작은 네이티브 앱입니다 (macOS 약 16 MB, Linux 약 8 MB).
 
 [English](README.md) | 한국어
 
-[A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/)용 [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) (UMM) 또는 [MelonLoader](https://melonwiki.xyz/) (v3.x+ 권장)의 네이티브 macOS 설치기입니다. 레거시 Unity 2022 빌드 (v2.x)와 현재 Unity 6 빌드 (v3.x+) 모두를 지원합니다.
+[A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/)용 [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) (UMM) 또는 [MelonLoader](https://melonwiki.xyz/) (v3.x+ 권장)의 가벼운 모드 매니저입니다. 레거시 Unity 2022 빌드 (v2.x)와 현재 Unity 6 빌드 (v3.x+) 모두를 지원합니다.
 
 > [!Note]
 > JALib을 필요로 하는 모드 (지퍼 리소스펙, PACL, BetterCalibration, 등)는 macOS의 MelonLoader에서 지원됩니다 (Apple Silicon 포함).
@@ -13,8 +13,8 @@
 
 https://github.com/sbrothers7/FINAL/releases/latest
 
-- macOS: `Installer-macos.zip`
-- Linux (x64): `Installer-linux.tar.gz`. 원하는 곳에 압축을 풀고 `adofai-mod-installer/adofai_mod_installer`를 실행하세요. 처음 실행하면 앱 메뉴에 추가됩니다. GTK 3이 필요하며, 대부분의 데스크톱에 기본으로 설치되어 있습니다.
+- macOS: `Installer-macos.zip` (`FINAL.app`)
+- Linux (x64): `Installer-linux.tar.gz`. 원하는 곳에 압축을 풀고 `adofai-mod-installer/adofai_mod_installer`를 실행하세요. 처음 실행하면 앱 메뉴에 추가됩니다. GTK 3과 WebKitGTK 4.1이 필요합니다 (요구 사항 참고).
 
 ## 커맨드 라인 (final)
 
@@ -50,11 +50,21 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/uninstall.s
 `finaltui`는 터미널 UI를, `finalgui`는 FINAL 앱을 엽니다 (터미널 UI에서 `c`를 누르면 업데이트를 확인합니다). `-y`를 붙이면 확인을 건너뜁니다. Linux(x64)에서는 네이티브 빌드에서 MelonLoader(권장) 또는 UMM(`--umm`)을 지원하며, UMM에는 `mono`와 `expect`가 필요합니다 (예: `sudo apt install mono-complete expect`).
 
 
+## 신고 버튼
+
+앱의 신고 버튼은 다음을 전송합니다:
+
+- 작성한 내용과 선택 사항인 Discord 이름
+- OS, 게임 및 로더 버전, 설치된 모드
+- 최근 `Player.log`와 로더 로그
+
+전송하기 전에 홈 폴더, 사용자 이름, Steam ID는 가려집니다. 보내기를 누르기 전에 "전송될 내용"에서 모든 내용을 확인할 수 있으며, 저장을 누르면 전송하는 대신 파일로 보관할 수 있습니다.
+
 ## 요구 사항
 
-- macOS 13+
-- 기본 경로(`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)에 설치된 Steam 버전 ADOFAI
+- macOS 12 이상 (Apple Silicon 및 Intel), 기본 경로(`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)에 설치된 Steam 버전 ADOFAI
+- GTK 3과 WebKitGTK 4.1 (2.40 이상)이 있는 Linux x64: Debian/Ubuntu는 `libwebkit2gtk-4.1-0`, Fedora는 `webkit2gtk4.1`, Arch는 `webkit2gtk-4.1`
 
-설치기는 필요할 경우 [Homebrew](https://brew.sh)와 `git`, `dotnet`, `mono`, `expect`, `wget`을 자동으로 설치합니다. Homebrew 설치 중 비밀번호를 묻는 메시지가 표시될 수 있습니다.
+`final` 명령어는 필요한 `git`, `dotnet`, `mono`, `expect`, `wget`을 자동으로 설치합니다 (macOS에서는 [Homebrew](https://brew.sh) 사용).
 
 [추가 정보](INFO.kr.md)

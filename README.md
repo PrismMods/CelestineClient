@@ -1,10 +1,10 @@
 # FINAL
 
-FINAL Is Not A mod Loader.
+FINAL Is Not A mod Loader. A small native app (about 16 MB on macOS, 8 MB on Linux) that installs a mod loader and your mods for ADOFAI.
 
 English | [한국어](README.kr.md)
 
-A native macOS installer for [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) (UMM) or [MelonLoader](https://melonwiki.xyz/) (recommended on v3.x+) on [A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/). Handles both the legacy Unity 2022 build (v2.x) and the current Unity 6 build (v3.x+), and bundles a mod select/installer.
+A lightweight mod manager for [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) (UMM) or [MelonLoader](https://melonwiki.xyz/) (recommended on v3.x+) on [A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/). Handles both the legacy Unity 2022 build (v2.x) and the current Unity 6 build (v3.x+), and bundles a mod select/installer.
 
 > [!Note]
 > Mods that depend on JALib (JipperResourcePack, PACL, BetterCalibration, etc.) are supported with MelonLoader on macOS, including Apple Silicon.
@@ -13,8 +13,8 @@ A native macOS installer for [Unity Mod Manager](https://www.nexusmods.com/site/
 
 https://github.com/sbrothers7/FINAL/releases/latest
 
-- macOS: `Installer-macos.zip`
-- Linux (x64): `Installer-linux.tar.gz`. Unpack it anywhere and run `adofai-mod-installer/adofai_mod_installer`; the first launch adds it to your app menu. Needs GTK 3, which most desktops include.
+- macOS: `Installer-macos.zip` (`FINAL.app`)
+- Linux (x64): `Installer-linux.tar.gz`. Unpack it anywhere and run `adofai-mod-installer/adofai_mod_installer`; the first launch adds it to your app menu. Needs GTK 3 and WebKitGTK 4.1 (see Requirements).
 
 ## Command line (final)
 
@@ -50,11 +50,21 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/uninstall.s
 `finaltui` opens the terminal UI (press `c` there to check for updates) and `finalgui` opens the FINAL app. Add `-y` to skip confirmations. On Linux (x64), the native build supports MelonLoader (recommended) or UMM (`--umm`), which needs `mono` and `expect` (e.g. `sudo apt install mono-complete expect`).
 
 
+## Report button
+
+The app's Report button sends:
+
+- your note and an optional Discord name
+- your OS, game and loader versions, and the installed mods
+- the recent `Player.log` and loader log
+
+Before sending, it hides your home folder, your user name, and Steam IDs. You can see everything in "What will be sent" before you press Send, or press Save to keep it as a file instead.
+
 ## Requirements
 
-- macOS 13+
-- A Steam install of ADOFAI at the default path (`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)
+- macOS 12 or newer (Apple Silicon and Intel), with a Steam install of ADOFAI at the default path (`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)
+- Linux x64 with GTK 3 and WebKitGTK 4.1 (version 2.40 or newer): `libwebkit2gtk-4.1-0` on Debian/Ubuntu, `webkit2gtk4.1` on Fedora, `webkit2gtk-4.1` on Arch
 
-The installer auto-installs [Homebrew](https://brew.sh) (if needed) and any of `git`, `dotnet`, `mono`, `expect`, `wget` it needs. You may be prompted for your password during the Homebrew install.
+The `final` command installs any of `git`, `dotnet`, `mono`, `expect`, `wget` it needs, using [Homebrew](https://brew.sh) on macOS.
 
 [More Info](INFO.md)
