@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 
 import 'catalog.dart';
 import 'install/mod_downloader.dart';
+import 'journal.dart';
 import 'mod_store.dart';
 import 'models.dart';
 import 'modlist.dart';
@@ -112,10 +113,26 @@ class ModOps {
     return InstallPlan(order, missing);
   }
 
+  /// Downloads, then places [e] in one undoable transaction.
   static Future<RecordEntry> install(CatalogEntry e, ModTarget t,
       {void Function(double)? onProgress}) async {
     final bytes = await _fetch(e, t, onProgress);
-    return _place(e, t, bytes);
+    return _journaled(t.gameRoot, 'Install ${e.slug} ${_source(e, t).version ?? ''}'.trim(),
+        (tx) => _place(e, t, bytes, tx));
+  }
+
+  /// Runs [job] in a transaction: committed when it returns, rolled back
+  /// (and rethrown) when it throws.
+  static T _journaled<T>(String gameRoot, String what, T Function(Tx) job) {
+    final tx = Journal.begin(gameRoot, what);
+    try {
+      final r = job(tx);
+      tx.commit();
+      return r;
+    } catch (_) {
+      tx.rollback();
+      rethrow;
+    }
   }
 
   /// Throws if [e] can't go on [t]; otherwise downloads it.
@@ -175,14 +192,16 @@ class ModOps {
     );
   }
 
-  static RecordEntry _place(CatalogEntry e, ModTarget t, List<int> bytes) {
+  static RecordEntry _place(
+      CatalogEntry e, ModTarget t, List<int> bytes, Tx tx) {
     final s = _source(e, t);
     final placed = ModDownloader.installBytes(bytes,
         // A modlist.org name is free text; its slug is safe as a folder name.
         modId: e.ours?.id ?? e.slug,
         gameRoot: t.gameRoot,
         modsDir: s.modsDir,
-        melonNative: s.melonNative);
+        melonNative: s.melonNative,
+        tx: tx);
     return RecordEntry(
       source: e.source.label,
       version: s.version,
@@ -220,17 +239,16 @@ class ModOps {
     final abss = [for (final path in rel) _inside(gameRoot, path)];
     if (keep && key != null) {
       ModStore.archiveRecorded(name ?? key, key, r.mods[key]!, abss, gameRoot);
-    } else {
+    } else if (keep) {
       for (final abs in abss) {
-        if (keep) {
         ModStore.archive(InstalledMod(
             name: p.basename(abs),
             path: abs,
             isDirectory: FileSystemEntity.isDirectorySync(abs)));
-        } else {
-          ModStore.delete(abs);
-        }
       }
+    } else {
+      // Deleting moves the files into the undo history instead.
+      _journaled(gameRoot, 'Remove ${key ?? slug}', (tx) => abss.forEach(tx.remove));
     }
     // Whatever owned a removed path is stale now, whatever its slug.
     r.mods.removeWhere((_, e) => rel.any(e.owns));
@@ -355,10 +373,10 @@ class ModOps {
     return items..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   }
 
-  /// Downloads first, then swaps: the old paths move to
-  /// `.amm/backup/<slug>`, the new version is placed, and the user's files are
-  /// copied back (see [_restoreUserFiles]). Any failure after the download
-  /// removes the new files and puts the old ones back.
+  /// Downloads first, then swaps in one undoable transaction: the old paths
+  /// move into the undo history, the new version is placed, and the user's
+  /// files are copied back (see [_restoreUserFiles]). Any failure after the
+  /// download rolls the transaction back.
   static Future<RecordEntry> upgrade(Upgrade u, ModTarget t,
       {void Function(double)? onProgress}) async {
     final olds = [for (final path in u.oldPaths) _inside(t.gameRoot, path)];
@@ -369,31 +387,16 @@ class ModOps {
     } catch (_) {
       throw ModDownloadException('The download was not a valid zip archive.');
     }
-    final backup = p.join(t.gameRoot, '.amm', 'backup', u.entry.slug);
-    ModStore.delete(backup);
-    final saved = <(String, String)>[]; // (old path, its backup)
-    var placed = const <String>[];
-    try {
-      for (final abs in olds) {
-        if (FileSystemEntity.typeSync(abs) == FileSystemEntityType.notFound) continue;
-        final dst = p.join(backup, p.relative(abs, from: t.gameRoot));
-        Directory(p.dirname(dst)).createSync(recursive: true);
-        ModStore.moveEntity(abs, dst);
-        saved.add((abs, dst));
-      }
-      final e = _place(u.entry, t, bytes);
-      placed = [for (final rel in e.paths) p.join(t.gameRoot, rel)];
+    return _journaled(
+        t.gameRoot, 'Upgrade ${u.entry.slug} ${u.from ?? '?'} → ${u.to}', (tx) {
+      final saved = [
+        for (final abs in olds)
+          if (tx.remove(abs) case final backup?) (abs, backup),
+      ];
+      final e = _place(u.entry, t, bytes, tx);
       _restoreUserFiles(saved, t.gameRoot);
-      ModStore.delete(backup);
       return e;
-    } catch (_) {
-      placed.forEach(ModStore.delete);
-      for (final (abs, dst) in saved) {
-        ModStore.moveEntity(dst, abs);
-      }
-      ModStore.delete(backup);
-      rethrow;
-    }
+    });
   }
 
   /// Copies back what the user had in the old version: under `UserData/`

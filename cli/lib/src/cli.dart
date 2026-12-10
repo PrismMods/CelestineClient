@@ -4,6 +4,7 @@ import 'package:amm_core/amm_core.dart';
 import 'package:args/args.dart';
 
 import 'context.dart';
+import 'history_commands.dart';
 import 'loader_commands.dart';
 import 'mod_commands.dart';
 import 'tui.dart';
@@ -23,6 +24,8 @@ Commands:
   install --mod <slug>... (mi)                Install mods
   mr <name>... [--keep]                       Remove mods
   upgrade [<name>...]                         Upgrade mods
+  history                                     List undoable mod changes
+  revert <number>                             Undo a change (and later ones)
   update                                      Update the CLI, TUI and GUI app
   auto-update [on|off]                        Show or set automatic updates
   tui                                         Interactive mode
@@ -73,6 +76,8 @@ ArgParser _parser() {
     ..addCommand('search', cmd())
     ..addCommand('mr', cmd(['keep']))
     ..addCommand('upgrade', cmd())
+    ..addCommand('history', cmd())
+    ..addCommand('revert', cmd())
     ..addCommand('update', cmd())
     ..addCommand('auto-update', cmd())
     ..addCommand('tui', cmd())
@@ -146,6 +151,11 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       ),
       'mr' => remove(c, cmd.rest, keep: cmd['keep'] as bool),
       'upgrade' => upgrade(c, cmd.rest),
+      'history' => history(c),
+      'revert' when cmd.rest.length != 1 => Future.value(
+        usageError('revert needs one change number from `amm history`.'),
+      ),
+      'revert' => revert(c, cmd.rest.single),
       'update' => update(c),
       'auto-update' => setAutoUpdate(c, cmd.rest.firstOrNull),
       'tui' => runTui(c),
