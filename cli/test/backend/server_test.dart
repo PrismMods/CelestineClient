@@ -1,0 +1,85 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:amm/src/backend/server.dart';
+import 'package:test/test.dart';
+
+import '../helpers.dart';
+
+void main() {
+  late TestEnv env;
+  setUp(() => env = testEnv());
+
+  Future<(int, List<Map<String, dynamic>>)> run(
+    List<String> lines, {
+    Map<String, Job> jobs = const {},
+    Object? catalogError,
+  }) async {
+    final out = <Map<String, dynamic>>[];
+    final code = await serve(
+      Stream.fromIterable(lines),
+      (l) => out.add(jsonDecode(l) as Map<String, dynamic>),
+      makeCtx: (o) => env.ctx(catalogError: catalogError),
+      jobs: jobs,
+    );
+    return (code, out);
+  }
+
+  String req(int id, String op, [Map<String, Object?> args = const {}]) =>
+      jsonEncode({'v': 1, 'id': id, 'op': op, 'args': args});
+
+  test('hello comes first, EOF returns 0', () async {
+    final (code, out) = await run([]);
+    expect(code, 0);
+    expect(out.single['event'], 'hello');
+  });
+
+  test('unknown op, bad json and wrong version reply errors', () async {
+    final (_, out) = await run([
+      req(1, 'nope'),
+      'not json',
+      '{"v":1,"op":"state"}',
+      jsonEncode({'v': 2, 'id': 4, 'op': 'state'}),
+    ]);
+    expect(out[1], containsPair('error', 'unknown op: nope'));
+    expect(out[2], allOf(containsPair('id', 0), containsPair('ok', false)));
+    expect(out[3], allOf(containsPair('id', 0), containsPair('ok', false)));
+    expect(out[4], containsPair('error', 'protocol'));
+  });
+
+  test('a second job while one runs is busy; done follows', () async {
+    final gate2 = Completer<int>();
+    final fut = run(
+      [req(1, 'work'), req(2, 'work'), req(3, 'state')],
+      jobs: {'work': (c, a) => gate2.future},
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    gate2.complete(7);
+    final (_, o) = await fut;
+    expect(
+      o[1],
+      allOf(containsPair('id', 1), containsPair('data', {'job': 1})),
+    );
+    expect(o[2], containsPair('error', 'busy'));
+    expect(o[3]['data']['found'], true);
+    expect(
+      o.last,
+      allOf(containsPair('event', 'done'), containsPair('code', 7)),
+    );
+  });
+
+  test('a throwing job logs and finishes with code 1', () async {
+    final (_, out) = await run(
+      [req(1, 'boom')],
+      jobs: {'boom': (c, a) async => throw 'kaput'},
+    );
+    expect(
+      out[2],
+      allOf(containsPair('level', 'error'), containsPair('text', 'kaput')),
+    );
+    expect(
+      out[3],
+      allOf(containsPair('event', 'done'), containsPair('code', 1)),
+    );
+  });
+}

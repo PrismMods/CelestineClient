@@ -1,0 +1,155 @@
+import 'package:amm_core/amm_core.dart';
+
+import '../context.dart';
+
+typedef Query = Future<Object?> Function(Ctx c, Map<String, Object?> args);
+
+/// MelonLoader on macOS is the only place JALib mods work.
+bool _jalibHidden(GameFacts f) =>
+    !(f.loader == LoaderKind.melonLoader && f.os == 'macos');
+
+ModTarget _target(GameFacts f) => ModTarget(
+  gameRoot: f.gamePath,
+  isV2: f.isV2,
+  gameVersion: f.version,
+  melon: f.loader == LoaderKind.melonLoader,
+  platform: f.os,
+);
+
+Future<GameFacts> _game(Ctx c) async {
+  final f = await c.facts();
+  if (!f.found) throw 'Game not found';
+  return f;
+}
+
+final Map<String, Query> queries = {
+  'state': (c, _) async {
+    final f = await c.facts();
+    return {
+      'found': f.found,
+      'gamePath': f.gamePath,
+      'os': f.os,
+      'appleSilicon': f.appleSilicon,
+      'hasArm64Slice': f.hasArm64Slice,
+      'version': f.version,
+      'major': f.major,
+      'loader': f.loader.name,
+      'method': c.config.defaultMethod.name,
+      'gameRunning': GameProcess.isRunning(),
+      'pendingCount': f.found ? PendingQueue.load(f.gamePath).length : 0,
+    };
+  },
+  'catalog': (c, _) async {
+    final cat = await c.catalog();
+    final f = await c.facts();
+    final hidden = _jalibHidden(f);
+    return {
+      'entries': [
+        for (final e in cat.entries)
+          {
+            'slug': e.slug,
+            'name': e.name,
+            'author': e.author,
+            'summary': e.summary,
+            'version': e.theirs?.version ?? e.ours?.version ?? e.tuf?.version,
+            'source': e.source.label,
+            'downloads': e.downloads,
+            'categories': e.categories,
+            'needs': e.dependencies,
+            'visible':
+                e.visibleOn(f.found ? f.isV2 : null) && !(e.jalib && hidden),
+          },
+      ],
+      'warnings': cat.warnings,
+      'jalibHidden': hidden,
+    };
+  },
+  'installed': (c, _) async {
+    final f = await c.facts();
+    if (!f.found) return {'on': [], 'off': []};
+    final record = AmmRecord.load(f.gamePath);
+    final disk = ModStore.scanInstalled();
+    // Installed works offline: without a catalog, no catalog names or latest.
+    Catalog? cat;
+    try {
+      cat = await c.catalog();
+    } catch (_) {}
+    final items = ModOps.installedItems(
+      cat ?? Catalog([]),
+      record,
+      disk,
+      f.gamePath,
+    );
+    final latest = cat == null
+        ? const <String, String>{}
+        : {
+            for (final u in ModOps.upgrades(
+              cat,
+              record,
+              disk,
+              _target(f),
+            ).upgrades)
+              u.entry.slug: u.to,
+          };
+    return {
+      'on': [
+        for (final i in items)
+          {
+            'slug': i.slug,
+            'name': i.name,
+            'version': i.version,
+            'latest': ?latest[i.slug],
+          },
+      ],
+      'off': [
+        for (final a in ModStore.scanArchived())
+          {'key': a.key, 'name': a.name, 'slug': a.slug},
+      ],
+    };
+  },
+  'history': (c, _) async {
+    final f = await _game(c);
+    return [for (final t in Journal.list(f.gamePath)) t.toJson()];
+  },
+  'failed': (c, _) async {
+    final r = LoadReport.read((await _game(c)).gamePath);
+    return {
+      'problems': [
+        for (final x in r.problems) {'mod': x.mod, 'message': x.message},
+      ],
+      'sources': r.sources,
+      'umm': r.umm == null
+          ? null
+          : {'loaded': r.umm!.loaded, 'total': r.umm!.total},
+    };
+  },
+  'pending': (c, _) async {
+    final f = await _game(c);
+    return [for (final o in PendingQueue.load(f.gamePath)) o.toJson()];
+  },
+  'migrationPlan': (c, args) async {
+    final f = await _game(c);
+    final to = Method.parse('${args['to']}');
+    if (to == null) throw 'Unknown method: ${args['to']}';
+    final from = switch (f.loader) {
+      LoaderKind.melonLoader => Method.ml,
+      LoaderKind.umm => Method.rosetta,
+      LoaderKind.none => null,
+    };
+    final plan = MigrationPlan.of(f.gamePath, from: from, to: to);
+    return {
+      'steps': plan.steps,
+      'warnings': plan.warnings,
+      if (plan.mods.names.isNotEmpty)
+        'moveChoice': {
+          'from': plan.mods.from,
+          'to': plan.mods.to,
+          'names': plan.mods.names,
+        },
+    };
+  },
+  'branches': (c, args) async => [
+    for (final b in await ModlistClient.branches('${args['slug']}'))
+      {'name': b.name, 'beta': b.isBeta, 'version': b.version},
+  ],
+};

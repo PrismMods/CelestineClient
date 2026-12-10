@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:amm_core/amm_core.dart';
 import 'package:args/args.dart';
 
+import 'backend/server.dart';
 import 'context.dart';
 import 'history_commands.dart';
 import 'loader_commands.dart';
@@ -91,6 +93,7 @@ ArgParser _parser() {
     ..addCommand('update', cmd())
     ..addCommand('auto-update', cmd())
     ..addCommand('tui', cmd())
+    ..addCommand('backend', cmd())
     ..addCommand('help', cmd());
 }
 
@@ -136,7 +139,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
   final method = methods.isEmpty ? null : Method.parse(methods.first);
   final mod = cmd.options.contains('mod') && cmd['mod'] as bool;
   // The TUI checks on its own, before it takes over the screen.
-  if (!const {'update', 'auto-update', 'tui'}.contains(name) &&
+  if (!const {'update', 'auto-update', 'tui', 'backend'}.contains(name) &&
       await autoUpdate(c)) {
     return relaunch(argv);
   }
@@ -194,6 +197,11 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       'update' => update(c),
       'auto-update' => setAutoUpdate(c, cmd.rest.firstOrNull),
       'tui' => runTui(c),
+      'backend' => serve(
+        stdin.transform(utf8.decoder).transform(const LineSplitter()),
+        stdout.writeln,
+        makeCtx: (o) => Ctx(out: o, yes: true),
+      ),
       _ => usageError('Unknown command "$name".'),
     };
   } on ModRegistryException catch (e) {

@@ -1,0 +1,74 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:amm/src/backend/server.dart';
+import 'package:amm_core/amm_core.dart';
+import 'package:test/test.dart';
+
+import '../helpers.dart';
+
+void main() {
+  late TestEnv env;
+  setUp(() => env = testEnv());
+
+  Future<Map<String, dynamic>> ask(
+    String op, {
+    GameFacts? facts,
+    Object? catalogError,
+    Map<String, Object?> args = const {},
+  }) async {
+    final out = <Map<String, dynamic>>[];
+    await serve(
+      Stream.value(jsonEncode({'v': 1, 'id': 1, 'op': op, 'args': args})),
+      (l) => out.add(jsonDecode(l) as Map<String, dynamic>),
+      makeCtx: (_) => env.ctx(facts: facts, catalogError: catalogError),
+    );
+    return out[1];
+  }
+
+  test('state reports a missing game', () async {
+    final r = await ask('state', facts: env.facts(found: false));
+    expect(r['data']['found'], false);
+    expect(r['data']['gamePath'], env.game.path);
+  });
+
+  test('state reports the loader and pending count', () async {
+    final r = await ask('state', facts: env.facts(loader: LoaderKind.umm));
+    expect(r['data'], containsPair('loader', 'umm'));
+    expect(r['data'], containsPair('pendingCount', 0));
+    expect(r['data'], containsPair('gameRunning', false));
+  });
+
+  test(
+    'catalog failure is an ok:false reply and installed still answers',
+    () async {
+      final err = StateError('offline');
+      expect(
+        await ask('catalog', catalogError: err),
+        allOf(containsPair('ok', false), containsPair('error', err.toString())),
+      );
+      File('${env.game.path}/Mods/Foo/Info.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{"Id":"Foo","Version":"1.0"}');
+      final r = await ask(
+        'installed',
+        facts: env.facts(loader: LoaderKind.umm),
+        catalogError: err,
+      );
+      expect(r['ok'], true);
+      expect(r['data']['on'], [
+        {'slug': null, 'name': 'Foo', 'version': '1.0'},
+      ]);
+    },
+  );
+
+  test('history and pending are empty lists for a fresh game', () async {
+    expect((await ask('history'))['data'], isEmpty);
+    expect((await ask('pending'))['data'], isEmpty);
+  });
+
+  test('migrationPlan lists steps', () async {
+    final r = await ask('migrationPlan', args: {'to': 'ml'});
+    expect(r['data']['steps'], contains('Install MelonLoader (ml)'));
+  });
+}
