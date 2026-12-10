@@ -171,12 +171,37 @@ Future<int> status(Ctx c) async {
   return 0;
 }
 
+/// `amm failed`: mods the last launch's loader logs say failed to load.
+Future<int> failed(Ctx c) async {
+  final f = await c.facts();
+  if (!gameFound(c, f)) return 1;
+  final r = LoadReport.read(f.gamePath);
+  if (r.sources.isEmpty) {
+    c.out.line(
+      'No loader logs found. Launch the game once with mods installed.',
+    );
+    return 0;
+  }
+  c.out.line('From ${r.sources.map(p.basename).join(', ')}:');
+  if (r.problems.isEmpty) c.out.log(LogLevel.ok, 'No load problems.');
+  for (final x in r.problems) {
+    c.out.log(LogLevel.error, x.toString());
+  }
+  if (r.umm case final u?) {
+    c.out.line('UMM loaded ${u.loaded} of ${u.total} mod(s).');
+  }
+  return 0;
+}
+
 /// What `amm status` prints, and `amm install` when a loader is already there.
 void printStatus(Ctx c, GameFacts f, Method current) {
   final missing = missingLoaderFiles(f);
   final launch = SteamConfig.launchOptionsSet();
   final archived = ModStore.scanArchived().length;
   final queued = PendingQueue.load(f.gamePath).length;
+  final problems = f.loader == LoaderKind.none
+      ? 0
+      : LoadReport.read(f.gamePath).problems.length;
   final rows = [
     ('Game:', f.gamePath),
     (
@@ -211,6 +236,8 @@ void printStatus(Ctx c, GameFacts f, Method current) {
     ),
     if (queued > 0)
       ('Queued:', '$queued change(s) for when the game closes (amm pending)'),
+    if (problems > 0)
+      ('Load problems:', '$problems in the last launch (amm failed)'),
   ];
   final w = rows.map((r) => r.$1.length).reduce((a, b) => a > b ? a : b);
   for (final (label, value) in rows) {

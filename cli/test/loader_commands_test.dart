@@ -194,6 +194,30 @@ void main() {
     );
   });
 
+  test('failed lists log problems and status counts them', () async {
+    final log = File('${env.tmp.path}/Player.log')
+      ..writeAsStringSync(
+        '[Manager] Initialize.\n'
+        "[Bad] [Error] Required mod 'Lib' missing.\n"
+        '[Manager] FINISH. SUCCESSFUL LOADED 1/2 MODS.\n',
+      );
+    LoadReport.pathsOverride = [log.path];
+    final f = env.facts(loader: LoaderKind.umm);
+    expect(await failed(env.ctx(facts: f)), 0);
+    final s = env.sink.toString();
+    expect(s, contains('From Player.log:'));
+    expect(s, contains("Bad: Required mod 'Lib' missing."));
+    expect(s, contains('UMM loaded 1 of 2 mod(s).'));
+    env.sink.clear();
+    expect(await status(env.ctx(facts: f)), 0);
+    expect(env.sink.toString(), contains('1 in the last launch (amm failed)'));
+  });
+
+  test('failed without logs says so', () async {
+    expect(await failed(env.ctx()), 0);
+    expect(env.sink.toString(), contains('No loader logs found.'));
+  });
+
   test('install says what it will change', () async {
     expect(await install(env.ctx(), method: Method.ml), 0);
     expect(

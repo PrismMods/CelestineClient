@@ -30,6 +30,7 @@ Commands:
   history                                     List undoable mod changes
   revert <number>                             Undo a change (and later ones)
   pending [apply [--wait] | clear]            Changes queued while the game ran
+  failed                                      Mods that failed in the last launch
   update                                      Update the CLI, TUI and GUI app
   auto-update [on|off]                        Show or set automatic updates
   tui                                         Interactive mode
@@ -86,6 +87,7 @@ ArgParser _parser() {
     ..addCommand('history', cmd())
     ..addCommand('revert', cmd())
     ..addCommand('pending', cmd(['wait']))
+    ..addCommand('failed', cmd())
     ..addCommand('update', cmd())
     ..addCommand('auto-update', cmd())
     ..addCommand('tui', cmd())
@@ -180,6 +182,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
         usageError('revert needs one change number from `amm history`.'),
       ),
       'revert' => revert(c, cmd.rest.single),
+      'failed' => failed(c),
       'pending' => pending(c, cmd.rest.firstOrNull, wait: cmd['wait'] as bool),
       'update' => update(c),
       'auto-update' => setAutoUpdate(c, cmd.rest.firstOrNull),

@@ -4,6 +4,7 @@ export 'src/install/install_scripts.dart';
 export 'src/install/mod_downloader.dart';
 export 'src/install/script_runner.dart';
 export 'src/journal.dart';
+export 'src/load_report.dart';
 export 'src/migration.dart';
 export 'src/mod_ops.dart';
 export 'src/mod_registry.dart';

@@ -83,6 +83,8 @@ TestEnv testEnv() {
   SteamConfig.overrideRunning(false);
   // Nor ask whether the real game is running.
   GameProcess.overrideRunning(false);
+  // Nor read this machine's game logs.
+  LoadReport.pathsOverride = [];
   httpClient = MockClient((req) async {
     env.httpCalls++;
     throw TestFailure('unexpected network call: ${req.url}');
@@ -92,6 +94,7 @@ TestEnv testEnv() {
     SteamConfig.overrideRoots(null);
     SteamConfig.overrideRunning(null);
     GameProcess.overrideRunning(null);
+    LoadReport.pathsOverride = null;
     httpClient = http.Client();
     env.tmp.deleteSync(recursive: true);
     expect(env.httpCalls, 0, reason: 'a test used the network');
