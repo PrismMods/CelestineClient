@@ -179,12 +179,17 @@ class PendingQueue {
 
   /// Runs each queued change through [run] (true when it worked), oldest
   /// first. Each leaves the queue once run, worked or not, since [run]
-  /// reports its own failure. Returns how many failed.
+  /// reports its own failure; one that throws counts as failed. Returns how
+  /// many failed.
   static Future<int> apply(
       String gameRoot, Future<bool> Function(PendingOp) run) async {
     var failed = 0;
     for (final o in load(gameRoot)) {
-      if (!await run(o)) failed++;
+      var ok = false;
+      try {
+        ok = await run(o);
+      } catch (_) {}
+      if (!ok) failed++;
       save(gameRoot, load(gameRoot)..removeAt(0));
     }
     return failed;

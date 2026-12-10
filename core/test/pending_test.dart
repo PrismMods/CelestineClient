@@ -20,6 +20,20 @@ void main() {
     expect(File(p.join(game.path, '.amm', 'pending.json')).existsSync(), isFalse);
   });
 
+  test('apply drops and counts an op that throws, then runs the rest', () async {
+    PendingQueue.add(game.path, const PendingOp('remove', ['a']));
+    PendingQueue.add(game.path, const PendingOp('install', ['b']));
+    final seen = <String>[];
+    final failed = await PendingQueue.apply(game.path, (o) async {
+      seen.add(o.toString());
+      if (o.command == 'remove') throw StateError('boom');
+      return true;
+    });
+    expect(seen, ['remove a', 'install b']);
+    expect(failed, 1);
+    expect(PendingQueue.load(game.path), isEmpty);
+  });
+
   test('applyWithRestart quits, applies in order, then relaunches', () async {
     addTearDown(() => GameProcess.overrideRunning(null));
     PendingQueue.add(game.path, const PendingOp('remove', ['a']));

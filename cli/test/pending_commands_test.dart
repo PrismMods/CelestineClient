@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:amm/src/context.dart';
@@ -80,6 +81,29 @@ void main() {
     expect(await pending(noYes, 'apply', restart: true), 1);
     expect(GameProcess.isRunning(), isTrue);
     expect(PendingQueue.load(game), hasLength(1));
+  });
+
+  test('a queued change that fails does not hold up the rest', () async {
+    // Archived before the game folder moved: the undo history refuses to
+    // restore it outside the game folder.
+    final entry = Directory('$game/.adofai-archive/old-1')
+      ..createSync(recursive: true);
+    Directory('${entry.path}/Old').createSync();
+    File('${entry.path}/_archive.json').writeAsStringSync(
+      jsonEncode({
+        'name': 'Old',
+        'origin': '${env.tmp.path}/moved/Mods/Old',
+        'payload': 'Old',
+      }),
+    );
+    expect(await restore(ctx(), 'old-1'), 1);
+    expect(env.sink.toString(), contains("Couldn't turn Old back on"));
+
+    PendingQueue.add(game, const PendingOp('restore', ['old-1']));
+    PendingQueue.add(game, const PendingOp('remove', ['foo']));
+    expect(await pending(ctx(), 'apply'), 1);
+    expect(PendingQueue.load(game), isEmpty);
+    expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isFalse);
   });
 
   test('clear empties the queue', () async {

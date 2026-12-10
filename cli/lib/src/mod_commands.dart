@@ -306,6 +306,10 @@ Future<int> restore(Ctx c, String which) async {
   } on ModOpsException catch (e) {
     c.out.log(LogLevel.error, e.message);
     return 1;
+  } on JournalException catch (e) {
+    // Archived before the game folder moved: it points outside it.
+    c.out.log(LogLevel.error, "Couldn't turn ${a.name} back on: ${e.message}");
+    return 1;
   }
   c.out.log(LogLevel.ok, '${a.name}: restored');
   return 0;
