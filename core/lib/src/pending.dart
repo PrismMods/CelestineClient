@@ -2,19 +2,97 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
-/// Whether ADOFAI is running, from the process list.
+import 'platform/steam_config.dart';
+
+/// Whether ADOFAI is running, from the process list, and quitting or
+/// starting it.
 class GameProcess {
   static bool? _override;
 
-  /// Fixes the answer (for tests); null goes back to asking `ps`.
+  static const _exe = 'A Dance of Fire and Ice.exe';
+  static const _bundleId = 'com.7thbeat.adofai';
+
+  /// Fixes the answer (for tests), so [quit] and [launch] flip it instead of
+  /// touching the real game; null goes back to asking the system.
   static void overrideRunning(bool? running) => _override = running;
 
   static bool isRunning() {
     if (_override case final o?) return o;
     try {
-      final r = Process.runSync('ps', ['-A', '-o', 'comm=']);
-      if (r.exitCode != 0) return false;
-      return (r.stdout as String).split('\n').any(isGameProcess);
+      if (Platform.isWindows) {
+        final r = Process.runSync(
+            'tasklist', ['/FI', 'IMAGENAME eq $_exe', '/NH']);
+        return (r.stdout as String).contains(_exe);
+      }
+      return _pids().isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static List<int> _pids() {
+    final r = Process.runSync('ps', ['-A', '-o', 'pid=,comm=']);
+    if (r.exitCode != 0) return [];
+    return [
+      for (final l in (r.stdout as String).split('\n'))
+        if (RegExp(r'^\s*(\d+) (.+)$').firstMatch(l) case final m?
+            when isGameProcess(m[2]!))
+          int.parse(m[1]!)
+    ];
+  }
+
+  /// Asks the game to quit the way closing its window would, so it and its
+  /// mods save their settings, and waits for it to exit. Never forces it: a
+  /// level editor with unsaved work may be asking to save. True once the
+  /// game isn't running.
+  static Future<bool> quit({Duration timeout = const Duration(seconds: 30)}) async {
+    if (!isRunning()) return true;
+    if (_override != null) {
+      _override = false;
+      return true;
+    }
+    try {
+      if (Platform.isMacOS) {
+        await Process.run('osascript', [
+          '-e',
+          'if application id "$_bundleId" is running then '
+              'tell application id "$_bundleId" to quit',
+        ]);
+      } else if (Platform.isWindows) {
+        await Process.run('taskkill', ['/IM', _exe]);
+      } else {
+        // ponytail: SIGTERM quits the native Linux build cleanly; under Proton
+        // Wine may end the game without its quit handlers. No better signal.
+        for (final pid in _pids()) {
+          Process.killPid(pid);
+        }
+      }
+    } catch (_) {}
+    final end = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(end)) {
+      if (!isRunning()) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    return false;
+  }
+
+  /// Starts the game through Steam, so its launch options apply. False when
+  /// nothing could be asked to open the Steam link.
+  static Future<bool> launch() async {
+    if (_override != null) {
+      _override = true;
+      return true;
+    }
+    const url = 'steam://rungameid/${SteamConfig.appId}';
+    final cmd = Platform.isMacOS
+        ? const ['open', url]
+        : Platform.isWindows
+            ? const ['cmd', '/c', 'start', '', url]
+            : const ['xdg-open', url];
+    try {
+      await Process.start(cmd.first, cmd.sublist(1),
+          mode: ProcessStartMode.detached);
+      return true;
     } catch (_) {
       return false;
     }
@@ -98,4 +176,32 @@ class PendingQueue {
 
   static void add(String gameRoot, PendingOp op) =>
       save(gameRoot, [...load(gameRoot), op]);
+
+  /// Runs each queued change through [run] (true when it worked), oldest
+  /// first. Each leaves the queue once run, worked or not, since [run]
+  /// reports its own failure. Returns how many failed.
+  static Future<int> apply(
+      String gameRoot, Future<bool> Function(PendingOp) run) async {
+    var failed = 0;
+    for (final o in load(gameRoot)) {
+      if (!await run(o)) failed++;
+      save(gameRoot, load(gameRoot)..removeAt(0));
+    }
+    return failed;
+  }
+
+  /// The "apply now" of a running game: quits it ([GameProcess.quit]),
+  /// [apply]s the queue, and starts it again through Steam. Changes nothing
+  /// when the game won't close. Only relaunches a game that was running.
+  static Future<({bool closed, int failed, bool relaunched})> applyWithRestart(
+      String gameRoot, Future<bool> Function(PendingOp) run,
+      {Duration timeout = const Duration(seconds: 30)}) async {
+    final wasRunning = GameProcess.isRunning();
+    if (!await GameProcess.quit(timeout: timeout)) {
+      return (closed: false, failed: 0, relaunched: false);
+    }
+    final failed = await apply(gameRoot, run);
+    final relaunched = wasRunning && await GameProcess.launch();
+    return (closed: true, failed: failed, relaunched: relaunched);
+  }
 }

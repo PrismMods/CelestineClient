@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:amm_core/amm_core.dart';
 
 import 'context.dart';
@@ -14,13 +12,19 @@ bool queueIfRunning(Ctx c, String gameRoot, PendingOp op) {
   PendingQueue.add(gameRoot, op);
   c.out.line(
     'ADOFAI is running, so this waits: `$op` is queued. Run '
-    '`amm pending apply` after closing the game (or `--wait` now).',
+    '`amm pending apply` after closing the game, or '
+    '`amm pending apply --restart` to restart it now.',
   );
   return true;
 }
 
-/// `amm pending [apply [--wait] | clear]`.
-Future<int> pending(Ctx c, String? sub, {bool wait = false}) async {
+/// `amm pending [apply [--wait | --restart] | clear]`.
+Future<int> pending(
+  Ctx c,
+  String? sub, {
+  bool wait = false,
+  bool restart = false,
+}) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   final ops = PendingQueue.load(f.gamePath);
@@ -40,19 +44,6 @@ Future<int> pending(Ctx c, String? sub, {bool wait = false}) async {
         c.out.line('Nothing queued.');
         return 0;
       }
-      if (GameProcess.isRunning()) {
-        if (!wait) {
-          c.out.log(
-            LogLevel.error,
-            'ADOFAI is still running. Close it, or add --wait.',
-          );
-          return 1;
-        }
-        c.out.line('Waiting for ADOFAI to close…');
-        while (GameProcess.isRunning()) {
-          sleep(const Duration(seconds: 2));
-        }
-      }
       // They were confirmed when queued.
       final yes = Ctx(
         out: c.out,
@@ -62,8 +53,7 @@ Future<int> pending(Ctx c, String? sub, {bool wait = false}) async {
         catalog: c.catalog,
         yes: true,
       );
-      var failed = false;
-      for (final o in ops) {
+      Future<bool> run(PendingOp o) async {
         c.out.subtitle(o.toString());
         final code = await switch (o.command) {
           'install' => modinstall(yes, o.args, beta: o.beta, branch: o.branch),
@@ -71,14 +61,48 @@ Future<int> pending(Ctx c, String? sub, {bool wait = false}) async {
           'upgrade' => upgrade(yes, o.args),
           _ => Future.value(1),
         };
-        failed |= code != 0;
-        // Done or failed, it leaves the queue; a failure is reported above.
-        PendingQueue.save(
-          f.gamePath,
-          PendingQueue.load(f.gamePath)..removeAt(0),
-        );
+        return code == 0;
       }
-      return failed ? 1 : 0;
+
+      if (GameProcess.isRunning() && restart) {
+        if (!c.out.confirm(
+          'Quit ADOFAI, apply ${ops.length} queued change(s), then start it '
+          'again through Steam?',
+          yes: c.yes,
+        )) {
+          return 1;
+        }
+        c.out.line('Quitting ADOFAI…');
+        final r = await PendingQueue.applyWithRestart(f.gamePath, run);
+        if (!r.closed) {
+          c.out.log(
+            LogLevel.error,
+            "ADOFAI didn't quit; it may be asking to save a level. Close it, "
+            'then run `amm pending apply`.',
+          );
+          return 1;
+        }
+        if (r.relaunched) {
+          c.out.log(LogLevel.ok, 'Starting ADOFAI through Steam.');
+        } else {
+          c.out.log(LogLevel.info, "Couldn't start ADOFAI; start it in Steam.");
+        }
+        return r.failed > 0 ? 1 : 0;
+      }
+      if (GameProcess.isRunning()) {
+        if (!wait) {
+          c.out.log(
+            LogLevel.error,
+            'ADOFAI is still running. Close it, or add --wait or --restart.',
+          );
+          return 1;
+        }
+        c.out.line('Waiting for ADOFAI to close…');
+        while (GameProcess.isRunning()) {
+          await Future<void>.delayed(const Duration(seconds: 2));
+        }
+      }
+      return await PendingQueue.apply(f.gamePath, run) > 0 ? 1 : 0;
     default:
       c.out.line('Unknown pending command "$sub". Use apply or clear.');
       return 2;

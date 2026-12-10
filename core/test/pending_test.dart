@@ -20,6 +20,32 @@ void main() {
     expect(File(p.join(game.path, '.amm', 'pending.json')).existsSync(), isFalse);
   });
 
+  test('applyWithRestart quits, applies in order, then relaunches', () async {
+    addTearDown(() => GameProcess.overrideRunning(null));
+    PendingQueue.add(game.path, const PendingOp('remove', ['a']));
+    PendingQueue.add(game.path, const PendingOp('install', ['b']));
+    GameProcess.overrideRunning(true);
+    final seen = <String>[];
+    final r = await PendingQueue.applyWithRestart(game.path, (o) async {
+      expect(GameProcess.isRunning(), isFalse);
+      seen.add(o.toString());
+      return o.command == 'remove';
+    });
+    expect(seen, ['remove a', 'install b']);
+    expect(r, (closed: true, failed: 1, relaunched: true));
+    expect(GameProcess.isRunning(), isTrue);
+    expect(PendingQueue.load(game.path), isEmpty);
+  });
+
+  test('applyWithRestart leaves a closed game closed', () async {
+    addTearDown(() => GameProcess.overrideRunning(null));
+    GameProcess.overrideRunning(false);
+    PendingQueue.add(game.path, const PendingOp('upgrade', []));
+    final r = await PendingQueue.applyWithRestart(game.path, (_) async => true);
+    expect(r, (closed: true, failed: 0, relaunched: false));
+    expect(GameProcess.isRunning(), isFalse);
+  });
+
   test('a corrupt queue reads as empty', () {
     File(p.join(game.path, '.amm', 'pending.json'))
       ..createSync(recursive: true)

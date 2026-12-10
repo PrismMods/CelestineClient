@@ -36,6 +36,7 @@ void main() {
     expect((await run(['mi', 'a', '--beta', '--branch', 'x'])).$1, 2);
     expect((await run(['revert'])).$1, 2);
     expect((await run(['mi', 'a', '--dry-run'])).$1, 2);
+    expect((await run(['pending', 'apply', '--wait', '--restart'])).$1, 2);
   });
 
   test('two method flags is a usage error', () async {

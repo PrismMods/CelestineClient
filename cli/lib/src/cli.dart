@@ -29,7 +29,7 @@ Commands:
   upgrade [<name>...]                         Upgrade mods
   history                                     List undoable mod changes
   revert <number>                             Undo a change (and later ones)
-  pending [apply [--wait] | clear]            Changes queued while the game ran
+  pending [apply [--wait|--restart] | clear]  Changes queued while the game ran
   failed                                      Mods that failed in the last launch
   update                                      Update the CLI, TUI and GUI app
   auto-update [on|off]                        Show or set automatic updates
@@ -86,7 +86,7 @@ ArgParser _parser() {
     ..addCommand('upgrade', cmd())
     ..addCommand('history', cmd())
     ..addCommand('revert', cmd())
-    ..addCommand('pending', cmd(['wait']))
+    ..addCommand('pending', cmd(['wait', 'restart']))
     ..addCommand('failed', cmd())
     ..addCommand('update', cmd())
     ..addCommand('auto-update', cmd())
@@ -183,7 +183,14 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       ),
       'revert' => revert(c, cmd.rest.single),
       'failed' => failed(c),
-      'pending' => pending(c, cmd.rest.firstOrNull, wait: cmd['wait'] as bool),
+      'pending' when cmd['wait'] as bool && cmd['restart'] as bool =>
+        Future.value(usageError('Use --wait or --restart, not both.')),
+      'pending' => pending(
+        c,
+        cmd.rest.firstOrNull,
+        wait: cmd['wait'] as bool,
+        restart: cmd['restart'] as bool,
+      ),
       'update' => update(c),
       'auto-update' => setAutoUpdate(c, cmd.rest.firstOrNull),
       'tui' => runTui(c),

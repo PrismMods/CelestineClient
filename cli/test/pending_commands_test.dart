@@ -48,6 +48,29 @@ void main() {
     expect(PendingQueue.load(game), isEmpty);
   });
 
+  test('apply --restart quits, applies and relaunches the game', () async {
+    GameProcess.overrideRunning(true);
+    expect(await remove(ctx(), ['foo']), 0);
+    env.sink.clear();
+    expect(await pending(ctx(), 'apply', restart: true), 0);
+    expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isFalse);
+    expect(PendingQueue.load(game), isEmpty);
+    expect(GameProcess.isRunning(), isTrue);
+    expect(env.sink.toString(), contains('Starting ADOFAI through Steam.'));
+  });
+
+  test('apply --restart without confirmation changes nothing', () async {
+    GameProcess.overrideRunning(true);
+    PendingQueue.add(game, const PendingOp('remove', ['foo']));
+    final noYes = env.ctx(
+      facts: env.facts(loader: LoaderKind.umm),
+      yes: false,
+    );
+    expect(await pending(noYes, 'apply', restart: true), 1);
+    expect(GameProcess.isRunning(), isTrue);
+    expect(PendingQueue.load(game), hasLength(1));
+  });
+
   test('clear empties the queue', () async {
     PendingQueue.add(game, const PendingOp('upgrade', []));
     expect(await pending(ctx(), 'clear'), 0);
