@@ -73,10 +73,9 @@ void main() {
     ))['data'];
     expect(ml['current'], 'ml');
     expect(ml['missing'], contains('setup_helper.sh'));
-    expect(ml, containsPair('launchOptions', null));
   });
 
-  test('catalog counts hidden JALib mods and marks modlist mods', () async {
+  test('catalog hides JALib mods and marks modlist mods', () async {
     final r = await ask(
       'catalog',
       catalog: Catalog.merge(
@@ -88,7 +87,10 @@ void main() {
         [],
       ),
     );
-    expect(r['data']['jalibHiddenCount'], 1);
+    expect(
+      {for (final e in r['data']['entries']) e['slug']: e['visible']},
+      {'good': true, 'bad': false},
+    );
     expect(
       {for (final e in r['data']['entries']) e['slug']: e['modlist']},
       {'good': true, 'bad': false},

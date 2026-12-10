@@ -333,11 +333,9 @@ function drawBrowse() {
   const inst = S.installed ?? { on: [], off: [] };
   const on = new Map(inst.on.filter((m) => m.slug).map((m) => [m.slug.toLowerCase(), m]));
   const off = new Set(inst.off.map((a) => a.slug?.toLowerCase()));
-  const hidden = S.catalog.jalibHiddenCount ?? 0;
 
   fill(list,
     S.catalog.warnings.map((w) => dim(w, 'note')),
-    hidden > 0 && dim(tn('jalibHidden', hidden), 'note'),
     h('div', { class: 'list' },
       rows.length ? rows.map((e) => browseRow(e, on.get(e.slug), off.has(e.slug))) : dim(t('noMatch'))));
 }
@@ -539,10 +537,6 @@ function drawLoader() {
 
 function currentLoader(s) {
   const name = loaderName(s.loader);
-  const launch = s.launchOptions == null ? t('launchUnknown') : t(s.launchOptions ? 'launchSet' : 'launchNotSet');
-  const detail = s.loader === 'melonLoader'
-    ? [t('detailMelon'), launch]
-    : [t('detailUmm'), s.os === 'macos' && s.current && methodLabel(s.current)];
   const uninstall = () => ask({
     text: t('uninstallAsk', { name }),
     ok: t('uninstall'),
@@ -556,8 +550,7 @@ function currentLoader(s) {
         h('span', { class: 'big' }, name), ' ',
         s.missing.length === 0
           ? h('span', { class: 'ok' }, '· ' + t('operational'))
-          : h('span', { class: 'bad' }, '· ' + t('missingFiles', { files: s.missing.join(', ') })),
-        dim(detail.filter(Boolean).join(' · '))),
+          : h('span', { class: 'bad' }, '· ' + t('missingFiles', { files: s.missing.join(', ') }))),
       s.current && btn(t('reinstall'), () => openPreview(s.current)),
       btn(t('uninstall'), uninstall, 'warn')),
   ];

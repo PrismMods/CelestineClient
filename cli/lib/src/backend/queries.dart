@@ -86,9 +86,6 @@ final Map<String, Query> queries = {
         for (final m in methodChoices(f, preselect: Method.ml).methods) m.name,
       ],
       'missing': missingLoaderFiles(f),
-      'launchOptions': f.loader == LoaderKind.melonLoader
-          ? SteamConfig.launchOptionsSet()
-          : null,
     };
   },
   'catalog': (c, _) async {
@@ -115,10 +112,6 @@ final Map<String, Query> queries = {
           },
       ],
       'warnings': cat.warnings,
-      'jalibHidden': hidden,
-      'jalibHiddenCount': hidden
-          ? cat.entries.where((e) => e.jalib && e.visibleOn(v2)).length
-          : 0,
     };
   },
   'installed': (c, _) async {

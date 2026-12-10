@@ -28,7 +28,6 @@
     current: fresh ? null : 'ml',
     methods: ['ml', 'native', 'rosetta'],
     missing: [],
-    launchOptions: fresh ? null : true,
   };
 
   const entry = (slug, name, version, source, summary, extra = {}) => ({
@@ -59,8 +58,6 @@
       entry('jipperresourcepack', 'JipperResourcePack', '1.4.0', 'mods.json', 'Resource pack loader', { visible: false }),
     ],
     warnings: [],
-    jalibHidden: true,
-    jalibHiddenCount: 1,
   };
 
   const installed = state.found && !fresh ? {
@@ -179,7 +176,6 @@
         if (a.method === 'ml') log('ok', 'Steam launch options set.', 'launchOptionsSet', {});
         after = () => Object.assign(state, {
           loader: a.method === 'ml' ? 'melonLoader' : 'umm', current: a.method,
-          launchOptions: a.method === 'ml' ? true : null,
         });
         break;
       }
@@ -189,7 +185,7 @@
         progress('Removing files');
         log('ok', `${name} uninstalled.`, 'uninstalled', { name });
         if (state.loader === 'melonLoader') log('ok', 'Cleared Steam launch options.', 'launchOptionsCleared', {});
-        after = () => Object.assign(state, { loader: 'none', current: null, launchOptions: null });
+        after = () => Object.assign(state, { loader: 'none', current: null });
         break;
       }
       case 'modInstall': {

@@ -177,9 +177,8 @@ Mockup: `.superpowers/brainstorm/59491-1796863352/content/visual-style-v3.html`
 ### Loader
 - **Current loader box:**
   - The loader's name.
-  - Its status, reading "operational" when healthy (never "working").
-  - A detail line, e.g. "UMM mods load through UMMBridge · Steam launch option
-    set".
+  - Its status, reading "operational" when healthy (never "working"). No
+    detail line under it (owner, 2026-12-10).
   - Reinstall and Uninstall buttons.
 - **Game box:** version (v2 Unity 2022, or v3 Unity 6), folder, and mod count.
 - **Switch loader:** one button per available method, matching
@@ -255,7 +254,6 @@ hasn't reviewed.
   - Rows show author, "Needs X" dependencies and download count.
   - Logos and the grid/list toggle are dropped. Rows only, to match the mockup
     and avoid loading images (my call).
-  - The JALib note stays: "N mods need MelonLoader on macOS and are hidden".
   - Catalog warnings show as lines. A failed catalog shows "Couldn't load the mod
     list" with Retry.
   - Remove asks Cancel or Delete permanently, and the delete takes a second
