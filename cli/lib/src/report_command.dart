@@ -111,7 +111,8 @@ Future<int> reportSave(
 }) async {
   try {
     final r = await collectReport(c, note: note, discord: discord);
-    final bytes = r.pack();
+    // The 5MB cap is the server's; a file can be shared another way.
+    final bytes = r.pack(capped: false);
     final env = reportEnv ?? Platform.environment;
     final home = env['HOME'] ?? env['USERPROFILE'] ?? '';
     final downloads = p.join(home, 'Downloads');

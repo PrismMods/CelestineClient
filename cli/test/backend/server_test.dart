@@ -69,6 +69,20 @@ void main() {
     expect(exited, isFalse);
   });
 
+  test('a quitAfterJob left over from an earlier job does not exit', () async {
+    var exited = false;
+    quitAfterJob = true;
+    addTearDown(() => quitAfterJob = false);
+    await serve(
+      Stream.value(jsonEncode({'v': 1, 'id': 1, 'op': 'w', 'args': {}})),
+      (_) {},
+      makeCtx: (o) => env.ctx(),
+      jobs: {'w': (c, a) async => 0},
+      exit: () async => exited = true,
+    );
+    expect(exited, isFalse);
+  });
+
   test('hello comes first, EOF returns 0', () async {
     final (code, out) = await run([]);
     expect(code, 0);

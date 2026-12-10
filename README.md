@@ -61,7 +61,7 @@ The Report button ("Report a problem") sends:
 - your last 10 recent changes (history)
 - the recent `Player.log` and loader log
 
-Before sending, it hides your home folder, your user name, and Steam IDs. You can see everything in "What will be sent" before you press Send, or press "Save report as file" to keep it as a file instead.
+Before sending, it hides your home folder, your user name, and Steam IDs. You can see everything in "What will be sent" before you press Send. If sending fails, "Save report as file" keeps it as a file you can share another way.
 
 ## Requirements
 

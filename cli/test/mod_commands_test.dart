@@ -68,7 +68,7 @@ void main() {
     expect(lines[0], 'Alpha      1.2  Mods     mods.json');
     expect(lines[1], 'Beta       2.0  Mods     -');
     expect(lines[2], 'Gamma.dll  -    UMMMods  -');
-    expect(lines[3], '1 archived (restore them in the GUI)');
+    expect(lines[3], '1 archived (restore with `final restore <name>`)');
   });
 
   test('list with no mods says so', () async {

@@ -26,6 +26,8 @@ Future<int> serve(
   Future<void>? running;
 
   void startJob(int id, Job job, Map<String, Object?> args) {
+    // Only the job that sets it ends the backend.
+    quitAfterJob = false;
     write(reply(id, data: {'job': id}));
     running = () async {
       var code = 1;

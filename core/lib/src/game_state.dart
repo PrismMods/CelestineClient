@@ -75,7 +75,7 @@ Decision resolveInstall(
 }) {
   final m = requested ?? fallback;
   if (f.os != 'macos' && f.os != 'linux') {
-    return const Refuse('amm supports macOS and Linux only.');
+    return const Refuse('final supports macOS and Linux only.');
   }
   if (f.os == 'linux') {
     return switch (m) {

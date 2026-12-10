@@ -47,7 +47,7 @@ void main() {
 
   test('other os refuses', () {
     final d = resolveInstall(facts(os: 'windows'), fallback: Method.ml);
-    expect((d as Refuse).message, 'amm supports macOS and Linux only.');
+    expect((d as Refuse).message, 'final supports macOS and Linux only.');
   });
 
   test('v2 forces rosetta over default', () {

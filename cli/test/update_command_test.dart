@@ -564,8 +564,10 @@ void main() {
     expect(await startGuiUpdate(env.ctx(), shellPid: '123'), 0);
     expect(quitAfterJob, isTrue);
     quitAfterJob = false;
-    final copy = '${Directory.systemTemp.path}/final-update-bin';
-    addTearDown(() => File(copy).deleteSync());
+    final copy = started.single.first;
+    addTearDown(() => File(copy).parent.deleteSync(recursive: true));
+    expect(File(copy).parent.parent.path, Directory.systemTemp.path);
+    expect(copy, endsWith('/final-update-bin'));
     expect(File(copy).readAsStringSync(), 'old');
     expect(started.single, [
       copy,
@@ -581,6 +583,9 @@ void main() {
     started.clear();
     expect(await startGuiUpdate(env.ctx()), 0);
     quitAfterJob = false;
+    addTearDown(
+      () => File(started.single.first).parent.deleteSync(recursive: true),
+    );
     expect(started.single, isNot(contains('--wait-pid')));
   }, skip: noGui);
 

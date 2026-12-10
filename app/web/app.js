@@ -25,6 +25,7 @@ const S = {
   catalogError: null,
   catalogAt: 0,
   installed: null,
+  installedError: null,
   history: [],
   queue: [], // the `pending` query: changes waiting for the game to close
   failed: null,
@@ -138,6 +139,7 @@ function refresh() {
   ]) {
     request(op).then((r) => {
       S[key] = r.ok ? r.data : fallback;
+      if (op === 'installed') S.installedError = r.ok ? null : r.error;
       render();
     });
   }
@@ -404,7 +406,14 @@ function drawInstalled() {
   const el = $('#installed');
   const s = S.state;
   if (s && !s.found) return fill(el, notFound(s));
-  if (!S.installed) return fill(el, dim(t('loading')));
+  if (!S.installed) {
+    return fill(el, S.installedError
+      ? h('div', { class: 'box' },
+        h('b', {}, t('installedFailed')),
+        dim(S.installedError),
+        h('div', {}, btn(t('retry'), refresh, '', true)))
+      : dim(t('loading')));
+  }
   const { on, off } = S.installed;
   const offNames = new Set(off.flatMap((a) => [a.name, a.slug]).filter(Boolean).map((x) => x.toLowerCase()));
   // A mod turned off since that launch is no longer a problem.

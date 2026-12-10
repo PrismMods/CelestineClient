@@ -127,4 +127,15 @@ void main() {
     final r = await ask('migrationPlan', args: {'to': 'ml'});
     expect(r['data']['steps'], contains('Install MelonLoader (ml)'));
   });
+
+  test('migrationPlan uninstalls the UMM method state reports', () async {
+    (AmmRecord()..method = Method.native).save(env.game.path);
+    final facts = env.facts(loader: LoaderKind.umm);
+    expect((await ask('state', facts: facts))['data']['current'], 'native');
+    final r = await ask('migrationPlan', facts: facts, args: {'to': 'ml'});
+    expect(
+      r['data']['steps'],
+      contains('Uninstall Unity Mod Manager (native)'),
+    );
+  });
 }

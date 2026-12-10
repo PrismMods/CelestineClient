@@ -51,7 +51,9 @@ Future<int> list(Ctx c) async {
     c.out.line(line);
   }
   final archived = ModStore.scanArchived().length;
-  if (archived > 0) c.out.line('$archived archived (restore them in the GUI)');
+  if (archived > 0) {
+    c.out.line('$archived archived (restore with `final restore <name>`)');
+  }
   return 0;
 }
 
@@ -257,7 +259,7 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   if (!gameFound(c, f)) return 1;
   final list = slugs.join(', ');
   final question = keep
-      ? 'Archive ${slugs.length} mod(s): $list? You can restore them in the GUI.'
+      ? 'Archive ${slugs.length} mod(s): $list? `final restore <name>` brings one back.'
       : 'Delete ${slugs.length} mod(s): $list?';
   if (!c.out.confirm(question, yes: c.yes)) return 1;
   final op = PendingOp('remove', slugs, keep: keep);

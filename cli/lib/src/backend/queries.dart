@@ -195,11 +195,8 @@ final Map<String, Query> queries = {
     final f = await _game(c);
     final to = Method.parse('${args['to']}');
     if (to == null) throw 'Unknown method: ${args['to']}';
-    final from = switch (f.loader) {
-      LoaderKind.melonLoader => Method.ml,
-      LoaderKind.umm => Method.rosetta,
-      LoaderKind.none => null,
-    };
+    // As `state` reports it: native UMM must not read "rosetta".
+    final from = f.loader == LoaderKind.none ? null : currentMethod(f);
     final plan = MigrationPlan.of(f.gamePath, from: from, to: to);
     return {
       'steps': plan.steps,

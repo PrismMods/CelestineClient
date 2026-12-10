@@ -23,6 +23,8 @@ enum Msg {
   const Msg(this.template);
   final String template;
 
-  String text(Map<String, String> args) =>
-      args.entries.fold(template, (s, e) => s.replaceAll('{${e.key}}', e.value));
+  String text(Map<String, String> args) => args.entries.fold(
+    template,
+    (s, e) => s.replaceAll('{${e.key}}', e.value),
+  );
 }

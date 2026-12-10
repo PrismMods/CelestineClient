@@ -161,7 +161,9 @@ Future<int> startGuiUpdate(Ctx c, {String? shellPid}) async {
     return 1;
   }
   try {
-    final copy = File(p.join(Directory.systemTemp.path, 'final-update-bin'));
+    // A fresh folder: a fixed /tmp path could be another user's file.
+    final dir = Directory.systemTemp.createTempSync('final-update-');
+    final copy = File(p.join(dir.path, 'final-update-bin'));
     File(ammExecutable()).copySync(copy.path);
     await Process.run('chmod', ['755', copy.path]);
     await spawn(copy.path, [

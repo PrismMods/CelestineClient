@@ -28,7 +28,7 @@ for arg in "$@"; do
     case "$arg" in
         -n|--dry-run) DRY=true ;;
         --no-wait) WAIT=false ;;
-        -h|--help) sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '3,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;;
         -*) echo "error: unknown option $arg" >&2; exit 2 ;;
         *) VERSION="$arg" ;;
     esac
@@ -87,7 +87,7 @@ ${CHANGES:-- (no commits)}
 
 - macOS: \`Installer-macos.zip\`
 - Linux (x64): \`Installer-linux.tar.gz\`
-- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v2/cli/install.sh | bash\`, or \`final update\`
+- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/install.sh | bash\`, or \`final update\`
 
 Unzip Installer-macos.zip, then open the resulting app
 Installer-macos.zip을 압축 해제 후 설치기 앱을 실행해주세요

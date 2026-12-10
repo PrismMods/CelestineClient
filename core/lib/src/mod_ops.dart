@@ -153,7 +153,7 @@ class ModOps {
     // installer ships (and was tested) on macOS only.
     if (e.jalib && !(t.melon && t.platform == 'macos')) {
       throw ModOpsException('${e.slug} depends on JALib, which works only under '
-          'MelonLoader on macOS. Switch with `amm reinstall --ml`.');
+          'MelonLoader on macOS. Switch with `final reinstall --ml`.');
     }
     if (!e.visibleOn(t.isV2)) {
       throw ModOpsException("${e.slug} isn't available for game v${t.isV2 ? 2 : 3}.");
@@ -208,7 +208,7 @@ class ModOps {
       modsDir = melonDir;
     } else if (!t.melon && l.isNotEmpty && !l.contains('umm')) {
       throw ModOpsException(
-          '${e.slug} needs MelonLoader. Switch with `amm reinstall --ml`.');
+          '${e.slug} needs MelonLoader. Switch with `final reinstall --ml`.');
     } else {
       loader = 'umm';
       modsDir = umm;

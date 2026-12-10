@@ -88,6 +88,13 @@ jobs:
       - run: chmod +x amm-darwin-arm64 amm-darwin-x64
       - run: app/macos/build.sh --amm-arm64 amm-darwin-arm64 --amm-x64 amm-darwin-x64
       - run: build/FINAL.app/Contents/MacOS/FINAL --smoke
+      - name: Smoke test the x64 slice
+        run: |
+          if /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+            arch -x86_64 build/FINAL.app/Contents/MacOS/FINAL --smoke
+          else
+            echo "::warning::Rosetta unavailable; x64 smoke skipped"
+          fi
       - name: Check the size cap (18 MB)
         run: |
           kb=$(du -sk build/FINAL.app | cut -f1)

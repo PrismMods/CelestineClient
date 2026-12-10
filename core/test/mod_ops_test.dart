@@ -117,7 +117,7 @@ void main() {
           throwsA(predicate((e) =>
               e.toString() ==
               'j depends on JALib, which works only under MelonLoader on macOS. '
-                  'Switch with `amm reinstall --ml`.')));
+                  'Switch with `final reinstall --ml`.')));
     });
 
     test('refuses jalib under MelonLoader on Linux', () {
@@ -139,7 +139,7 @@ void main() {
       expect(
           ModOps.install(catalog.find('mlonly')!, target()),
           throwsA(predicate((e) =>
-              e.toString() == 'mlonly needs MelonLoader. Switch with `amm reinstall --ml`.')));
+              e.toString() == 'mlonly needs MelonLoader. Switch with `final reinstall --ml`.')));
     });
 
     test('ml install of ml-native mod requests melonloader and lands in Mods', () async {

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:amm/src/backend/jobs.dart';
 import 'package:amm/src/backend/queries.dart';
@@ -99,6 +100,20 @@ void main() {
     );
     expect((j as Map).keys, containsAll(['meta', 'logs']));
     expect(posts, 0);
+  });
+
+  test('reportSave writes a report over the 5MB send cap', () async {
+    // Random text barely compresses: about 6MB once gzipped.
+    final r = Random(1);
+    final note = base64.encode([
+      for (var i = 0; i < 6 << 20; i++) r.nextInt(256),
+    ]);
+    final out = '${env.tmp.path}/big.json.gz';
+    final events = <String>[];
+    final c = env.ctx().copyWith(out: _Rec(events));
+    expect(await jobs['reportSave']!(c, {'path': out, 'note': note}), 0);
+    expect(File(out).lengthSync(), greaterThan(Report.maxBytes));
+    expect(events.single, contains(out));
   });
 
   test('reportSave honours an explicit path', () async {

@@ -205,12 +205,13 @@ class Report {
     });
   }
 
-  /// Gzipped JSON `{meta, logs}`.
-  List<int> pack() {
+  /// Gzipped JSON `{meta, logs}`; over [maxBytes] it throws, unless
+  /// [capped] is false (a saved file has no cap to fit).
+  List<int> pack({bool capped = true}) {
     final out = GZipEncoder().encode(
       utf8.encode(jsonEncode({'meta': meta, 'logs': logs})),
     );
-    if (out.length > maxBytes) {
+    if (capped && out.length > maxBytes) {
       throw const ReportException(ReportFailure.tooLarge);
     }
     return out;

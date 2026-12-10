@@ -67,6 +67,17 @@ void main() {
     expect(File('${tmp.path}/lib/keep.so').existsSync(), isTrue);
   });
 
+  test('cleanFlutterLeftovers leaves a FINAL folder alone', () {
+    // Every FINAL tarball ships the version.json stub, but no libapp.so.
+    f('final-window');
+    f('data/flutter_assets/version.json').writeAsStringSync('{}');
+    f('lib/keep.so');
+    f('data/keep.dat');
+    LinuxBundle.cleanFlutterLeftovers(tmp.path);
+    expect(File('${tmp.path}/lib/keep.so').existsSync(), isTrue);
+    expect(File('${tmp.path}/data/keep.dat').existsSync(), isTrue);
+  });
+
   test('maintain only acts on an app bundle and never throws', () {
     f('final');
     LinuxBundle.maintain(tmp.path, env: env());

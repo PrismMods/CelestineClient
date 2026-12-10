@@ -29,11 +29,13 @@ class LinuxBundle {
   }
 
   /// Removes the old Flutter `lib/` and `data/` (but not the `version.json`
-  /// stub old updaters read), only when `data/flutter_assets/` is there and
-  /// the new `final-window` sits beside it.
+  /// stub old updaters read), only when Flutter's `lib/libapp.so` and
+  /// `data/flutter_assets/` are there and the new `final-window` sits beside
+  /// them. Every FINAL tarball ships the stub, so it alone proves nothing.
   static void cleanFlutterLeftovers(String appDir) {
     final assets = Directory(p.join(appDir, 'data', 'flutter_assets'));
-    if (!assets.existsSync() ||
+    if (!File(p.join(appDir, 'lib', 'libapp.so')).existsSync() ||
+        !assets.existsSync() ||
         !File(p.join(appDir, 'final-window')).existsSync()) {
       return;
     }
