@@ -8,6 +8,7 @@ import '../loader_commands.dart';
 import '../mod_commands.dart';
 import '../msg.dart';
 import '../pending_commands.dart';
+import '../report_command.dart';
 import '../update_command.dart';
 import 'server.dart';
 
@@ -159,6 +160,21 @@ final Map<String, Job> jobs = {
   'update': _job(
     (c, a) =>
         startGuiUpdate(c, shellPid: Platform.environment['FINAL_SHELL_PID']),
+  ),
+  'reportSend': _job(
+    (c, a) => reportSend(
+      c,
+      note: a['note'] as String? ?? '',
+      discord: a['discord'] as String? ?? '',
+    ),
+  ),
+  'reportSave': _job(
+    (c, a) => reportSave(
+      c,
+      path: a['path'] as String?,
+      note: a['note'] as String? ?? '',
+      discord: a['discord'] as String? ?? '',
+    ),
   ),
   'pendingApply': _job(
     (c, a) => pending(c, 'apply', restart: _optBool(a, 'restart') ?? false),

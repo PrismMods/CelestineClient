@@ -7,3 +7,7 @@ const appVersion = '2.1.2';
 /// app and installed copies read by name.
 const repoSlug = 'sbrothers7/FINAL';
 const contentBranch = 'v3';
+
+/// Where `final report` and the GUI's Report button POST. Empty until the
+/// report Worker is deployed; sending then reports `notSetUp`.
+const reportEndpoint = '';

@@ -15,6 +15,7 @@ export 'src/net.dart';
 export 'src/pending.dart';
 export 'src/record.dart';
 export 'src/release.dart';
+export 'src/report.dart';
 export 'src/tuf.dart';
 export 'src/platform/game_paths.dart';
 export 'src/platform/linux_bundle.dart';

@@ -12,6 +12,7 @@ import 'history_commands.dart';
 import 'loader_commands.dart';
 import 'mod_commands.dart';
 import 'pending_commands.dart';
+import 'report_command.dart';
 import 'tui.dart';
 import 'update_command.dart';
 
@@ -36,6 +37,7 @@ Commands:
   revert <number>                             Undo a change (and later ones)
   pending [apply [--wait|--restart] | clear]  Changes queued while the game ran
   failed                                      Mods that failed in the last launch
+  report [--note <text>] [--discord <name>]   Send your logs to the developer
   update                                      Update the CLI, TUI and GUI app
   auto-update [on|off]                        Show or set automatic updates
   tui                                         Interactive mode
@@ -97,6 +99,12 @@ ArgParser _parser() {
     ..addCommand('revert', cmd())
     ..addCommand('pending', cmd(['wait', 'restart']))
     ..addCommand('failed', cmd())
+    ..addCommand(
+      'report',
+      cmd()
+        ..addOption('note')
+        ..addOption('discord'),
+    )
     ..addCommand('update', cmd(['gui-only', 'relaunch'])..addOption('wait-pid'))
     ..addCommand('auto-update', cmd())
     ..addCommand('tui', cmd())
@@ -205,6 +213,11 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       ),
       'revert' => revert(c, cmd.rest.single),
       'failed' => failed(c),
+      'report' => report(
+        c,
+        note: cmd['note'] as String? ?? '',
+        discord: cmd['discord'] as String? ?? '',
+      ),
       'pending' when cmd['wait'] as bool && cmd['restart'] as bool =>
         Future.value(usageError('Use --wait or --restart, not both.')),
       'pending' => pending(

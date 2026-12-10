@@ -1,6 +1,7 @@
 import 'package:amm_core/amm_core.dart';
 
 import '../context.dart';
+import '../report_command.dart';
 
 typedef Query = Future<Object?> Function(Ctx c, Map<String, Object?> args);
 
@@ -23,6 +24,15 @@ Future<GameFacts> _game(Ctx c) async {
 }
 
 final Map<String, Query> queries = {
+  // Exactly what would be sent, already redacted.
+  'reportPreview': (c, a) async {
+    final r = await collectReport(
+      c,
+      note: a['note'] as String? ?? '',
+      discord: a['discord'] as String? ?? '',
+    );
+    return {'meta': r.meta, 'logs': r.logs};
+  },
   // GitHub being unreachable is not an error: there is just nothing newer.
   'checkUpdate': (c, _) async {
     try {
