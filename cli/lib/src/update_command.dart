@@ -159,13 +159,27 @@ Future<int> setAutoUpdate(Ctx c, String? value) async {
   return 0;
 }
 
-Future<List<int>> _download(Ctx c, String what, String url) async {
+/// Downloads [url] from release [r] and checks it against the SHA-256 GitHub
+/// lists for it. A release without one is refused, not trusted.
+Future<List<int>> _download(
+  Ctx c,
+  String what,
+  String url,
+  GithubRelease r,
+) async {
+  final want = r.digests[url];
+  if (want == null) {
+    throw _UpdateException('release ${r.tag} lists no checksum for $what');
+  }
   c.out.progress('Downloading $what', null);
   try {
     final uri = Uri.parse(url);
     final resp = await httpClient.get(uri).timeout(const Duration(minutes: 5));
     if (resp.statusCode >= 400) {
       throw HttpException('HTTP ${resp.statusCode}', uri: uri);
+    }
+    if (sha256Hex(resp.bodyBytes) != want) {
+      throw _UpdateException("the $what download doesn't match its checksum");
     }
     return resp.bodyBytes;
   } finally {
@@ -199,7 +213,7 @@ Future<bool?> _updateCli(
   // Beside the binary, so the swap is a rename on one disk.
   final tmp = File(p.join(p.dirname(exe), '.amm-update-$pid'));
   try {
-    tmp.writeAsBytesSync(await _download(c, 'amm', url));
+    tmp.writeAsBytesSync(await _download(c, 'amm', url, r));
     await Process.run('chmod', ['755', tmp.path]);
     // A truncated or wrong download must not replace a working amm.
     if ((await Process.run(tmp.path, ['help'])).exitCode != 0) {
@@ -314,7 +328,7 @@ Future<bool> _updateGui(
   try {
     work.createSync();
     final archive = File(p.join(work.path, 'gui'))
-      ..writeAsBytesSync(await _download(c, 'the GUI', url));
+      ..writeAsBytesSync(await _download(c, 'the GUI', url, r));
     final out = Directory(p.join(work.path, 'new'))..createSync();
     // ditto keeps the bundle's framework symlinks; tar the executable bit.
     final x = Platform.isMacOS

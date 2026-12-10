@@ -13,16 +13,21 @@ class RecordEntry {
   /// Relative to the game root, `/`-separated.
   final List<String> paths;
 
-  const RecordEntry({required this.source, this.version, required this.paths});
+  /// SHA-256 (hex) of the download it was installed from.
+  final String? sha256;
+
+  const RecordEntry(
+      {required this.source, this.version, required this.paths, this.sha256});
 
   factory RecordEntry.fromJson(Map<String, dynamic> e) => RecordEntry(
         source: e['source'] as String,
         version: e['version'] as String?,
         paths: (e['paths'] as List).cast<String>(),
+        sha256: e['sha256'] as String?,
       );
 
   Map<String, dynamic> toJson() =>
-      {'source': source, 'version': version, 'paths': paths};
+      {'source': source, 'version': version, 'paths': paths, 'sha256': ?sha256};
 
   /// Whether [relPath] is one of [paths] or inside one.
   bool owns(String relPath) =>
@@ -85,6 +90,7 @@ class AmmRecord {
       mods[slug] = RecordEntry(
         source: e.source,
         version: e.version,
+        sha256: e.sha256,
         paths: [
           for (final path in e.paths)
             names.any((n) => path == '$fromDir/$n' || path.startsWith('$fromDir/$n/'))

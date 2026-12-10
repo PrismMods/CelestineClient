@@ -35,7 +35,11 @@ void main() {
         jsonEncode({
           'tag_name': 'v9.9.9',
           'assets': [
-            {'name': 'amm-linux-x64', 'browser_download_url': 'https://d/a'},
+            {
+              'name': 'amm-linux-x64',
+              'browser_download_url': 'https://d/a',
+              'digest': 'sha256:ABC123',
+            },
             {'name': 'Gui-macos.zip', 'browser_download_url': 'https://d/g'},
           ],
         }),
@@ -45,6 +49,7 @@ void main() {
     final r = await GithubRelease.latest();
     expect(r.tag, 'v9.9.9');
     expect(r.assets, {'amm-linux-x64': 'https://d/a', 'Gui-macos.zip': 'https://d/g'});
+    expect(r.digests, {'https://d/a': 'abc123'});
   });
 
   test('guiAsset picks this platform\'s GUI download', () {

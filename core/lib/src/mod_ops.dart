@@ -8,6 +8,7 @@ import 'journal.dart';
 import 'mod_store.dart';
 import 'models.dart';
 import 'modlist.dart';
+import 'net.dart';
 import 'record.dart';
 
 /// Where and for which game build a mod is installed.
@@ -209,6 +210,7 @@ class ModOps {
         for (final path in placed)
           p.relative(path, from: t.gameRoot).replaceAll(r'\', '/'),
       ],
+      sha256: sha256Hex(bytes),
     );
   }
 

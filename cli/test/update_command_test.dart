@@ -33,16 +33,27 @@ void main() {
     });
   });
 
-  /// Serves a release [tag] with [files] as its assets.
-  void release(String tag, Map<String, List<int>> files) {
+  /// Serves a release [tag] with [files] as its assets, each listed with its
+  /// SHA-256 unless [digests] overrides it (null: none listed).
+  void release(
+    String tag,
+    Map<String, List<int>> files, {
+    Map<String, String?> digests = const {},
+  }) {
     httpClient = MockClient((req) async {
       if (req.url.host == 'api.github.com') {
         return http.Response(
           jsonEncode({
             'tag_name': tag,
             'assets': [
-              for (final n in files.keys)
-                {'name': n, 'browser_download_url': 'https://dl/$n'},
+              for (final MapEntry(key: n, value: bytes) in files.entries)
+                {
+                  'name': n,
+                  'browser_download_url': 'https://dl/$n',
+                  if ((digests.containsKey(n) ? digests[n] : sha256Hex(bytes))
+                      case final d?)
+                    'digest': 'sha256:$d',
+                },
             ],
           }),
           200,
@@ -80,6 +91,26 @@ void main() {
     expect(bin.readAsStringSync(), 'old');
     expect(env.sink.toString(), contains("✗ Couldn't update amm"));
     expect(leftovers(bin.parent.path), isEmpty);
+  });
+
+  test('update keeps amm when the download fails its checksum', () async {
+    release(
+      'v99.0.0',
+      {ammAsset()!: utf8.encode(runs)},
+      digests: {ammAsset()!: sha256Hex(utf8.encode('something else'))},
+    );
+    expect(await update(env.ctx()), 1);
+    expect(bin.readAsStringSync(), 'old');
+    expect(env.sink.toString(), contains("doesn't match its checksum"));
+    expect(leftovers(bin.parent.path), isEmpty);
+  });
+
+  test('update refuses a release that lists no checksum', () async {
+    release('v99.0.0', {ammAsset()!: utf8.encode(runs)},
+        digests: {ammAsset()!: null});
+    expect(await update(env.ctx()), 1);
+    expect(bin.readAsStringSync(), 'old');
+    expect(env.sink.toString(), contains('lists no checksum for amm'));
   });
 
   test('update skips amm when not run from an amm binary', () async {

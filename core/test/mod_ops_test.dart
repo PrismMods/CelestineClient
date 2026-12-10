@@ -92,6 +92,7 @@ void main() {
       expect(e.source, 'mods.json');
       expect(e.version, 'v1.0');
       expect(e.paths, ['Mods/Folder']);
+      expect(e.sha256, sha256Hex(zip({'Folder/Info.json': '{"Id":"Folder"}', 'Folder/M.dll': 'a'})));
       expect(File(p.join(game, 'Mods', 'Folder', 'M.dll')).existsSync(), isTrue);
     });
 

@@ -11,7 +11,10 @@ class GithubRelease {
   final String tag;
   final Map<String, String> assets;
 
-  const GithubRelease(this.tag, this.assets);
+  /// SHA-256 (hex) GitHub lists for each asset, by download URL.
+  final Map<String, String> digests;
+
+  const GithubRelease(this.tag, this.assets, {this.digests = const {}});
 
   /// Throws on any network or decode failure.
   static Future<GithubRelease> latest() async {
@@ -23,9 +26,15 @@ class GithubRelease {
       throw HttpException('HTTP ${resp.statusCode}', uri: uri);
     }
     final j = jsonDecode(resp.body) as Map<String, dynamic>;
+    final assets =
+        ((j['assets'] as List?) ?? const []).cast<Map<String, dynamic>>();
     return GithubRelease(j['tag_name'] as String, {
-      for (final a in ((j['assets'] as List?) ?? const []).cast<Map<String, dynamic>>())
+      for (final a in assets)
         a['name'] as String: a['browser_download_url'] as String,
+    }, digests: {
+      for (final a in assets)
+        if (a['digest'] case final String d when d.startsWith('sha256:'))
+          a['browser_download_url'] as String: d.substring(7).toLowerCase(),
     });
   }
 
