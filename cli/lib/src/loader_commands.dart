@@ -1,12 +1,24 @@
-import 'dart:io';
-
 import 'package:amm_core/amm_core.dart';
 import 'package:path/path.dart' as p;
 
 import 'context.dart';
 
-String _loaderName(Method m) =>
-    m == Method.ml ? 'MelonLoader' : 'Unity Mod Manager';
+String _loaderName(Method m) => MigrationPlan.loaderName(m);
+
+/// Prints what installing [to] over [from] will do; true when [dryRun],
+/// which stops there.
+bool _showPlan(Ctx c, GameFacts f, Method? from, Method to, bool dryRun) {
+  final plan = MigrationPlan.of(f.gamePath, from: from, to: to);
+  c.out.line(dryRun ? 'Would:' : 'This will:');
+  for (final (i, s) in plan.steps.indexed) {
+    c.out.log(LogLevel.detail, '${i + 1}. $s');
+  }
+  for (final w in plan.warnings) {
+    c.out.log(LogLevel.info, w);
+  }
+  if (dryRun) c.out.line('Nothing changed (--dry-run).');
+  return dryRun;
+}
 
 /// The installed loader's method: the recorded one unless the loader on
 /// disk contradicts it.
@@ -26,9 +38,9 @@ bool gameFound(Ctx c, GameFacts f) {
   return f.found;
 }
 
-/// `amm install [--ml|--native|--rosetta]`. With a loader present it only
-/// prints the status.
-Future<int> install(Ctx c, {Method? method}) async {
+/// `amm install [--ml|--native|--rosetta] [--dry-run]`. With a loader
+/// present it only prints the status.
+Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   if (f.loader != LoaderKind.none) {
@@ -49,23 +61,25 @@ Future<int> install(Ctx c, {Method? method}) async {
       c.out.log(LogLevel.error, message);
       return 1;
     case Proceed(:final method, :final confirm):
+      if (_showPlan(c, f, null, method, dryRun)) return 0;
       if (confirm != null && !c.out.confirm(confirm, yes: c.yes)) return 1;
       return _installMethod(c, f, method);
   }
 }
 
-/// `amm reinstall [--ml|--native|--rosetta]`: the same loader again, or a
-/// switch to another one.
-Future<int> reinstall(Ctx c, {Method? method}) async {
+/// `amm reinstall [--ml|--native|--rosetta] [--dry-run]`: the same loader
+/// again, or a switch to another one.
+Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   if (f.loader == LoaderKind.none) {
     c.out.line('No loader installed; installing.');
-    return install(c, method: method);
+    return install(c, method: method, dryRun: dryRun);
   }
   final current = currentMethod(f);
   final target = method ?? current;
   if (target == current) {
+    if (_showPlan(c, f, current, current, dryRun)) return 0;
     if (!c.out.confirm(
       'Reinstall ${_loaderName(current)} (${current.name})? Mods stay in place.',
       yes: c.yes,
@@ -81,6 +95,13 @@ Future<int> reinstall(Ctx c, {Method? method}) async {
       !f.isV2 &&
       f.appleSilicon &&
       !f.hasArm64Slice) {
+    if (dryRun) {
+      c.out.line(
+        'Would uninstall ${current.name}; you then verify game files in Steam '
+        'and run `amm install --${target.name}`. Nothing changed (--dry-run).',
+      );
+      return 0;
+    }
     if (!c.out.confirm(
       'Switch from ${current.name} to ${target.name}? This uninstalls '
       '${current.name}; you then verify game files in Steam.',
@@ -108,6 +129,7 @@ Future<int> reinstall(Ctx c, {Method? method}) async {
       c.out.log(LogLevel.error, message);
       return 1;
     case Proceed(:final method, :final confirm):
+      if (_showPlan(c, f, current, method, dryRun)) return 0;
       final extra = confirm == null ? '' : ' $confirm';
       if (!c.out.confirm(
         'Switch from ${current.name} to ${method.name}? This uninstalls '
@@ -293,21 +315,27 @@ Future<SteamLaunchOptionsOutcome?> _editLaunchOptions(
 /// `UMMMods/`, and the record update.
 Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
   final record = AmmRecord.load(f.gamePath);
-  final mods = p.join(f.gamePath, 'Mods');
-  final ummMods = p.join(f.gamePath, 'UMMMods');
+  // The same list the plan showed; clashes stay put rather than overwrite.
+  final mv = ModMove.forLoader(f.gamePath, m);
 
-  void move(List<String> names, String from, String to, String question) {
-    if (names.isEmpty || !c.out.confirm(question, yes: c.yes)) return;
+  void move(String question) {
+    for (final n in mv.clashes) {
+      c.out.log(
+        LogLevel.info,
+        'Left ${mv.from}/$n where it is: ${mv.to}/ has one too.',
+      );
+    }
+    if (mv.names.isEmpty || !c.out.confirm(question, yes: c.yes)) return;
     final moved = ModStore.moveMods(
-      names,
-      p.join(f.gamePath, from),
-      p.join(f.gamePath, to),
+      mv.names,
+      p.join(f.gamePath, mv.from),
+      p.join(f.gamePath, mv.to),
       onError: (name, e) {
         c.out.log(LogLevel.error, "Couldn't move $name.");
         c.out.log(LogLevel.detail, e.toString());
       },
     );
-    record.movePaths(from, to, moved);
+    record.movePaths(mv.from, mv.to, moved);
     c.out.log(LogLevel.ok, 'Moved ${moved.length} mod(s).');
   }
 
@@ -329,32 +357,12 @@ Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
     } else if (o.updated > 0) {
       c.out.log(LogLevel.ok, 'Steam launch options set.');
     }
-    final names = ModStore.findUmmMods(mods);
     move(
-      names,
-      'Mods',
-      'UMMMods',
-      'Move ${names.length} UMM mod(s) from Mods/ to UMMMods/ so UMMBridge loads them?',
+      'Move ${mv.names.length} UMM mod(s) from Mods/ to UMMMods/ so UMMBridge loads them?',
     );
   } else {
-    final dirs = Directory(ummMods).existsSync()
-        ? [
-            for (final e in Directory(ummMods).listSync())
-              if (e is Directory) p.basename(e.path),
-          ]
-        : <String>[];
-    move(
-      dirs,
-      'UMMMods',
-      'Mods',
-      'Move ${dirs.length} mod(s) from UMMMods/ back to Mods/?',
-    );
-    final hasDll =
-        Directory(mods).existsSync() &&
-        Directory(mods).listSync().any(
-          (e) => e is File && p.extension(e.path).toLowerCase() == '.dll',
-        );
-    if (hasDll) {
+    move('Move ${mv.names.length} mod(s) from UMMMods/ back to Mods/?');
+    if (mv.melonDlls.isNotEmpty) {
       c.out.line("MelonLoader mods in Mods/ won't load under UMM.");
     }
   }

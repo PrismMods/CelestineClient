@@ -6,7 +6,6 @@ import 'context.dart';
 import 'loader_commands.dart' show gameFound;
 import 'mod_commands.dart';
 
-
 /// When the game is running, queues [op] instead and says so; true when it
 /// did. Changing mods under a running game can be undone by the game saving
 /// over them as it quits.

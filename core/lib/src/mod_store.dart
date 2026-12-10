@@ -9,6 +9,10 @@ import 'record.dart';
 /// On-disk handling of installed and archived mods (Mods/, UMMMods/ and the
 /// `.adofai-archive` folder).
 class ModStore {
+  /// Finder and zip leftovers (`.DS_Store`, `._x`, `__MACOSX`), never mods.
+  static bool isJunk(String name) =>
+      name.startsWith('.') || name == '__MACOSX';
+
   /// Scans the game's mods folders (Mods/ and UMMMods/) for installed mods:
   /// folders (UMM-style) and loose .dll files (MelonLoader-style).
   static List<InstalledMod> scanInstalled() {
@@ -19,7 +23,7 @@ class ModStore {
       if (!dir.existsSync()) continue;
       for (final entity in dir.listSync()) {
         final name = p.basename(entity.path);
-        if (name.startsWith('.') || name == '__MACOSX') continue;
+        if (isJunk(name)) continue;
         if (!seen.add(entity.path)) continue;
         if (entity is Directory) {
           result.add(InstalledMod(
@@ -158,7 +162,7 @@ class ModStore {
     for (final entity in Directory(dir).listSync()) {
       if (entity is! Directory) continue;
       final name = p.basename(entity.path);
-      if (name.startsWith('.')) continue;
+      if (isJunk(name)) continue;
       final hasInfo = entity
           .listSync()
           .any((f) => p.basename(f.path).toLowerCase() == 'info.json');

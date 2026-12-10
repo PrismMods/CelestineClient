@@ -147,6 +147,53 @@ void main() {
     },
   );
 
+  test('reinstall --dry-run shows the plan and changes nothing', () async {
+    final g = env.game.path;
+    File('$g/Mods/A/Info.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{}');
+    File('$g/Mods/B/Info.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{}');
+    Directory('$g/UMMMods/B').createSync(recursive: true);
+    File('$g/Mods/.DS_Store').createSync();
+    final f = env.facts(loader: LoaderKind.umm);
+    expect(
+      await reinstall(env.ctx(facts: f), method: Method.ml, dryRun: true),
+      0,
+    );
+    expect(env.calls, isEmpty);
+    final s = env.sink.toString();
+    expect(s, contains('1. Uninstall Unity Mod Manager (native)'));
+    expect(s, contains('2. Install MelonLoader (ml)'));
+    expect(s, contains('"$g/setup_helper.sh" %command%'));
+    expect(s, contains('4. Offer to move 1 mod(s) from Mods/ to UMMMods/: A'));
+    expect(s, contains('Left in Mods/, since UMMMods/ has them too: B'));
+    expect(s, contains('Nothing changed (--dry-run).'));
+    expect(Directory('$g/Mods/A').existsSync(), isTrue);
+  });
+
+  test('switching to UMM leaves junk and clashing folders alone', () async {
+    final g = env.game.path;
+    File('$g/UMMMods/A/Info.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{}');
+    File('$g/UMMMods/B/new.txt').createSync(recursive: true);
+    File('$g/Mods/B/mine.txt').createSync(recursive: true);
+    Directory('$g/UMMMods/__MACOSX').createSync();
+    Directory('$g/UMMMods/.hidden').createSync();
+    expect(await install(env.ctx(), method: Method.native), 0);
+    expect(Directory('$g/Mods/A').existsSync(), isTrue);
+    expect(File('$g/Mods/B/mine.txt').existsSync(), isTrue);
+    expect(File('$g/UMMMods/B/new.txt').existsSync(), isTrue);
+    expect(Directory('$g/Mods/__MACOSX').existsSync(), isFalse);
+    expect(Directory('$g/Mods/.hidden').existsSync(), isFalse);
+    expect(
+      env.sink.toString(),
+      contains('Left UMMMods/B where it is: Mods/ has one too.'),
+    );
+  });
+
   test('install says what it will change', () async {
     expect(await install(env.ctx(), method: Method.ml), 0);
     expect(

@@ -17,6 +17,7 @@ Usage: amm <command> [options]
 Commands:
   install [--ml|--native|--rosetta|--umm]     Install a mod loader
   reinstall [--ml|--native|--rosetta|--umm]   Reinstall the loader
+      [--dry-run]                             ...only show what it would do
   uninstall                                   Remove the loader
   default [ml|native|rosetta|umm]             Show or set the default method
   status                                      Show the game, loader and mods
@@ -72,9 +73,9 @@ ArgParser _parser() {
     ..addFlag('help', abbr: 'h', negatable: false)
     ..addCommand(
       'install',
-      cmd([..._methodFlags, 'mod', 'beta'])..addOption('branch'),
+      cmd([..._methodFlags, 'mod', 'beta', 'dry-run'])..addOption('branch'),
     )
-    ..addCommand('reinstall', cmd(_methodFlags))
+    ..addCommand('reinstall', cmd([..._methodFlags, 'dry-run']))
     ..addCommand('uninstall', cmd())
     ..addCommand('default', cmd())
     ..addCommand('status', cmd())
@@ -149,14 +150,21 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
         Future.value(usageError('--beta and --branch go with --mod.')),
       'install' when mod && cmd['beta'] as bool && cmd['branch'] != null =>
         Future.value(usageError('Use --beta or --branch, not both.')),
+      'install' when mod && cmd['dry-run'] as bool => Future.value(
+        usageError('--dry-run goes with loader installs, not --mod.'),
+      ),
       'install' when mod => modinstall(
         c,
         cmd.rest,
         beta: cmd['beta'] as bool,
         branch: cmd['branch'] as String?,
       ),
-      'install' => install(c, method: method),
-      'reinstall' => reinstall(c, method: method),
+      'install' => install(c, method: method, dryRun: cmd['dry-run'] as bool),
+      'reinstall' => reinstall(
+        c,
+        method: method,
+        dryRun: cmd['dry-run'] as bool,
+      ),
       'uninstall' => uninstall(c),
       'default' => setDefault(c, cmd.rest.firstOrNull),
       'status' => status(c),
