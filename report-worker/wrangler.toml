@@ -1,0 +1,11 @@
+name = "final-report"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 2
+  period = 60
