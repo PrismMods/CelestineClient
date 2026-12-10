@@ -16,6 +16,7 @@ void main() {
   Future<Map<String, dynamic>> ask(
     String op, {
     GameFacts? facts,
+    Catalog? catalog,
     Object? catalogError,
     Map<String, Object?> args = const {},
   }) async {
@@ -23,7 +24,8 @@ void main() {
     await serve(
       Stream.value(jsonEncode({'v': 1, 'id': 1, 'op': op, 'args': args})),
       (l) => out.add(jsonDecode(l) as Map<String, dynamic>),
-      makeCtx: (_) => env.ctx(facts: facts, catalogError: catalogError),
+      makeCtx: (_) =>
+          env.ctx(facts: facts, catalog: catalog, catalogError: catalogError),
     );
     expect(out[0]['event'], 'hello');
     return out[1];
@@ -58,6 +60,38 @@ void main() {
     expect(r['data'], containsPair('loader', 'umm'));
     expect(r['data'], containsPair('pendingCount', 0));
     expect(r['data'], containsPair('gameRunning', false));
+  });
+
+  test('state gives the Loader tab its method, choices and health', () async {
+    final none = (await ask('state'))['data'];
+    expect(none['current'], null);
+    expect(none['methods'], ['ml', 'native', 'rosetta']);
+    final ml = (await ask(
+      'state',
+      facts: env.facts(loader: LoaderKind.melonLoader),
+    ))['data'];
+    expect(ml['current'], 'ml');
+    expect(ml['missing'], contains('setup_helper.sh'));
+    expect(ml, containsPair('launchOptions', null));
+  });
+
+  test('catalog counts hidden JALib mods and marks modlist mods', () async {
+    final r = await ask(
+      'catalog',
+      catalog: Catalog.merge(
+        [
+          const Mod(id: 'Good', slug: 'good', url: 'u'),
+          const Mod(id: 'Bad', slug: 'bad', url: 'u', jalib: true),
+        ],
+        [const ModlistMod(slug: 'good', name: 'Good', version: '1.0')],
+        [],
+      ),
+    );
+    expect(r['data']['jalibHiddenCount'], 1);
+    expect(
+      {for (final e in r['data']['entries']) e['slug']: e['modlist']},
+      {'good': true, 'bad': false},
+    );
   });
 
   test(

@@ -1,0 +1,787 @@
+'use strict';
+// FINAL's window. It shows what the backend reports and sends what the user
+// asks for; every decision about files, loaders and mods is the backend's.
+// Backend and catalog text is untrusted: it only ever reaches the page as
+// text nodes, through h().
+
+const $ = (sel) => document.querySelector(sel);
+
+let lang = (() => {
+  try {
+    const saved = localStorage.getItem('lang');
+    if (saved === 'en' || saved === 'ko') return saved;
+  } catch {}
+  return /^ko\b/i.test(navigator.language) ? 'ko' : 'en';
+})();
+
+const S = {
+  tab: 'browse',
+  tabPicked: false,
+  version: '',
+  update: null, // the newer version, when there is one
+  state: null,
+  stateError: null,
+  catalog: null,
+  catalogError: null,
+  catalogAt: 0,
+  installed: null,
+  history: [],
+  queue: [], // the `pending` query: changes waiting for the game to close
+  failed: null,
+  job: null, // {id, op, key, lines, progress, subtitle, code}
+  notice: null, // a dismissible error line
+  preview: null, // the migration preview: {method, re, plan, error, move}
+  confirm: null, // {text, hint, ok, danger, twoStep, armed, onOk}
+  search: '',
+  category: null,
+  branches: {}, // slug -> 'loading' | [{name, beta, version}]
+  build: {}, // slug -> the branch picked on its row
+  report: null, // {status: idle | sent | failed | saved, id, error, path}
+  fatal: null, // the backend's exit code once it died
+};
+
+// ---- Strings ----
+
+function t(key, args = {}) {
+  const s = STRINGS[lang][key] ?? STRINGS.en[key] ?? key;
+  return s.replace(/\{(\w+)\}/g, (m, k) => (k in args ? String(args[k]) : m));
+}
+
+// The singular key (key + '1') when n is 1.
+const tn = (key, n, args = {}) =>
+  t(n === 1 && STRINGS.en[key + '1'] ? key + '1' : key, { n, ...args });
+
+// A backend log line in the current language when it carries a known key.
+const lineText = (l) => (l.key && STRINGS[lang][l.key] ? t(l.key, l.args) : l.text);
+
+function ago(when) {
+  const s = (Date.now() - new Date(when)) / 1000;
+  if (s > 7 * 86400) return new Date(when).toLocaleDateString(lang);
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+  for (const [unit, n] of [['day', 86400], ['hour', 3600], ['minute', 60]]) {
+    if (s >= n) return rtf.format(-Math.floor(s / n), unit);
+  }
+  return t('justNow');
+}
+
+const fileUrl = (path) => 'file://' + path.split('/').map(encodeURIComponent).join('/');
+
+// ---- Bridge ----
+
+let nextId = 1;
+const waiting = new Map();
+
+function request(op, args = {}) {
+  const id = nextId++;
+  return new Promise((resolve) => {
+    waiting.set(id, resolve);
+    window.webkit.messageHandlers.amm.postMessage(JSON.stringify({ v: 1, id, op, args }));
+  });
+}
+
+window.amm = {
+  receive(m) {
+    if ('ok' in m) {
+      const resolve = waiting.get(m.id);
+      waiting.delete(m.id);
+      resolve?.(m);
+      return;
+    }
+    if (m.event === 'hello') S.version = m.version;
+    else if (S.job && m.job === S.job.id) jobEvent(m);
+    render();
+  },
+  backendDied(code) {
+    S.fatal = code;
+    render();
+  },
+};
+
+function refresh() {
+  request('state').then((r) => {
+    S.state = r.ok ? r.data : null;
+    S.stateError = r.ok ? null : r.error;
+    // First run, or no game: open on the Loader tab.
+    if (!S.tabPicked && (!r.ok || !r.data.found || r.data.loader === 'none')) S.tab = 'loader';
+    S.tabPicked = true;
+    render();
+  });
+  for (const [op, key, fallback] of [
+    ['installed', 'installed', null],
+    ['history', 'history', []],
+    ['pending', 'queue', []],
+    ['failed', 'failed', null],
+  ]) {
+    request(op).then((r) => {
+      S[key] = r.ok ? r.data : fallback;
+      render();
+    });
+  }
+}
+
+function loadCatalog() {
+  S.catalog = null;
+  S.catalogError = null;
+  render();
+  request('catalog').then((r) => {
+    if (r.ok) {
+      S.catalog = r.data;
+      S.catalogAt = Date.now();
+    } else {
+      S.catalogError = r.error;
+    }
+    render();
+  });
+}
+
+function loadBranches(slug) {
+  S.branches[slug] = 'loading';
+  render();
+  request('branches', { slug }).then((r) => {
+    S.branches[slug] = r.ok ? r.data : [];
+    render();
+  });
+}
+
+// ---- Jobs ----
+
+const busy = () => S.job != null && S.job.code == null;
+
+async function runJob(op, args, key) {
+  if (busy()) return;
+  S.notice = null;
+  // The job id is the id of the request that starts it.
+  S.job = { id: nextId, op, key, lines: [], progress: null, subtitle: '', code: null };
+  render();
+  const r = await request(op, args);
+  if (!r.ok) {
+    S.job = null;
+    S.notice = r.error === 'busy' ? t('busy') : r.error;
+    render();
+  }
+}
+
+function jobEvent(m) {
+  const j = S.job;
+  if (m.event === 'log') j.lines.push(m);
+  else if (m.event === 'progress') j.progress = m;
+  else if (m.event === 'subtitle') j.subtitle = m.text;
+  else if (m.event === 'done') {
+    j.code = m.code;
+    j.progress = null;
+    refresh();
+    if (j.op.startsWith('loader')) return; // its panel stays until Done
+    S.job = null;
+    if (j.op.startsWith('report')) reportDone(j);
+    else if (j.code !== 0) {
+      S.notice = j.lines.filter((l) => l.level === 'error').map(lineText).join('\n') || t('failed');
+    }
+  }
+}
+
+// ---- DOM ----
+
+const kids = (list) => list.flat(Infinity).filter((k) => k != null && k !== false && k !== '');
+
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids(children));
+  return el;
+}
+
+const fill = (el, ...children) => el.replaceChildren(...kids(children));
+const dim = (text, cls = '') => h('div', { class: `dim ${cls}` }, text);
+const label = (text) => h('div', { class: 'label' }, text);
+
+// An action button; every one is disabled while a job runs unless [always].
+const btn = (text, onclick, cls = '', always = false) =>
+  h('button', { class: `btn ${cls}`, onclick, disabled: !always && busy() }, text);
+
+function meter(fraction) {
+  if (fraction == null) return null;
+  return h('span', { class: 'meter' }, h('span', { style: `width:${Math.round(fraction * 100)}%` }));
+}
+
+// The running job's progress in place of [nodes] when the job is [key]'s.
+function slot(key, ...nodes) {
+  if (!busy() || S.job.key !== key) return nodes;
+  const f = S.job.progress?.fraction;
+  return h('span', { class: 'prog dim' }, meter(f), f == null ? t('running') : `${Math.round(f * 100)}%`);
+}
+
+const rowClass = (key) => (busy() && S.job.key === key ? 'row sel' : 'row');
+
+function ask(c) {
+  S.confirm = c;
+  render();
+}
+
+// ---- Render ----
+
+let timer = 0;
+function render() {
+  timer ||= setTimeout(() => {
+    timer = 0;
+    draw();
+  }, 16);
+}
+
+function draw() {
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  for (const el of document.querySelectorAll('[data-tp]')) el.placeholder = t(el.dataset.tp);
+  for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === S.tab);
+  for (const b of document.querySelectorAll('[data-lang]')) b.classList.toggle('on', b.dataset.lang === lang);
+  for (const id of ['browse', 'installed', 'loader']) $('#' + id).hidden = S.tab !== id;
+
+  const n = $('#notice');
+  n.hidden = !S.notice;
+  if (S.notice) fill(n, h('span', { class: 'grow' }, S.notice), btn(t('dismiss'), () => { S.notice = null; render(); }, 'small', true));
+
+  ({ browse: drawBrowse, installed: drawInstalled, loader: drawLoader })[S.tab]();
+  drawFooter();
+  drawReport();
+  drawModal();
+
+  $('#fatal').hidden = S.fatal == null;
+  if (S.fatal != null) {
+    fill($('#fatal'), h('div', { class: 'dialog' },
+      h('p', {}, t('backendStopped', { code: S.fatal })),
+      h('div', { class: 'row end' }, h('button', { class: 'btn pri', onclick: () => window.close() }, t('quit')))));
+  }
+}
+
+// ---- Browse ----
+
+const loaderShort = (l) => ({ melonLoader: 'MelonLoader', umm: 'UMM' })[l] ?? t('noLoader');
+
+function statusLine() {
+  const s = S.state;
+  if (!s) return [];
+  if (!s.found) return [t('gameNotFound')];
+  const on = S.installed?.on ?? [];
+  const ups = on.filter((m) => m.latest).length;
+  const game = s.major ? `ADOFAI v${s.major}` : 'ADOFAI';
+  return [
+    t('loaderOn', { loader: loaderShort(s.loader), game }), ' · ',
+    t('nInstalled', { n: on.length }), ' · ',
+    h('span', { class: ups > 0 ? 'acc' : '' }, tn('nUpdates', ups)),
+  ];
+}
+
+function drawBrowse() {
+  fill($('#browse-status'), statusLine());
+  const chips = $('#chips');
+  const list = $('#browse-list');
+  if (S.catalogError) {
+    fill(chips);
+    return fill(list, h('div', { class: 'box' },
+      h('b', {}, t('catalogFailed')),
+      dim(S.catalogError),
+      h('div', {}, btn(t('retry'), loadCatalog, '', true))));
+  }
+  if (!S.catalog) {
+    fill(chips);
+    return fill(list, dim(t('loading')));
+  }
+
+  const shown = S.catalog.entries.filter((e) => e.visible);
+  const cats = [...new Set(shown.flatMap((e) => e.categories))].sort();
+  const chip = (c, text) => h('button', {
+    class: S.category === c ? 'chip on' : 'chip',
+    onclick: () => { S.category = c; render(); },
+  }, text);
+  fill(chips, chip(null, t('all')), cats.map((c) => chip(c, c.length <= 2 ? c.toUpperCase() : c[0].toUpperCase() + c.slice(1))));
+
+  const q = S.search.trim().toLowerCase();
+  const rows = shown
+    .filter((e) => !S.category || e.categories.includes(S.category))
+    .filter((e) => !q || [e.name, e.slug, e.author, e.summary].some((s) => s?.toLowerCase().includes(q)))
+    .sort((a, b) => (b.downloads ?? -1) - (a.downloads ?? -1) || a.name.localeCompare(b.name));
+
+  const inst = S.installed ?? { on: [], off: [] };
+  const on = new Map(inst.on.filter((m) => m.slug).map((m) => [m.slug.toLowerCase(), m]));
+  const off = new Set(inst.off.map((a) => a.slug?.toLowerCase()));
+  const hidden = S.catalog.jalibHiddenCount ?? 0;
+
+  fill(list,
+    S.catalog.warnings.map((w) => dim(w, 'note')),
+    hidden > 0 && dim(tn('jalibHidden', hidden), 'note'),
+    h('div', { class: 'list' },
+      rows.length ? rows.map((e) => browseRow(e, on.get(e.slug), off.has(e.slug))) : dim(t('noMatch'))));
+}
+
+function browseRow(e, mine, isOff) {
+  const meta = [
+    e.author && t('by', { name: e.author }),
+    e.needs.length > 0 && t('needs', { names: e.needs.join(', ') }),
+    e.downloads != null && tn('downloads', e.downloads, { n: e.downloads.toLocaleString(lang) }),
+  ].filter(Boolean).join(' · ');
+  return h('div', { class: rowClass(e.slug) },
+    h('div', { class: 'grow' },
+      h('div', { class: 'ell' }, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, [e.version, e.source].filter(Boolean).join(' · '))),
+      e.summary && dim(e.summary, 'ell'),
+      meta && dim(meta, 'ell small')),
+    slot(e.slug, browseAction(e, mine, isOff)));
+}
+
+function browseAction(e, mine, isOff) {
+  if (mine?.latest) return btn(t('update'), () => runJob('modUpgrade', { slugs: [e.slug] }, e.slug), 'pri');
+  if (mine) return h('span', { class: 'ok' }, t('installedTag'));
+  if (isOff) return h('span', { class: 'dim' }, t('offTag'));
+  const b = S.branches[e.slug];
+  let build = null;
+  if (Array.isArray(b) && b.length > 0) {
+    build = h('select', {
+      disabled: busy(),
+      onchange: (ev) => { S.build[e.slug] = ev.target.value; },
+    },
+    h('option', { value: '' }, t('stable')),
+    b.map((x) => h('option', { value: x.name, selected: S.build[e.slug] === x.name },
+      [x.name, x.version, x.beta && '(beta)'].filter(Boolean).join(' '))));
+  } else if (Array.isArray(b)) {
+    build = h('span', { class: 'dim' }, t('noBuilds'));
+  } else if (e.modlist) {
+    build = btn(b ? t('loading') : t('otherBuilds'), () => loadBranches(e.slug), 'link', true);
+  }
+  const install = () => {
+    const branch = S.build[e.slug]; // read now: picking a build doesn't redraw
+    runJob('modInstall', branch ? { slug: e.slug, branch } : { slug: e.slug }, e.slug);
+  };
+  return [build, btn(t('install'), install, 'pri')];
+}
+
+// ---- Installed ----
+
+function notFound(s) {
+  return h('div', { class: 'alert' },
+    h('b', {}, t('gameNotFound')),
+    dim(t('lookedIn', { path: s.gamePath })),
+    h('div', {}, btn(t('checkAgain'), refresh, '', true)));
+}
+
+function toggle(isOn, name, onclick) {
+  return h('button', {
+    class: isOn ? 'tog on' : 'tog',
+    'aria-pressed': String(isOn),
+    'aria-label': t(isOn ? 'turnOff' : 'turnOn', { name }),
+    title: t(isOn ? 'turnOff' : 'turnOn', { name }),
+    disabled: busy(),
+    onclick,
+  });
+}
+
+function drawInstalled() {
+  const el = $('#installed');
+  const s = S.state;
+  if (s && !s.found) return fill(el, notFound(s));
+  if (!S.installed) return fill(el, dim(t('loading')));
+  const { on, off } = S.installed;
+  const offNames = new Set(off.flatMap((a) => [a.name, a.slug]).filter(Boolean).map((x) => x.toLowerCase()));
+  // A mod turned off since that launch is no longer a problem.
+  const problems = (S.failed?.problems ?? []).filter((p) => !p.mod || !offNames.has(p.mod.toLowerCase()));
+  const log = S.failed?.sources?.[0];
+  const ups = on.filter((m) => m.latest).length;
+
+  fill(el,
+    problems.length > 0 && h('div', { class: 'alert' },
+      h('div', { class: 'row' },
+        h('b', { class: 'grow' }, tn('failedTitle', problems.length)),
+        log && h('a', { class: 'btn', href: fileUrl(log) }, t('showLog'))),
+      problems.map((p) => h('div', { class: 'row' },
+        h('span', { class: 'dim grow ell' }, p.mod ? `${p.mod}: ${p.message}` : p.message),
+        p.mod && slot('fail:' + p.mod, btn(t('turnOff', { name: p.mod }), () => runJob('modOff', { name: p.mod }, 'fail:' + p.mod), 'warn'))))),
+
+    h('div', { class: 'labelrow' },
+      label(t('installedCount', { n: on.length + off.length })),
+      ups > 0 && slot('*', btn(t('updateAll'), () => runJob('modUpgrade', { slugs: [] }, '*'), 'pri small'))),
+    h('div', { class: 'list' },
+      on.map(onRow),
+      off.map((a) => h('div', { class: rowClass(a.key) },
+        toggle(false, a.name, () => runJob('modOn', { key: a.key }, a.key)),
+        h('div', { class: 'grow ell' }, h('b', {}, a.name), ' ', h('span', { class: 'dim' }, t('offTag'))),
+        slot(a.key))),
+      on.length + off.length === 0 && dim(t('noMods'))),
+
+    S.queue.length > 0 && [
+      label(t('queued', { n: S.queue.length })),
+      h('div', { class: 'list' }, S.queue.map((o) => h('div', { class: 'dim' }, queuedText(o, off)))),
+    ],
+
+    label(t('recentChanges')),
+    h('div', { class: 'list' },
+      S.history.map((x) => h('div', { class: rowClass('h:' + x.id) },
+        h('div', { class: 'grow ell' }, x.description, ' ', h('span', { class: 'dim' }, '· ' + ago(x.created))),
+        x.status === 'reverted'
+          ? h('span', { class: 'dim' }, t('undone'))
+          : slot('h:' + x.id, btn(t('undo'), () => runJob('revert', { id: x.id }, 'h:' + x.id))))),
+      S.history.length === 0 && dim(t('noChanges'))));
+}
+
+// A PendingOp (core/lib/src/pending.dart) in words.
+function queuedText(o, off) {
+  const names = o.args.filter((a) => !a.startsWith('--'));
+  const list = names.join(', ');
+  switch (o.command) {
+    case 'install': return `${t('install')} ${list}${o.branch ? ` (${o.branch})` : ''}`;
+    case 'upgrade': return names.length ? `${t('update')} ${list}` : t('updateAll');
+    case 'remove': return o.keep ? t('turnOff', { name: list }) : `${t('remove')} ${list}`;
+    case 'mr': return t('turnOff', { name: list });
+    case 'restore': return t('turnOn', { name: off.find((a) => a.key === names[0])?.name ?? list });
+  }
+  return [o.command, ...o.args].join(' ');
+}
+
+function onRow(m) {
+  const key = m.slug ?? m.name;
+  const ref = m.slug ? { slug: m.slug } : { name: m.name };
+  const remove = () => ask({
+    text: t('removeAsk', { name: m.name }),
+    hint: t('removeHint'),
+    ok: t('deletePermanently'),
+    danger: true,
+    twoStep: true,
+    onOk: () => runJob('modRemove', ref, key),
+  });
+  return h('div', { class: rowClass(key) },
+    toggle(true, m.name, () => runJob('modOff', ref, key)),
+    h('div', { class: 'grow ell' }, h('b', {}, m.name), ' ',
+      h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version)),
+    slot(key,
+      m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
+      btn(t('remove'), remove)));
+}
+
+// ---- Loader ----
+
+const loaderName = (l) => (l === 'melonLoader' ? 'MelonLoader' : 'Unity Mod Manager');
+
+function methodLabel(m) {
+  if (m === 'ml') return 'MelonLoader';
+  if (m === 'native') return t('ummNativeLabel');
+  return S.state?.appleSilicon ? t('ummRosettaLabel') : 'UMM';
+}
+
+function openPreview(method) {
+  const p = { method, re: S.state.loader !== 'none', plan: null, error: null, move: true };
+  S.preview = p;
+  render();
+  request('migrationPlan', { to: method }).then((r) => {
+    if (r.ok) p.plan = r.data;
+    else p.error = r.error;
+    render();
+  });
+}
+
+function drawLoader() {
+  const el = $('#loader');
+  const s = S.state;
+  if (S.job?.op.startsWith('loader')) return fill(el, progressPanel(S.job));
+  if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
+  if (!s.found) return fill(el, notFound(s));
+  if (S.preview) return fill(el, previewPanel(S.preview));
+  fill(el, s.loader === 'none' ? firstRun(s) : currentLoader(s), gameBox(s), switchLoader(s));
+}
+
+function currentLoader(s) {
+  const name = loaderName(s.loader);
+  const launch = s.launchOptions == null ? t('launchUnknown') : t(s.launchOptions ? 'launchSet' : 'launchNotSet');
+  const detail = s.loader === 'melonLoader'
+    ? [t('detailMelon'), launch]
+    : [t('detailUmm'), s.os === 'macos' && s.current && methodLabel(s.current)];
+  const uninstall = () => ask({
+    text: t('uninstallAsk', { name }),
+    ok: t('uninstall'),
+    danger: true,
+    onOk: () => runJob('loaderUninstall', {}, 'loader'),
+  });
+  return [
+    label(t('currentLoader')),
+    h('div', { class: 'box row' },
+      h('div', { class: 'grow' },
+        h('span', { class: 'big' }, name), ' ',
+        s.missing.length === 0
+          ? h('span', { class: 'ok' }, '· ' + t('operational'))
+          : h('span', { class: 'bad' }, '· ' + t('missingFiles', { files: s.missing.join(', ') })),
+        dim(detail.filter(Boolean).join(' · '))),
+      s.current && btn(t('reinstall'), () => openPreview(s.current)),
+      btn(t('uninstall'), uninstall, 'warn')),
+  ];
+}
+
+function firstRun(s) {
+  if (s.os === 'macos' && s.appleSilicon && s.major !== 2 && !s.hasArm64Slice) {
+    return h('div', { class: 'alert' },
+      h('b', {}, t('verifyTitle')),
+      h('div', { class: 'pre' }, t('verifyText')),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn pri', href: 'steam://validate/977950' }, t('verifySteam')),
+        btn(t('checkAgain'), refresh, '', true)));
+  }
+  const v2 = s.major === 2;
+  const canUmm = s.os === 'macos' || s.os === 'linux';
+  // The old GUI's guiMethod: UMM is rosetta on v2 or Intel, native otherwise.
+  const umm = v2 || !s.appleSilicon ? 'rosetta' : 'native';
+  const ummLine = s.os === 'linux' ? 'ummLinux' : s.appleSilicon ? 'ummNative' : 'ummIntel';
+  const text = v2
+    ? t('confirmV2', { v: s.version ?? '?' })
+    : [
+      s.version ? t('detected', { v: s.version }) : t('notDetected'), ' ', t('chooseLoader'), '\n\n',
+      canUmm ? t(ummLine) + '\n' : '',
+      t('melonRecommended'),
+    ].join('');
+  const choices = v2
+    ? [btn(t('proceed'), () => openPreview('rosetta'), 'pri')]
+    : canUmm
+      ? [btn(s.os === 'macos' && s.appleSilicon ? t('nativeUmm') : 'UMM', () => openPreview(umm)),
+        btn('MelonLoader', () => openPreview('ml'), 'pri')]
+      : [btn(t('installMelon'), () => openPreview('ml'), 'pri')];
+  return [
+    label(t('installLoader')),
+    h('div', { class: 'box' }, h('div', { class: 'pre' }, text), h('div', { class: 'row' }, choices)),
+  ];
+}
+
+function gameBox(s) {
+  const unity = { 2: 'Unity 2022', 3: 'Unity 6' }[s.major];
+  const version = s.version ? `ADOFAI ${s.version}` : s.major ? `ADOFAI v${s.major}` : t('unknown');
+  const count = (S.installed?.on.length ?? 0);
+  return [
+    label(t('game')),
+    h('div', { class: 'box kv' },
+      h('span', { class: 'dim' }, t('version')), h('span', {}, unity ? `${version} (${unity})` : version),
+      h('span', { class: 'dim' }, t('folder')), h('span', { class: 'ell', title: s.gamePath }, s.gamePath),
+      h('span', { class: 'dim' }, t('mods')), h('span', {}, t('nInstalled', { n: count }))),
+  ];
+}
+
+function switchLoader(s) {
+  if (s.loader === 'none') return null;
+  const others = s.methods.filter((m) => m !== s.current);
+  if (others.length === 0) return null;
+  return [
+    label(t('switchLoader')),
+    h('div', { class: 'row' }, others.map((m) => btn(methodLabel(m), () => openPreview(m)))),
+  ];
+}
+
+function previewPanel(p) {
+  const name = methodLabel(p.method);
+  const title = !p.re ? t('installTitle', { name })
+    : p.method === S.state.current ? t('reinstallTitle', { name }) : t('switchTitle', { name });
+  const cancel = btn(t('cancel'), () => { S.preview = null; render(); }, '', true);
+  if (!p.plan) {
+    return [label(title), h('div', { class: 'box' }, p.error ? h('div', { class: 'bad' }, p.error) : dim(t('loading'))), h('div', { class: 'row end' }, cancel)];
+  }
+  const mc = p.plan.moveChoice;
+  const choose = (move) => () => { p.move = move; render(); };
+  const confirm = () => {
+    S.preview = null;
+    const args = { method: p.method };
+    if (mc) args.moveMods = p.move;
+    runJob(p.re ? 'loaderReinstall' : 'loaderInstall', args, 'loader');
+  };
+  return [
+    label(title),
+    h('div', { class: 'box' },
+      h('ol', { class: 'steps' }, p.plan.steps.map((step) => h('li', {}, step))),
+      p.plan.warnings.map((w) => h('div', { class: 'bad' }, w)),
+      mc && [
+        h('div', {}, tn('moveFound', mc.names.length, { from: mc.from }), ' ', h('span', { class: 'dim' }, mc.names.join(', '))),
+        h('div', { class: 'row' },
+          btn(t('moveTo', { to: mc.to }), choose(true), p.move ? 'pri' : ''),
+          btn(t('keepIn', { from: mc.from }), choose(false), p.move ? '' : 'pri')),
+      ]),
+    h('div', { class: 'row end' }, cancel, btn(t('confirm'), confirm, 'pri')),
+  ];
+}
+
+function progressPanel(j) {
+  const status = j.code == null ? t('running') : j.code === 0 ? t('finished') : t('failed');
+  const panel = h('div', { class: 'box' },
+    h('div', { class: 'row' },
+      h('b', { class: j.code == null ? '' : j.code === 0 ? 'ok' : 'bad' }, status),
+      h('span', { class: 'dim grow ell' }, j.subtitle)),
+    j.progress && h('div', { class: 'prog' }, meter(j.progress.fraction), h('span', { class: 'dim' }, j.progress.label)),
+    h('div', { class: 'log' }, j.lines.map((l) => h('div', { class: 'l-' + l.level }, lineText(l)))));
+  // Keep the newest line in view once the panel is on the page.
+  setTimeout(() => { const log = panel.querySelector('.log'); log.scrollTop = log.scrollHeight; });
+  return [
+    label(t('op_' + j.op)),
+    panel,
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn pri', disabled: j.code == null, onclick: () => { S.job = null; render(); } }, t('done'))),
+  ];
+}
+
+// ---- Footer ----
+
+function drawFooter() {
+  const s = S.state;
+  if (s?.gameRunning) {
+    const apply = () => ask({
+      text: t('applyConfirm'),
+      ok: t('applyNow'),
+      onOk: () => runJob('pendingApply', { restart: true }, 'apply'),
+    });
+    const b = btn(t('applyNow'), apply, 'small');
+    b.disabled ||= S.queue.length === 0;
+    fill($('#foot-left'), h('span', { class: 'ell' }, t('gameRunning')), slot('apply', b));
+  } else {
+    const sources = S.catalog ? [...new Set(S.catalog.entries.map((e) => e.source))] : [];
+    fill($('#foot-left'), h('span', { class: 'ell' },
+      S.catalogError ? t('catalogNotLoaded')
+        : !S.catalog ? t('loadingCatalog')
+          : [t('catalogUpdated', { ago: ago(S.catalogAt) }), ...sources].join(' · ')));
+  }
+  fill($('#foot-right'),
+    S.update && [t('updateAvailable', { v: S.update }), slot('update', btn(t('update'), () => runJob('update', {}, 'update'), 'small pri'))],
+    S.version && h('span', {}, 'v' + S.version));
+}
+
+// ---- Report ----
+
+function openReport() {
+  S.report = { status: 'idle' };
+  render();
+  const pv = $('#report-preview');
+  fill(pv, dim(t('loading')));
+  request('reportPreview').then((r) => {
+    if (!r.ok) return fill(pv, h('div', { class: 'bad' }, r.error));
+    const section = (title, text) => h('details', {}, h('summary', {}, title), h('pre', {}, text));
+    fill(pv,
+      section(t('systemDetails'), JSON.stringify(r.data.meta, null, 2)),
+      Object.entries(r.data.logs).map(([name, text]) =>
+        section(`${name} · ${tn('nLines', text ? text.split('\n').length : 0)}`, text)));
+  });
+}
+
+function reportArgs() {
+  return { note: $('#note').value.trim(), discord: $('#discord').value.trim() };
+}
+
+function reportDone(j) {
+  const R = S.report;
+  if (!R) return;
+  const ok = j.lines.find((l) => l.level === 'ok')?.text ?? '';
+  const err = j.lines.find((l) => l.level === 'error')?.text ?? t('failed');
+  if (j.code !== 0) {
+    R.status = 'failed';
+    R.error = err.startsWith('failure:') ? t('failure_' + err.slice(8)) : err;
+  } else if (j.op === 'reportSend') {
+    R.status = 'sent';
+    R.id = ok.match(/ID is (.+)\.$/)?.[1] ?? ok;
+    $('#note').value = '';
+  } else {
+    R.status = 'saved';
+    R.path = ok.replace(/^Report saved to /, '');
+  }
+}
+
+function drawReport() {
+  const R = S.report;
+  $('#report').hidden = !R;
+  if (!R) return;
+  const close = btn(t('close'), () => { S.report = null; render(); }, '', true);
+  const send = btn(t('send'), () => runJob('reportSend', reportArgs(), 'report'), 'pri');
+  const save = btn(t('saveFile'), () => runJob('reportSave', reportArgs(), 'report'));
+  const status = $('#report-status');
+  const actions = $('#report-actions');
+  if (busy() && S.job.key === 'report') {
+    fill(status, dim(t(S.job.op === 'reportSend' ? 'sending' : 'saving')));
+    return fill(actions, close);
+  }
+  if (R.status === 'sent') {
+    const id = h('input', { type: 'text', readonly: true, value: R.id, size: Math.max(8, R.id.length) });
+    const copy = () => {
+      id.select();
+      if (!document.execCommand('copy')) navigator.clipboard?.writeText(R.id);
+      R.copied = true;
+      render();
+    };
+    fill(status, h('div', { class: 'row' }, h('span', { class: 'ok' }, t('reportSent')), id, btn(R.copied ? t('copied') : t('copy'), copy, '', true)));
+    return fill(actions, close);
+  }
+  if (R.status === 'saved') {
+    const dir = R.path.slice(0, R.path.lastIndexOf('/')) || '/';
+    fill(status, h('div', { class: 'ok' }, t('savedTo', { path: R.path })), h('a', { class: 'btn', href: fileUrl(dir) }, t('showFolder')));
+    return fill(actions, close);
+  }
+  if (R.status === 'failed') {
+    fill(status, h('div', { class: 'bad' }, R.error));
+    return fill(actions, close, save, send);
+  }
+  fill(status);
+  fill(actions, close, send);
+}
+
+function drawModal() {
+  const c = S.confirm;
+  const m = $('#modal');
+  m.hidden = !c;
+  if (!c) return;
+  const close = () => { S.confirm = null; render(); };
+  const ok = () => {
+    if (c.twoStep && !c.armed) {
+      c.armed = true;
+      return render();
+    }
+    S.confirm = null;
+    c.onOk();
+  };
+  fill(m, h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true' },
+    h('p', {}, c.text),
+    c.hint && h('p', { class: 'dim' }, c.hint),
+    h('div', { class: 'row end' },
+      btn(t('cancel'), close, '', true),
+      btn(c.armed ? t('clickAgain') : c.ok, ok, c.danger ? 'warn' : 'pri'))));
+}
+
+// ---- Start ----
+
+function start() {
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    b.onclick = () => { S.tab = b.dataset.tab; S.tabPicked = true; render(); };
+  }
+  for (const b of document.querySelectorAll('[data-lang]')) {
+    b.onclick = () => {
+      lang = b.dataset.lang;
+      try { localStorage.setItem('lang', lang); } catch {}
+      render();
+    };
+  }
+  $('#search').oninput = (e) => { S.search = e.target.value; render(); };
+  $('#report-open').onclick = openReport;
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (S.confirm) S.confirm = null;
+    else if (S.report) S.report = null;
+    render();
+  });
+  addEventListener('focus', refresh); // the game may have started or closed
+  setInterval(drawFooter, 60000); // keeps "Catalog updated N minutes ago" true
+
+  refresh();
+  loadCatalog();
+  request('checkUpdate').then((r) => {
+    if (!r.ok) return;
+    S.version ||= r.data.current;
+    if (r.data.newer) S.update = r.data.latest;
+    render();
+  });
+  render();
+}
+
+if (new URLSearchParams(location.search).has('mock')) {
+  const s = document.createElement('script');
+  s.src = 'mock.js';
+  s.onload = start;
+  document.head.append(s);
+} else {
+  start();
+}

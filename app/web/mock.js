@@ -1,0 +1,320 @@
+'use strict';
+// Loaded only with ?mock: a fake backend so every screen renders in a plain
+// browser. ?mock=fresh (no loader), ?mock=arm64 (no loader, arm64 slice
+// gone), ?mock=nogame, ?mock=offline (the catalog fails).
+
+(() => {
+  const mode = new URLSearchParams(location.search).get('mock');
+  const fresh = mode === 'fresh' || mode === 'arm64';
+  const home = '/Users/you';
+  const game = `${home}/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`;
+  const now = Date.now();
+  const iso = (msAgo) => new Date(now - msAgo).toISOString();
+
+  const state = {
+    found: mode !== 'nogame',
+    gamePath: game,
+    os: 'macos',
+    appleSilicon: true,
+    hasArm64Slice: mode !== 'arm64',
+    version: '3.4.0',
+    major: 3,
+    loader: fresh ? 'none' : 'melonLoader',
+    method: 'ml',
+    gameRunning: !fresh && mode !== 'nogame',
+    pendingCount: 1,
+    current: fresh ? null : 'ml',
+    methods: ['ml', 'native', 'rosetta'],
+    missing: [],
+    launchOptions: fresh ? null : true,
+  };
+
+  const entry = (slug, name, version, source, summary, extra = {}) => ({
+    slug, name, version, source, summary,
+    author: null, downloads: null, categories: [], needs: [],
+    modlist: source === 'modlist.org', visible: true, ...extra,
+  });
+  const catalog = {
+    entries: [
+      entry('adofaitweaks', 'AdofaiTweaks', '2.9.3', 'mods.json', 'Helpful tweaks for A Dance of Fire and Ice',
+        { author: 'PizzaLovers007', downloads: 48211, categories: ['utility'], modlist: true }),
+      entry('keyviewer', 'KeyViewer', '4.2.0', 'mods.json', 'Shows the keys you press, with counts and rain',
+        { author: 'c3nb', downloads: 30211, categories: ['ui'], modlist: true }),
+      entry('xperfect', 'XPerfect', '3.0.0', 'mods.json', 'Hit error meter, counter and XPerfect-only judgment',
+        { author: 'Flower', downloads: 20544, categories: ['gameplay', 'ui'], modlist: true }),
+      entry('overlayer', 'Overlayer', '3.18.2', 'modlist.org', 'Customizable in-game text overlays',
+        { author: 'c3nb', downloads: 15032, categories: ['ui'], needs: ['JALib'] }),
+      entry('quartz', 'Quartz', '2.1.1', 'modlist.org', 'MelonLoader build',
+        { author: 'sbrothers7', downloads: 9120, categories: ['visual'] }),
+      entry('tufhelper', 'TUFHelper', '3.1.1', 'TUF', 'TUF level packs browser and in-game leaderboard',
+        { author: 'TUF Team', downloads: 6402, categories: ['utility'] }),
+      entry('sapphire', 'Sapphire', '1.0.0-a10', 'modlist.org', 'Editor helpers for level makers',
+        { author: 'Lumi', downloads: 2210, categories: ['editor'] }),
+      entry('keylimiter', 'KeyLimiter', '1.0.0-beta.4', 'modlist.org', 'Limits how many keys you can use in a level',
+        { author: 'Kiyo', downloads: 1830, categories: ['gameplay'] }),
+      entry('facet', 'Facet', '1.2.0', 'modlist.org', 'Camera and decoration effects',
+        { author: 'Mira', downloads: 1102, categories: ['visual'], needs: ['PrismLib'] }),
+      entry('jipperresourcepack', 'JipperResourcePack', '1.4.0', 'mods.json', 'Resource pack loader', { visible: false }),
+    ],
+    warnings: [],
+    jalibHidden: true,
+    jalibHiddenCount: 1,
+  };
+
+  const installed = state.found && !fresh ? {
+    on: [
+      { slug: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3' },
+      { slug: 'quartz', name: 'Quartz', version: '2.1.1' },
+      { slug: 'sapphire', name: 'Sapphire', version: '1.0.0-a10' },
+      { slug: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0' },
+      { slug: null, name: 'LegacyTweaks', version: '0.3' },
+    ],
+    off: [{ key: 'facet-1765012345', name: 'Facet', slug: 'facet' }],
+  } : { on: [], off: [] };
+
+  let tx = 0;
+  const history = state.found && !fresh ? [
+    { id: '1765370000000002', description: 'Install sapphire 1.0.0-a10', created: iso(2 * 60e3), status: 'committed' },
+    { id: '1765370000000001', description: 'Upgrade quartz 2.1.0 → 2.1.1', created: iso(26 * 3600e3), status: 'committed' },
+    { id: '1765370000000000', description: 'Turn off facet', created: iso(4 * 86400e3), status: 'reverted' },
+  ] : [];
+  const record = (description) => history.unshift({
+    id: String(1765380000000000 + ++tx), description, created: new Date().toISOString(), status: 'committed',
+  });
+
+  let pending = state.gameRunning ? [{ command: 'install', args: ['keyviewer'] }] : [];
+
+  const failed = {
+    problems: [{ mod: 'Sapphire', message: 'could not load dependency PrismLib (see MelonLoader/Latest.log)' }],
+    sources: [`${game}/MelonLoader/Latest.log`],
+    umm: null,
+  };
+
+  const branches = {
+    adofaitweaks: [
+      { name: 'main', beta: false, version: '2.9.3' },
+      { name: 'beta', beta: true, version: '3.0.0-beta.2' },
+    ],
+    keylimiter: [
+      { name: 'main', beta: false, version: '1.0.0-beta.4' },
+      { name: 'alpha', beta: true, version: '1.1.0-alpha.1' },
+    ],
+  };
+
+  const out = (msg, delay) => setTimeout(() => window.amm.receive({ v: 1, ...msg }), delay);
+  const reply = (id, data) => out({ id, ok: true, data }, 20 + Math.random() * 200);
+  const fail = (id, error) => out({ id, ok: false, error }, 20 + Math.random() * 200);
+  const notFound = (id) => fail(id, 'Game not found');
+
+  const queries = {
+    state: (id) => reply(id, { ...state, pendingCount: pending.length }),
+    catalog: (id) => (mode === 'offline'
+      ? fail(id, "ClientException: Failed host lookup: 'raw.githubusercontent.com'")
+      : reply(id, catalog)),
+    installed: (id) => reply(id, installed),
+    history: (id) => (state.found ? reply(id, history) : notFound(id)),
+    failed: (id) => (state.found ? reply(id, fresh ? { problems: [], sources: [], umm: null } : failed) : notFound(id)),
+    pending: (id) => (state.found ? reply(id, pending) : notFound(id)),
+    branches: (id, a) => (branches[a.slug] ? reply(id, branches[a.slug]) : fail(id, `${a.slug}: not on modlist.org`)),
+    checkUpdate: (id) => reply(id, { current: '3.0.0', latest: '3.0.1', newer: true }),
+    migrationPlan: (id, a) => {
+      const name = a.to === 'ml' ? 'MelonLoader' : 'Unity Mod Manager';
+      const from = state.loader === 'melonLoader' ? 'ml' : state.loader === 'umm' ? 'rosetta' : null;
+      reply(id, {
+        steps: [
+          from && `Uninstall ${from === 'ml' ? 'MelonLoader' : 'Unity Mod Manager'} (${from})`,
+          from === 'ml' && a.to !== 'ml' && 'Clear the Steam launch options',
+          `Install ${name} (${a.to})`,
+          a.to === 'ml' && `Set the Steam launch options to "${game}/setup_helper.sh" %command%`,
+          a.to === 'ml' && 'Offer to move 2 mod(s) from Mods/ to UMMMods/: AdofaiTweaks, XPerfect',
+        ].filter(Boolean),
+        warnings: a.to === 'ml' ? [] : ["MelonLoader mods in Mods/ won't load under UMM: Quartz.dll"],
+        ...(a.to === 'ml' && { moveChoice: { from: 'Mods', to: 'UMMMods', names: ['AdofaiTweaks', 'XPerfect'] } }),
+      });
+    },
+    reportPreview: (id) => reply(id, {
+      meta: {
+        final: '3.0.0', gui: '3.0.0', os: 'macos', osVersion: 'Version 15.1 (Build 24B83)', arch: 'macos_arm64',
+        game: { version: state.version, path: '~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice', found: true },
+        loader: state.loader, launchOptions: '"~/…/setup_helper.sh" %command%',
+        mods: installed.on.map((m) => ({ name: m.name, version: m.version })),
+        pending, history: history.slice(0, 3).map(({ description, created, status }) => ({ description, created, status })),
+        note: '', discord: '',
+      },
+      logs: {
+        'Player.log': 'Mono path[0] = \'~/…/Resources/Data/Managed\'\n[MelonLoader] Loading UMMBridge\n[UMMBridge] Loaded 4 UMM mods',
+        'loader.log': '[12:01:44.120] MelonLoader v0.6.6\n[12:01:45.002] [ERROR] Sapphire: could not load dependency PrismLib',
+      },
+    }),
+  };
+
+  // Each job plays a short script of events, then changes the fake state.
+  let sends = 0;
+  function job(id, op, a) {
+    reply(id, { job: id });
+    const steps = [];
+    const log = (level, text, key, args) => steps.push({ event: 'log', level, text, ...(key && { key, args }) });
+    const progress = (label) => {
+      steps.push({ event: 'progress', label, fraction: null });
+      for (const f of [0.15, 0.4, 0.7, 1]) steps.push({ event: 'progress', label, fraction: f });
+    };
+    let code = 0;
+    let after = () => {};
+    const on = (slug) => installed.on.find((m) => (m.slug ?? m.name) === slug);
+
+    switch (op) {
+      case 'loaderInstall':
+      case 'loaderReinstall': {
+        const name = a.method === 'ml' ? 'MelonLoader' : 'Unity Mod Manager';
+        log('info', `Installing ${name}…`, 'installing', { name });
+        steps.push({ event: 'subtitle', text: `Downloading ${name}…` });
+        progress(`Downloading ${name}`);
+        log('detail', `Extracted to ${game}`);
+        if (a.moveMods) log('ok', 'Moved 2 mod(s).', 'movedMods', { n: '2' });
+        log('ok', `${name} installed.`, 'installed', { name });
+        if (a.method === 'ml') log('ok', 'Steam launch options set.', 'launchOptionsSet', {});
+        after = () => Object.assign(state, {
+          loader: a.method === 'ml' ? 'melonLoader' : 'umm', current: a.method,
+          launchOptions: a.method === 'ml' ? true : null,
+        });
+        break;
+      }
+      case 'loaderUninstall': {
+        const name = state.loader === 'melonLoader' ? 'MelonLoader' : 'Unity Mod Manager';
+        log('info', `Uninstalling ${name}…`, 'uninstalling', { name });
+        progress('Removing files');
+        log('ok', `${name} uninstalled.`, 'uninstalled', { name });
+        if (state.loader === 'melonLoader') log('ok', 'Cleared Steam launch options.', 'launchOptionsCleared', {});
+        after = () => Object.assign(state, { loader: 'none', current: null, launchOptions: null });
+        break;
+      }
+      case 'modInstall': {
+        progress(a.slug);
+        if (a.slug === 'keylimiter') {
+          log('error', 'keylimiter: Download failed (HTTP 404).');
+          code = 1;
+          break;
+        }
+        const e = catalog.entries.find((x) => x.slug === a.slug);
+        const version = a.branch ? branches[a.slug].find((b) => b.name === a.branch).version : e.version;
+        log('ok', `${a.slug} ${version}`);
+        after = () => {
+          installed.on.push({ slug: a.slug, name: e.name, version });
+          record(`Install ${a.slug} ${version}`);
+        };
+        break;
+      }
+      case 'modUpgrade': {
+        const todo = installed.on.filter((m) => m.latest && (a.slugs.length === 0 || a.slugs.includes(m.slug)));
+        for (const m of todo) {
+          progress(m.slug);
+          log('ok', `${m.slug} ${m.latest}`);
+        }
+        after = () => todo.forEach((m) => {
+          record(`Upgrade ${m.slug} ${m.version} → ${m.latest}`);
+          m.version = m.latest;
+          delete m.latest;
+        });
+        break;
+      }
+      case 'modOff': {
+        const k = a.slug ?? a.name;
+        const m = on(k) ?? installed.on.find((x) => x.name.toLowerCase() === k.toLowerCase());
+        log('ok', `${k}: archived Mods/${m?.name ?? k}`);
+        after = () => {
+          if (m) {
+            installed.on.splice(installed.on.indexOf(m), 1);
+            installed.off.push({ key: `${(m.slug ?? m.name).toLowerCase()}-${now}`, name: m.name, slug: m.slug });
+          }
+          record(`Turn off ${k}`);
+        };
+        break;
+      }
+      case 'modOn': {
+        const x = installed.off.find((o) => o.key === a.key);
+        log('ok', `${x.name}: restored`);
+        after = () => {
+          installed.off.splice(installed.off.indexOf(x), 1);
+          installed.on.push({ slug: x.slug, name: x.name, version: '1.2.0' });
+          record(`Turn on ${x.slug ?? x.name}`);
+        };
+        break;
+      }
+      case 'modRemove': {
+        const k = a.slug ?? a.name;
+        log('ok', `${k}: removed Mods/${k}`);
+        after = () => {
+          installed.on = installed.on.filter((m) => (m.slug ?? m.name) !== k);
+          record(`Remove ${k}`);
+        };
+        break;
+      }
+      case 'revert': {
+        const x = history.find((y) => y.id === a.id);
+        log('ok', `Undid: ${x.description}`);
+        after = () => history.forEach((y) => { if (y.id >= a.id) y.status = 'reverted'; });
+        break;
+      }
+      case 'pendingApply':
+        steps.push({ event: 'progress', label: 'Waiting for ADOFAI to close', fraction: null });
+        log('ok', 'install keyviewer');
+        after = () => {
+          pending = [];
+          installed.on.push({ slug: 'keyviewer', name: 'KeyViewer', version: '4.2.0' });
+        };
+        break;
+      case 'update':
+        progress('Downloading FINAL 3.0.1');
+        log('info', 'FINAL will restart to finish the update.');
+        break;
+      case 'reportSend':
+        // The first send fails, so both outcomes can be seen.
+        if (sends++ === 0) {
+          log('error', 'failure:offline');
+          code = 1;
+        } else {
+          log('ok', 'Report sent. Your report ID is K7Q2XM.');
+        }
+        break;
+      case 'reportSave':
+        log('ok', `Report saved to ${home}/Downloads/final-report-20261210-142233.json.gz`);
+        break;
+      default:
+        log('error', `unknown op: ${op}`);
+        code = 2;
+    }
+
+    steps.forEach((s, i) => out({ job: id, ...s }, 300 + i * 250));
+    setTimeout(() => {
+      after();
+      running = false;
+      window.amm.receive({ v: 1, event: 'done', job: id, code });
+    }, 300 + steps.length * 250 + 100);
+  }
+
+  const jobs = new Set([
+    'loaderInstall', 'loaderReinstall', 'loaderUninstall', 'modInstall', 'modUpgrade', 'modRemove',
+    'modOff', 'modOn', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply',
+  ]);
+  let running = false;
+
+  window.webkit = {
+    messageHandlers: {
+      amm: {
+        postMessage(json) {
+          const { id, op, args } = JSON.parse(json);
+          if (jobs.has(op)) {
+            if (running) return fail(id, 'busy');
+            running = true;
+            return job(id, op, args);
+          }
+          const q = queries[op];
+          if (q) q(id, args);
+          else fail(id, `unknown op: ${op}`);
+        },
+      },
+    },
+  };
+
+  out({ event: 'hello', version: '3.0.0', protocol: 1 }, 10);
+})();

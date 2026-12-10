@@ -1,7 +1,9 @@
 import 'package:amm_core/amm_core.dart';
 
 import '../context.dart';
+import '../loader_commands.dart';
 import '../report_command.dart';
+import '../tui.dart';
 
 typedef Query = Future<Object?> Function(Ctx c, Map<String, Object?> args);
 
@@ -65,12 +67,24 @@ final Map<String, Query> queries = {
       'method': c.config.defaultMethod.name,
       'gameRunning': GameProcess.isRunning(),
       'pendingCount': f.found ? PendingQueue.load(f.gamePath).length : 0,
+      // The Loader tab's Reinstall, Switch buttons and health line.
+      'current': f.found && f.loader != LoaderKind.none
+          ? currentMethod(f).name
+          : null,
+      'methods': [
+        for (final m in methodChoices(f, preselect: Method.ml).methods) m.name,
+      ],
+      'missing': missingLoaderFiles(f),
+      'launchOptions': f.loader == LoaderKind.melonLoader
+          ? SteamConfig.launchOptionsSet()
+          : null,
     };
   },
   'catalog': (c, _) async {
     final cat = await c.catalog();
     final f = await c.facts();
     final hidden = _jalibHidden(f);
+    final v2 = f.found ? f.isV2 : null;
     return {
       'entries': [
         for (final e in cat.entries)
@@ -84,12 +98,16 @@ final Map<String, Query> queries = {
             'downloads': e.downloads,
             'categories': e.categories,
             'needs': e.dependencies,
-            'visible':
-                e.visibleOn(f.found ? f.isV2 : null) && !(e.jalib && hidden),
+            // modlist.org lists it, so it may have beta and branch builds.
+            'modlist': e.theirs != null,
+            'visible': e.visibleOn(v2) && !(e.jalib && hidden),
           },
       ],
       'warnings': cat.warnings,
       'jalibHidden': hidden,
+      'jalibHiddenCount': hidden
+          ? cat.entries.where((e) => e.jalib && e.visibleOn(v2)).length
+          : 0,
     };
   },
   'installed': (c, _) async {

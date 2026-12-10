@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark light">
+<title>FINAL</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="bar">
+  <span class="title">FINAL <span class="dim">for ADOFAI</span></span>
+  <nav class="tabs">
+    <button data-tab="browse" data-t="tabBrowse"></button>
+    <button data-tab="installed" data-t="tabInstalled"></button>
+    <button data-tab="loader" data-t="tabLoader"></button>
+  </nav>
+  <span class="lang"><button data-lang="en">EN</button> / <button data-lang="ko">KR</button></span>
+  <button class="btn" id="report-open" data-t="report"></button>
+</header>
+
+<main>
+  <div id="notice" class="row" hidden></div>
+  <section id="browse">
+    <div class="row head">
+      <span id="browse-status" class="dim grow ell"></span>
+      <input id="search" type="text" autocomplete="off" spellcheck="false" data-tp="searchMods">
+    </div>
+    <div id="chips" class="chips"></div>
+    <div id="browse-list"></div>
+  </section>
+  <section id="installed" class="body" hidden></section>
+  <section id="loader" class="body" hidden></section>
+</main>
+
+<footer class="foot">
+  <span id="foot-left" class="grow ell row"></span>
+  <span id="foot-right" class="row"></span>
+</footer>
+
+<div id="report" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="report-title">
+    <h2 id="report-title" data-t="reportTitle"></h2>
+    <label><span data-t="whatWrong"></span><textarea id="note" rows="4"></textarea></label>
+    <label><span data-t="discordName"></span><input id="discord" type="text" autocomplete="off" spellcheck="false"></label>
+    <div class="label" data-t="willBeSent"></div>
+    <div id="report-preview"></div>
+    <div id="report-status"></div>
+    <div id="report-actions" class="row end"></div>
+  </div>
+</div>
+<div id="modal" class="overlay" hidden></div>
+<div id="fatal" class="overlay" hidden></div>
+
+<script src="strings.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
