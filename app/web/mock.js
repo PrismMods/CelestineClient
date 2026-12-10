@@ -63,11 +63,12 @@
 
   const installed = state.found && !fresh ? {
     on: [
-      { slug: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3' },
-      { slug: 'quartz', name: 'Quartz', version: '2.1.1' },
-      { slug: 'sapphire', name: 'Sapphire', version: '1.0.0-a10' },
-      { slug: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0' },
-      { slug: null, name: 'LegacyTweaks', version: '0.3' },
+      { slug: 'adofaitweaks', ref: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3' },
+      { slug: 'quartz', ref: 'quartz', name: 'Quartz', version: '2.1.1' },
+      { slug: 'sapphire', ref: 'sapphire', name: 'Sapphire', version: '1.0.0-a10' },
+      { slug: 'xperfect', ref: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0' },
+      // Unrecorded: its ref is the folder's name, not its display name.
+      { slug: null, ref: 'LegacyTweaksUMM', name: 'LegacyTweaks', version: '0.3' },
     ],
     off: [{ key: 'facet-1765012345', name: 'Facet', slug: 'facet' }],
   } : { on: [], off: [] };
@@ -160,7 +161,7 @@
     };
     let code = 0;
     let after = () => {};
-    const on = (slug) => installed.on.find((m) => (m.slug ?? m.name) === slug);
+    const on = (ref) => installed.on.find((m) => m.ref === ref);
 
     switch (op) {
       case 'loaderInstall':
@@ -199,7 +200,7 @@
         const version = a.branch ? branches[a.slug].find((b) => b.name === a.branch).version : e.version;
         log('ok', `${a.slug} ${version}`);
         after = () => {
-          installed.on.push({ slug: a.slug, name: e.name, version });
+          installed.on.push({ slug: a.slug, ref: a.slug, name: e.name, version });
           record(`Install ${a.slug} ${version}`);
         };
         break;
@@ -220,12 +221,15 @@
       case 'modOff': {
         const k = a.slug ?? a.name;
         const m = on(k) ?? installed.on.find((x) => x.name.toLowerCase() === k.toLowerCase());
-        log('ok', `${k}: archived Mods/${m?.name ?? k}`);
+        if (!m) {
+          log('error', `No installed mod matches "${k}".`);
+          code = 1;
+          break;
+        }
+        log('ok', `${k}: archived Mods/${m.ref}`);
         after = () => {
-          if (m) {
-            installed.on.splice(installed.on.indexOf(m), 1);
-            installed.off.push({ key: `${(m.slug ?? m.name).toLowerCase()}-${now}`, name: m.name, slug: m.slug });
-          }
+          installed.on.splice(installed.on.indexOf(m), 1);
+          installed.off.push({ key: `${m.ref.toLowerCase()}-${now}`, name: m.name, slug: m.slug, ref: m.ref });
           record(`Turn off ${k}`);
         };
         break;
@@ -235,7 +239,7 @@
         log('ok', `${x.name}: restored`);
         after = () => {
           installed.off.splice(installed.off.indexOf(x), 1);
-          installed.on.push({ slug: x.slug, name: x.name, version: '1.2.0' });
+          installed.on.push({ slug: x.slug, ref: x.ref ?? x.slug, name: x.name, version: '1.2.0' });
           record(`Turn on ${x.slug ?? x.name}`);
         };
         break;
@@ -248,9 +252,14 @@
       }
       case 'modRemove': {
         const k = a.slug ?? a.name;
+        if (!on(k)) {
+          log('error', `No installed mod matches "${k}".`);
+          code = 1;
+          break;
+        }
         log('ok', `${k}: removed Mods/${k}`);
         after = () => {
-          installed.on = installed.on.filter((m) => (m.slug ?? m.name) !== k);
+          installed.on = installed.on.filter((m) => m.ref !== k);
           record(`Remove ${k}`);
         };
         break;
@@ -266,7 +275,7 @@
         log('ok', 'install keyviewer');
         after = () => {
           pending = [];
-          installed.on.push({ slug: 'keyviewer', name: 'KeyViewer', version: '4.2.0' });
+          installed.on.push({ slug: 'keyviewer', ref: 'keyviewer', name: 'KeyViewer', version: '4.2.0' });
         };
         break;
       case 'update':

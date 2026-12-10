@@ -113,7 +113,7 @@ void main() {
       );
       expect(r['ok'], true);
       expect(r['data']['on'], [
-        {'slug': null, 'name': 'Foo', 'version': '1.0'},
+        {'slug': null, 'name': 'Foo', 'ref': 'Foo', 'version': '1.0'},
       ]);
     },
   );

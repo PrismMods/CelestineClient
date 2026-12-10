@@ -452,7 +452,7 @@ function queuedText(o, off) {
 
 function onRow(m) {
   const key = m.slug ?? m.name;
-  const ref = m.slug ? { slug: m.slug } : { name: m.name };
+  const ref = { name: m.ref }; // what the backend matches; m.name is for display
   const remove = () => ask({
     text: t('removeAsk', { name: m.name }),
     hint: t('removeHint'),

@@ -201,6 +201,46 @@ void main() {
     }
   });
 
+  test(
+    'installed gives each unrecorded mod a ref Turn off and Remove take',
+    () async {
+      // A MelonLoader DLL, and UMM folders named neither for their display
+      // name nor (with a dot in it) for anything an extension cut would keep.
+      File('$game/Mods/KeyViewer.dll').createSync(recursive: true);
+      for (final (dir, id, name) in [
+        ('KeyCounter', 'KeyCounter', 'Key Counter Pro'),
+        ('Tweaks.v2', 'Tweaks2', 'Tweaks'),
+      ]) {
+        File('$game/UMMMods/$dir/Info.json')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(jsonEncode({'Id': id, 'DisplayName': name}));
+      }
+      Future<List<String>> refs() async => [
+        for (final m in (await run('installed', {}))[1]['data']['on'] as List)
+          m['ref'] as String,
+      ];
+      final on = await refs();
+      expect(on, hasLength(3));
+      for (final ref in on) {
+        expect(
+          (await run('modOff', {'name': ref})).last['code'],
+          0,
+          reason: ref,
+        );
+      }
+      expect(await refs(), isEmpty);
+      expect(ModStore.scanArchived(), hasLength(3));
+      for (final a in ModStore.scanArchived()) {
+        expect((await run('modOn', {'key': a.key})).last['code'], 0);
+      }
+      for (final ref in await refs()) {
+        expect((await run('modRemove', {'name': ref})).last['code'], 0);
+      }
+      expect(await refs(), isEmpty);
+      expect(ModStore.scanArchived(), isEmpty);
+    },
+  );
+
   group('on and off', () {
     setUp(() {
       File('$game/Mods/Foo/Foo.dll')

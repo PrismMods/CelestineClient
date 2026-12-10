@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:amm_core/amm_core.dart';
+import 'package:path/path.dart' as p;
 
 import '../context.dart';
 import '../loader_commands.dart';
@@ -153,6 +154,13 @@ final Map<String, Query> queries = {
           {
             'slug': i.slug,
             'name': i.name,
+            // What Turn off and Remove send: what ModOps.remove matches, the
+            // record's slug, else the file's stem (a folder's whole name).
+            'ref': switch (i.file) {
+              null => i.slug,
+              final f when f.isDirectory => p.basename(f.path),
+              final f => p.basenameWithoutExtension(f.path),
+            },
             'version': i.version,
             'latest': ?latest[i.slug],
           },
