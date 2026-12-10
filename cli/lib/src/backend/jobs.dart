@@ -137,6 +137,21 @@ Future<int> _modOff(Ctx c, Map<String, Object?> a) async {
   return remove(c, [name], keep: true);
 }
 
+/// Deletes a turned-off mod's archive entry for good, as the old GUI's
+/// Archived view did: not journaled, and never queued, since the archive is
+/// outside Mods/.
+Future<int> _modDelete(Ctx c, Map<String, Object?> a) async {
+  final key = _str(a, 'key');
+  final entry = ModStore.scanArchived().where((x) => x.key == key).firstOrNull;
+  if (entry == null) {
+    c.out.log(LogLevel.error, 'Nothing archived as "$key".');
+    return 1;
+  }
+  ModStore.deleteArchived(entry);
+  c.out.log(LogLevel.ok, '${entry.name}: deleted');
+  return 0;
+}
+
 /// The mutating operations the GUI can ask `serve` to run, one at a time.
 final Map<String, Job> jobs = {
   'loaderInstall': _job((c, a) => _loaderInstall(c, a, re: false)),
@@ -154,6 +169,7 @@ final Map<String, Job> jobs = {
   'modRemove': _job((c, a) => remove(c, [_slugOrName(a)])),
   'modOff': _job(_modOff),
   'modOn': _job((c, a) => restore(c, _str(a, 'key'))),
+  'modDelete': _job(_modDelete),
   'revert': _job(
     (c, a) => revert(c, a['id'] is int ? '${a['id']}' : _str(a, 'id')),
   ),

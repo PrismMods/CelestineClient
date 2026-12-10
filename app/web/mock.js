@@ -240,6 +240,12 @@
         };
         break;
       }
+      case 'modDelete': {
+        const x = installed.off.find((o) => o.key === a.key);
+        log('ok', `${x.name}: deleted`);
+        after = () => installed.off.splice(installed.off.indexOf(x), 1);
+        break;
+      }
       case 'modRemove': {
         const k = a.slug ?? a.name;
         log('ok', `${k}: removed Mods/${k}`);
@@ -294,7 +300,7 @@
 
   const jobs = new Set([
     'loaderInstall', 'loaderReinstall', 'loaderUninstall', 'modInstall', 'modUpgrade', 'modRemove',
-    'modOff', 'modOn', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply',
+    'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply',
   ]);
   let running = false;
 

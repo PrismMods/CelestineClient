@@ -187,6 +187,7 @@ void main() {
       ('modUpgrade', {'slugs': 'x'}),
       ('modOff', {}),
       ('modOn', {}),
+      ('modDelete', {}),
       ('loaderInstall', {'method': 'nope'}),
       ('loaderInstall', {'method': 'ml', 'moveMods': 'yes'}),
     ]) {
@@ -257,6 +258,31 @@ void main() {
       await run('modOff', {'slug': 'foo'});
       expect((await run('revert', {'id': '1'})).last['code'], 0);
       expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isTrue);
+    });
+
+    test(
+      'modDelete deletes an archived entry for good, never queued',
+      () async {
+        await run('modOff', {'slug': 'foo'});
+        final key = ModStore.scanArchived().single.key;
+        // It never touches Mods/, so a running game doesn't hold it back.
+        GameProcess.overrideRunning(true);
+        expect((await run('modDelete', {'key': key})).last['code'], 0);
+        expect(ModStore.scanArchived(), isEmpty);
+        expect(PendingQueue.load(game), isEmpty);
+      },
+    );
+
+    test('modDelete of an unknown key logs an error and is not 0', () async {
+      final o = await run('modDelete', {'key': 'nope'});
+      expect(
+        o.where((m) => m['event'] == 'log' && m['level'] == 'error'),
+        isNotEmpty,
+      );
+      expect(
+        o.last,
+        allOf(containsPair('event', 'done'), isNot(containsPair('code', 0))),
+      );
     });
 
     test('modRemove deletes for good', () async {

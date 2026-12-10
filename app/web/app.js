@@ -402,10 +402,7 @@ function drawInstalled() {
       ups > 0 && slot('*', btn(t('updateAll'), () => runJob('modUpgrade', { slugs: [] }, '*'), 'pri small'))),
     h('div', { class: 'list' },
       on.map(onRow),
-      off.map((a) => h('div', { class: rowClass(a.key) },
-        toggle(false, a.name, () => runJob('modOn', { key: a.key }, a.key)),
-        h('div', { class: 'grow ell' }, h('b', {}, a.name), ' ', h('span', { class: 'dim' }, t('offTag'))),
-        slot(a.key))),
+      off.map(offRow),
       on.length + off.length === 0 && dim(t('noMods'))),
 
     S.queue.length > 0 && [
@@ -421,6 +418,22 @@ function drawInstalled() {
           ? h('span', { class: 'dim' }, t('undone'))
           : slot('h:' + x.id, btn(t('undo'), () => runJob('revert', { id: x.id }, 'h:' + x.id))))),
       S.history.length === 0 && dim(t('noChanges'))));
+}
+
+// A turned-off mod: its archive entry, which Remove deletes for good.
+function offRow(a) {
+  const remove = () => ask({
+    text: t('removeAsk', { name: a.name }),
+    hint: t('deleteHint'),
+    ok: t('deletePermanently'),
+    danger: true,
+    twoStep: true,
+    onOk: () => runJob('modDelete', { key: a.key }, a.key),
+  });
+  return h('div', { class: rowClass(a.key) },
+    toggle(false, a.name, () => runJob('modOn', { key: a.key }, a.key)),
+    h('div', { class: 'grow ell' }, h('b', {}, a.name), ' ', h('span', { class: 'dim' }, t('offTag'))),
+    slot(a.key, btn(t('remove'), remove)));
 }
 
 // A PendingOp (core/lib/src/pending.dart) in words.
