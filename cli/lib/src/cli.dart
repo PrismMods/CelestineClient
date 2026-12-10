@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:amm_core/amm_core.dart';
 import 'package:args/args.dart';
 
+import 'backend/jobs.dart';
 import 'backend/server.dart';
 import 'context.dart';
 import 'history_commands.dart';
@@ -28,6 +29,7 @@ Commands:
   install --mod <slug>... (mi)                Install mods
       [--beta | --branch <name>]              ...from a modlist.org branch
   mr <name>... [--keep]                       Remove mods
+  restore <name>                              Turn an archived mod back on
   upgrade [<name>...]                         Upgrade mods
   history                                     List undoable mod changes
   revert <number>                             Undo a change (and later ones)
@@ -88,6 +90,7 @@ ArgParser _parser() {
     ..addCommand('list', cmd())
     ..addCommand('search', cmd())
     ..addCommand('mr', cmd(['keep']))
+    ..addCommand('restore', cmd())
     ..addCommand('upgrade', cmd())
     ..addCommand('history', cmd())
     ..addCommand('revert', cmd())
@@ -190,6 +193,10 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
         usageError('mr needs at least one mod.'),
       ),
       'mr' => remove(c, cmd.rest, keep: cmd['keep'] as bool),
+      'restore' when cmd.rest.length != 1 => Future.value(
+        usageError('restore needs one archived mod name.'),
+      ),
+      'restore' => restore(c, cmd.rest.single),
       'upgrade' => upgrade(c, cmd.rest),
       'history' => history(c),
       'revert' when cmd.rest.length != 1 => Future.value(
@@ -212,6 +219,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
         stdin.transform(utf8.decoder).transform(const LineSplitter()),
         stdout.writeln,
         makeCtx: (o) => Ctx(out: o, yes: true, catalog: catalog),
+        jobs: jobs,
       ),
       _ => usageError('Unknown command "$name".'),
     };

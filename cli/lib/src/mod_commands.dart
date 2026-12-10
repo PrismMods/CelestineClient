@@ -266,7 +266,9 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   var failed = false;
   for (final s in slugs) {
     try {
-      final paths = ModOps.remove(s, record, f.gamePath, keep: keep);
+      final paths = keep
+          ? ModOps.turnOff(s, record, f.gamePath)
+          : ModOps.remove(s, record, f.gamePath);
       // Saved each time: the next removal's undo snapshot reads it.
       record.save(f.gamePath);
       c.out.log(
@@ -280,6 +282,33 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   }
   record.save(f.gamePath);
   return failed ? 1 : 0;
+}
+
+/// `final restore <name>`: turns an archived mod back on. [which] is the
+/// archive key, or the mod's name.
+Future<int> restore(Ctx c, String which) async {
+  final f = await c.facts();
+  if (!gameFound(c, f)) return 1;
+  final w = which.toLowerCase();
+  final archived = ModStore.scanArchived();
+  final a =
+      archived.where((a) => a.key == which).firstOrNull ??
+      archived
+          .where((a) => a.name.toLowerCase() == w || a.slug?.toLowerCase() == w)
+          .firstOrNull;
+  if (a == null) {
+    c.out.log(LogLevel.error, 'Nothing archived as "$which".');
+    return 1;
+  }
+  if (queueIfRunning(c, f.gamePath, PendingOp('restore', [a.key]))) return 0;
+  try {
+    ModOps.turnOn(a.key, AmmRecord.load(f.gamePath), f.gamePath);
+  } on ModOpsException catch (e) {
+    c.out.log(LogLevel.error, e.message);
+    return 1;
+  }
+  c.out.log(LogLevel.ok, '${a.name}: restored');
+  return 0;
 }
 
 /// `final upgrade [<name>...]`; no names means everything.

@@ -247,6 +247,52 @@ void main() {
       expect(ModStore.scanArchived(), isEmpty);
     });
 
+    test('turnOff archives a recorded mod and history lists it', () {
+      final r = multiPath();
+      final paths = ModOps.turnOff('both', r, game);
+      expect(paths, ['Mods/B.dll', 'UserLibs/L.dll']);
+      expect(r.mods, isEmpty);
+      expect(AmmRecord.load(game).mods, isEmpty);
+      expect(File(p.join(game, 'Mods', 'B.dll')).existsSync(), isFalse);
+      expect(ModStore.scanArchived().single.slug, 'both');
+      expect(Journal.list(game).single.description, 'Turn off both');
+      // Revert puts the files back and drops the archive entry.
+      Journal.revert(game, Journal.list(game).first.id);
+      expect(File(p.join(game, 'Mods', 'B.dll')).readAsStringSync(), 'b');
+      expect(ModStore.scanArchived(), isEmpty);
+    });
+
+    test('turnOff archives an unrecorded mod', () {
+      mod('Mods/Hand');
+      ModOps.turnOff('hand', AmmRecord(), game);
+      expect(Directory(p.join(game, 'Mods', 'Hand')).existsSync(), isFalse);
+      expect(ModStore.scanArchived(), hasLength(1));
+      Journal.revert(game, Journal.list(game).first.id);
+      expect(File(p.join(game, 'Mods', 'Hand', 'M.dll')).existsSync(), isTrue);
+      expect(ModStore.scanArchived(), isEmpty);
+    });
+
+    test('turnOn restores it and revert undoes the restore', () {
+      final r = multiPath();
+      ModOps.turnOff('both', r, game);
+      final key = ModStore.scanArchived().single.key;
+      final back = AmmRecord.load(game);
+      ModOps.turnOn(key, back, game);
+      expect(File(p.join(game, 'Mods', 'B.dll')).readAsStringSync(), 'b');
+      expect(ModStore.scanArchived(), isEmpty);
+      expect(AmmRecord.load(game).mods['both']!.version, '1');
+      expect(Journal.list(game).first.description, 'Turn on both');
+      Journal.revert(game, Journal.list(game).first.id);
+      expect(File(p.join(game, 'Mods', 'B.dll')).existsSync(), isFalse);
+      expect(ModStore.scanArchived().single.key, key);
+      expect(AmmRecord.load(game).mods, isEmpty);
+    });
+
+    test('turnOn with an unknown key throws', () {
+      expect(() => ModOps.turnOn('nope', AmmRecord(), game),
+          throwsA(isA<ModOpsException>()));
+    });
+
     test('restore refuses to overwrite a mod installed there since', () {
       final r = multiPath();
       ModOps.remove('both', r, game, keep: true);

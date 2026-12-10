@@ -45,19 +45,18 @@ Future<int> pending(
         return 0;
       }
       // They were confirmed when queued.
-      final yes = Ctx(
-        out: c.out,
-        config: c.config,
-        facts: c.facts,
-        runScript: c.runScript,
-        catalog: c.catalog,
-        yes: true,
-      );
+      final yes = c.copyWith(yes: true);
       Future<bool> run(PendingOp o) async {
         c.out.subtitle(o.toString());
         final code = await switch (o.command) {
           'install' => modinstall(yes, o.args, beta: o.beta, branch: o.branch),
           'remove' => remove(yes, o.args, keep: o.keep),
+          // `final mr <name> --keep` as the GUI's Turn off queues it.
+          'mr' => remove(yes, [
+            for (final a in o.args)
+              if (a != '--keep') a,
+          ], keep: o.args.contains('--keep')),
+          'restore' => restore(yes, o.args.first),
           'upgrade' => upgrade(yes, o.args),
           _ => Future.value(1),
         };

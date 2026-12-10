@@ -1,0 +1,152 @@
+import 'package:amm_core/amm_core.dart';
+
+import '../context.dart';
+import '../history_commands.dart';
+import '../loader_commands.dart';
+import '../mod_commands.dart';
+import '../msg.dart';
+import '../pending_commands.dart';
+import 'server.dart';
+
+/// An argument that is missing or the wrong type.
+class _BadArg implements Exception {
+  final String message;
+  _BadArg(this.message);
+}
+
+String _str(Map<String, Object?> a, String k) {
+  final v = a[k];
+  if (v is String && v.isNotEmpty) return v;
+  throw _BadArg('"$k" must be a non-empty string.');
+}
+
+/// `slug`, else `name`.
+String _slugOrName(Map<String, Object?> a) =>
+    _str(a, a['slug'] != null ? 'slug' : 'name');
+
+bool? _optBool(Map<String, Object?> a, String k) => switch (a[k]) {
+  null => null,
+  final bool b => b,
+  _ => throw _BadArg('"$k" must be true or false.'),
+};
+
+List<String> _strings(Map<String, Object?> a, String k) => switch (a[k]) {
+  final List l when l.every((e) => e is String) => l.cast<String>(),
+  _ => throw _BadArg('"$k" must be a list of strings.'),
+};
+
+Method _method(Map<String, Object?> a) =>
+    Method.parse(_str(a, 'method')) ??
+    (throw _BadArg('"method" must be ml, native, rosetta or umm.'));
+
+/// Bad arguments log an error and give code 2; they never throw out.
+Job _job(Future<int> Function(Ctx c, Map<String, Object?> a) body) =>
+    (c, a) async {
+      try {
+        return await body(c, a);
+      } on _BadArg catch (e) {
+        c.out.log(LogLevel.error, e.message);
+        return 2;
+      }
+    };
+
+/// Says the first key, runs [run], then says the second or third by its exit
+/// code.
+Future<int> _announced(
+  Ctx c,
+  String loader,
+  (Msg, Msg, Msg) keys,
+  Future<int> Function() run,
+) async {
+  final name = {'name': loader};
+  c.out.say(LogLevel.info, keys.$1, name);
+  final code = await run();
+  if (code == 0) {
+    c.out.say(LogLevel.ok, keys.$2, name);
+  } else {
+    c.out.say(LogLevel.error, keys.$3, name);
+  }
+  return code;
+}
+
+Future<int> _loaderInstall(
+  Ctx c,
+  Map<String, Object?> a, {
+  required bool re,
+}) async {
+  final m = _method(a);
+  final cc = c.copyWith(moveMods: _optBool(a, 'moveMods'));
+  final name = MigrationPlan.loaderName(m);
+  final f = await c.facts();
+  if (f.found) {
+    // A plain install over a loader only prints the status.
+    if (!re && f.loader != LoaderKind.none) {
+      c.out.say(
+        LogLevel.info,
+        f.loader == LoaderKind.melonLoader ? Msg.skipMelon : Msg.skipUmm,
+      );
+      return 0;
+    }
+    if (InstallScripts.install(m, os: f.os, gamePath: f.gamePath) == null) {
+      c.out.say(LogLevel.error, Msg.unsupported, {'name': name});
+      return 1;
+    }
+  }
+  return _announced(c, name, (
+    Msg.installing,
+    Msg.installed,
+    Msg.installFailed,
+  ), () => re ? reinstall(cc, method: m) : install(cc, method: m));
+}
+
+Future<int> _loaderUninstall(Ctx c, Map<String, Object?> a) async {
+  final f = await c.facts();
+  if (!f.found || f.loader == LoaderKind.none) return uninstall(c);
+  final m = currentMethod(f);
+  final name = MigrationPlan.loaderName(m);
+  if (InstallScripts.uninstall(m, os: f.os, gamePath: f.gamePath) == null) {
+    c.out.say(LogLevel.error, Msg.unsupported, {'name': name});
+    return 1;
+  }
+  return _announced(c, name, (
+    Msg.uninstalling,
+    Msg.uninstalled,
+    Msg.uninstallFailed,
+  ), () => uninstall(c));
+}
+
+/// Turns a mod off: archives it. Queued while the game runs.
+Future<int> _modOff(Ctx c, Map<String, Object?> a) async {
+  final name = _slugOrName(a);
+  final f = await c.facts();
+  if (!gameFound(c, f)) return 1;
+  if (queueIfRunning(c, f.gamePath, PendingOp('mr', [name, '--keep']))) {
+    return 0;
+  }
+  return remove(c, [name], keep: true);
+}
+
+/// The mutating operations the GUI can ask `serve` to run, one at a time.
+final Map<String, Job> jobs = {
+  'loaderInstall': _job((c, a) => _loaderInstall(c, a, re: false)),
+  'loaderReinstall': _job((c, a) => _loaderInstall(c, a, re: true)),
+  'loaderUninstall': _job(_loaderUninstall),
+  'modInstall': _job(
+    (c, a) => modinstall(
+      c,
+      [_str(a, 'slug')],
+      beta: _optBool(a, 'beta') ?? false,
+      branch: a['branch'] == null ? null : _str(a, 'branch'),
+    ),
+  ),
+  'modUpgrade': _job((c, a) => upgrade(c, _strings(a, 'slugs'))),
+  'modRemove': _job((c, a) => remove(c, [_slugOrName(a)])),
+  'modOff': _job(_modOff),
+  'modOn': _job((c, a) => restore(c, _str(a, 'key'))),
+  'revert': _job(
+    (c, a) => revert(c, a['id'] is int ? '${a['id']}' : _str(a, 'id')),
+  ),
+  'pendingApply': _job(
+    (c, a) => pending(c, 'apply', restart: _optBool(a, 'restart') ?? false),
+  ),
+};

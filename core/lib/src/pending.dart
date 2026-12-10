@@ -109,7 +109,7 @@ class GameProcess {
 
 /// A mod change asked for while the game was running, to make once it closes.
 class PendingOp {
-  /// `install`, `remove` or `upgrade`.
+  /// `install`, `remove`, `mr` (args end in `--keep`), `restore` or `upgrade`.
   final String command;
   final List<String> args;
   final bool keep;

@@ -19,6 +19,9 @@ class Ctx {
   final Future<Catalog> Function() catalog;
   final bool yes;
 
+  /// The GUI's answer to "move mods between Mods/ and UMMMods/?"; null asks.
+  final bool? moveMods;
+
   Ctx({
     Out? out,
     Config? config,
@@ -26,9 +29,20 @@ class Ctx {
     RunScript? runScript,
     Future<Catalog> Function()? catalog,
     this.yes = false,
+    this.moveMods,
   }) : out = out ?? Out.std(),
        config = config ?? Config.load(),
        facts = facts ?? GameFacts.detect,
        runScript = runScript ?? ScriptRunner.run,
        catalog = catalog ?? Catalog.load;
+
+  Ctx copyWith({Out? out, bool? yes, bool? moveMods}) => Ctx(
+    out: out ?? this.out,
+    config: config,
+    facts: facts,
+    runScript: runScript,
+    catalog: catalog,
+    yes: yes ?? this.yes,
+    moveMods: moveMods ?? this.moveMods,
+  );
 }

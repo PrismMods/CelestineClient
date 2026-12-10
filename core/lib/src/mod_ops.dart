@@ -253,7 +253,7 @@ class ModOps {
   /// archive entry called [name] (default: the slug), restorable with
   /// [restore].
   static List<String> remove(String slug, AmmRecord r, String gameRoot,
-      {bool keep = false, String? name}) {
+      {bool keep = false, String? name, Tx? tx}) {
     final s = slug.toLowerCase();
     final key = r.mods.keys.where((k) => k.toLowerCase() == s).firstOrNull;
     final rel = <String>[];
@@ -274,13 +274,15 @@ class ModOps {
     if (rel.isEmpty) throw ModOpsException('No installed mod matches "$slug".');
     final abss = [for (final path in rel) _inside(gameRoot, path)];
     if (keep && key != null) {
-      ModStore.archiveRecorded(name ?? key, key, r.mods[key]!, abss, gameRoot);
+      ModStore.archiveRecorded(name ?? key, key, r.mods[key]!, abss, gameRoot,
+          tx: tx);
     } else if (keep) {
       for (final abs in abss) {
         ModStore.archive(InstalledMod(
             name: p.basename(abs),
             path: abs,
-            isDirectory: FileSystemEntity.isDirectorySync(abs)));
+            isDirectory: FileSystemEntity.isDirectorySync(abs)),
+            tx: tx);
       }
     } else {
       final libs = _orphanLibs(gameRoot, abss, r, key);
@@ -373,7 +375,7 @@ class ModOps {
   /// Puts archived mod [a] back; a recorded mod's entry goes back into [r].
   /// Refuses when a mod recorded in [r] now owns one of its paths, since
   /// restoring would delete that newer install.
-  static void restore(ArchivedMod a, AmmRecord r, String gameRoot) {
+  static void restore(ArchivedMod a, AmmRecord r, String gameRoot, {Tx? tx}) {
     for (final (origin, _) in a.items) {
       final owner =
           r.ownerSlug(p.relative(origin, from: gameRoot).replaceAll(r'\', '/'));
@@ -381,8 +383,28 @@ class ModOps {
         throw ModOpsException('$owner is installed there now; remove it first.');
       }
     }
-    ModStore.restore(a);
+    ModStore.restore(a, tx: tx);
     if (a.slug case final s? when a.record != null) r.mods[s] = a.record!;
+  }
+
+  /// Turns a mod off: archives it, as one undoable change in the history.
+  /// [slugOrName] names a recorded mod or an unrecorded one on disk. Returns
+  /// the relative paths archived.
+  static List<String> turnOff(String slugOrName, AmmRecord r, String gameRoot) =>
+      _journaled(gameRoot, 'Turn off $slugOrName', (tx) {
+        final paths = remove(slugOrName, r, gameRoot, keep: true, tx: tx);
+        r.save(gameRoot);
+        return paths;
+      });
+
+  /// Turns the archived mod [archiveKey] back on, as one undoable change.
+  static void turnOn(String archiveKey, AmmRecord r, String gameRoot) {
+    final a = ModStore.scanArchived().where((a) => a.key == archiveKey).firstOrNull;
+    if (a == null) throw ModOpsException('Nothing archived as "$archiveKey".');
+    _journaled(gameRoot, 'Turn on ${a.slug ?? a.name}', (tx) {
+      restore(a, r, gameRoot, tx: tx);
+      r.save(gameRoot);
+    });
   }
 
   /// Absolute form of record path [rel]; refuses anything outside [gameRoot].

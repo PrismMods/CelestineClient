@@ -209,6 +209,10 @@ class Tx {
     ModStore.moveEntity(from, to);
   }
 
+  /// Marks [abs] (about to be created inside the game) as this transaction's:
+  /// undo moves it aside.
+  void track(String abs) => _log(JournalEntry('add', _rel(abs)));
+
   void commit() {
     info.status = TxStatus.committed;
     _save();

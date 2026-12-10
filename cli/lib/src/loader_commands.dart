@@ -353,7 +353,8 @@ Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
         'Left ${mv.from}/$n where it is: ${mv.to}/ has one too.',
       );
     }
-    if (mv.names.isEmpty || !c.out.confirm(question, yes: c.yes)) return;
+    if (mv.names.isEmpty) return;
+    if (!(c.moveMods ?? c.out.confirm(question, yes: c.yes))) return;
     final moved = ModStore.moveMods(
       mv.names,
       p.join(f.gamePath, mv.from),
