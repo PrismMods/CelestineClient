@@ -10,7 +10,8 @@
 #include <unistd.h>
 
 #define TITLE "FINAL needs WebKitGTK 4.1"
-#define DETAIL "Install it with your package manager, then open FINAL again.\n\n" \
+#define DETAIL "(version 2.40 or newer)\n\n"                                   \
+               "Install it with your package manager, then open FINAL again.\n\n" \
                "Debian/Ubuntu: libwebkit2gtk-4.1-0\n"                         \
                "Fedora: webkit2gtk4.1\n"                                      \
                "Arch: webkit2gtk-4.1"
@@ -23,7 +24,8 @@ int main(int argc, char **argv) {
   strcpy(strrchr(path, '/'), "/final-window");
 
   void *webkit = dlopen("libwebkit2gtk-4.1.so.0", RTLD_LAZY);
-  if (webkit) {
+  // 2.36 and 2.38 lack evaluate_javascript, and final-window would die on the missing symbol.
+  if (webkit && dlsym(webkit, "webkit_web_view_evaluate_javascript")) {
     dlclose(webkit);
     execv(path, argv);
     fprintf(stderr, "cannot start %s: %s\n", path, strerror(errno));

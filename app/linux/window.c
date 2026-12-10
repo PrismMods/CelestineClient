@@ -133,8 +133,8 @@ int main(int argc, char **argv) {
   for (int i = 1; i < argc; i++)
     if (!strcmp(argv[i], "--smoke")) smoke = TRUE;
   g_set_prgname(APP_ID);           // the Wayland app_id and the X11 WM_CLASS name
-  gdk_set_program_class(APP_ID);   // the X11 WM_CLASS class
   gtk_init(&argc, &argv);
+  gdk_set_program_class(APP_ID);   // the X11 WM_CLASS class; after gtk_init, which resets it
 
   g_autofree char *exe = g_file_read_link("/proc/self/exe", NULL);
   g_autofree char *dir = g_path_get_dirname(exe);
