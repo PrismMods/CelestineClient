@@ -2,3 +2,8 @@
 /// tag by `amm update` and the GUI updater. Bump it for each release; it must
 /// match the tag (and gui/pubspec.yaml), or the updaters keep offering it.
 const appVersion = '2.1.2';
+
+/// The GitHub repo, and the branch whose raw files (scripts, mods.json) the
+/// app and installed copies read by name.
+const repoSlug = 'sbrothers7/FINAL';
+const contentBranch = 'v3';

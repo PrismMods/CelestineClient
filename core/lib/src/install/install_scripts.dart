@@ -1,12 +1,13 @@
 import 'dart:io';
 import '../models.dart';
+import '../version.dart';
 import '../platform/game_paths.dart';
 
 /// Resolves which loader script to run for the current platform + loader.
 /// Returns null when a platform/loader combination isn't supported yet.
 class InstallScripts {
   static const _base =
-      'https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/';
+      'https://raw.githubusercontent.com/$repoSlug/$contentBranch/';
 
   /// UMM is scripted on macOS (native or the classic patch) and Linux (the
   /// classic patch); Windows uses MelonLoader only.

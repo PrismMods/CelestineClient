@@ -2,7 +2,7 @@
 #
 # install.sh — install the amm CLI (and the ammtui menu alias).
 #
-#   curl -fsSL https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/cli/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/install.sh | bash
 #
 # Downloads the latest release binary for this OS/CPU into ~/.local/bin
 # (override with AMM_INSTALL_DIR) and puts that folder on PATH via the
@@ -26,7 +26,7 @@ fi
 dir="${AMM_INSTALL_DIR:-$HOME/.local/bin}"
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
-curl -fL "https://github.com/sbrothers7/UMMInstall/releases/latest/download/amm-$os-$arch" -o "$tmp"
+curl -fL "https://github.com/sbrothers7/FINAL/releases/latest/download/amm-$os-$arch" -o "$tmp"
 chmod +x "$tmp"
 mkdir -p "$dir"
 mv "$tmp" "$dir/amm"

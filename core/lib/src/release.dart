@@ -3,10 +3,11 @@ import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'net.dart';
+import 'version.dart';
 
 /// The newest GitHub release: its tag and asset download URLs by file name.
 class GithubRelease {
-  static const repo = 'sbrothers7/UMMInstall';
+  static const repo = repoSlug;
 
   final String tag;
   final Map<String, String> assets;

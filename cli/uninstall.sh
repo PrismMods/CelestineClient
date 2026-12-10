@@ -2,7 +2,7 @@
 #
 # uninstall.sh — remove the amm CLI (and the ammtui menu alias).
 #
-#   curl -fsSL https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/cli/uninstall.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/uninstall.sh | bash
 #   ... | bash -s -- --keep-config    # keep ~/.config/amm
 #
 # Undoes install.sh: removes amm and ammtui from ~/.local/bin (or

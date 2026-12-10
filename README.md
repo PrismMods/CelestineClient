@@ -1,4 +1,6 @@
-# macOS ADOFAI Mod Installer
+# FINAL
+
+FINAL Is Not A mod Loader.
 
 English | [한국어](README.kr.md)
 
@@ -9,7 +11,7 @@ A native macOS installer for [Unity Mod Manager](https://www.nexusmods.com/site/
 
 ## Auto-installer Download
 
-https://github.com/sbrothers7/UMMInstall/releases/latest
+https://github.com/sbrothers7/FINAL/releases/latest
 
 - macOS: `Installer-macos.zip`
 - Linux (x64): `Installer-linux.tar.gz`. Unpack it anywhere and run `adofai-mod-installer/adofai_mod_installer`; the first launch adds it to your app menu. Needs GTK 3, which most desktops include.
@@ -17,13 +19,13 @@ https://github.com/sbrothers7/UMMInstall/releases/latest
 ## Command line (amm)
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/install.sh | bash
 ```
 
 To remove amm (add `-s -- --keep-config` after `bash` to keep its settings; mod loaders, mods and the GUI app stay):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/cli/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/uninstall.sh | bash
 ```
 
 | Command | What it does |

@@ -82,11 +82,11 @@ cat >"$NOTES" <<EOF
 ${CHANGES:-- (no commits)}
 
 ### Installation | 설치 방법
-[![Downloads](https://img.shields.io/github/downloads/sbrothers7/UMMInstall/total?style=flat-square&logo=github&label=Downloads&color=2ea44f)]()
+[![Downloads](https://img.shields.io/github/downloads/sbrothers7/FINAL/total?style=flat-square&logo=github&label=Downloads&color=2ea44f)]()
 
 - macOS: \`Installer-macos.zip\`
 - Linux (x64): \`Installer-linux.tar.gz\`
-- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/cli/install.sh | bash\`, or \`amm update\`
+- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v2/cli/install.sh | bash\`, or \`amm update\`
 
 Unzip Installer-macos.zip, then open the resulting app
 Installer-macos.zip을 압축 해제 후 설치기 앱을 실행해주세요

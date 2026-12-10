@@ -1,4 +1,6 @@
-# macOS 얼불춤 모드 딸깍설치기
+# FINAL
+
+"FINAL Is Not A mod Loader"의 약자입니다.
 
 [English](README.md) | 한국어
 
@@ -9,7 +11,7 @@
 
 ## 자동설치기 다운로드
 
-https://github.com/sbrothers7/UMMInstall/releases/latest
+https://github.com/sbrothers7/FINAL/releases/latest
 
 - macOS: `Installer-macos.zip`
 - Linux (x64): `Installer-linux.tar.gz`. 원하는 곳에 압축을 풀고 `adofai-mod-installer/adofai_mod_installer`를 실행하세요. 처음 실행하면 앱 메뉴에 추가됩니다. GTK 3이 필요하며, 대부분의 데스크톱에 기본으로 설치되어 있습니다.
@@ -17,13 +19,13 @@ https://github.com/sbrothers7/UMMInstall/releases/latest
 ## 커맨드 라인 (amm)
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/install.sh | bash
 ```
 
 amm을 제거하려면 (설정을 유지하려면 `bash` 뒤에 `-s -- --keep-config`를 붙이세요. 모드 로더, 모드, GUI 앱은 그대로 남습니다):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/cli/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/uninstall.sh | bash
 ```
 
 | 명령어 | 설명 |
