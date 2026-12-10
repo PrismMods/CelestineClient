@@ -210,6 +210,40 @@ void main() {
     },
   );
 
+  test('installed gives an off mod its version', () async {
+    final facts = env.facts(loader: LoaderKind.umm);
+    final foo = Directory('${env.game.path}/Mods/Foo')
+      ..createSync(recursive: true);
+    File(
+      '${foo.path}/Info.json',
+    ).writeAsStringSync('{"DisplayName":"Foo","Version":"1.0"}');
+    ModStore.archive(
+      InstalledMod(name: 'Foo', path: foo.path, isDirectory: true),
+    );
+    final bar = File('${env.game.path}/Mods/Bar.dll')
+      ..createSync(recursive: true);
+    ModStore.archiveRecorded(
+      'Bar',
+      'bar',
+      const RecordEntry(
+        source: 'mods.json',
+        version: '2.0',
+        paths: ['Mods/Bar.dll'],
+      ),
+      [bar.path],
+      env.game.path,
+    );
+    final off = (await ask(
+      'installed',
+      facts: facts,
+      catalogError: 'offline',
+    ))['data']['off'];
+    expect(
+      [for (final m in off) (m['name'], m['version'])],
+      [('Bar', '2.0'), ('Foo', '1.0')],
+    );
+  });
+
   test('history and pending are empty lists for a fresh game', () async {
     expect((await ask('history'))['data'], isEmpty);
     expect((await ask('pending'))['data'], isEmpty);

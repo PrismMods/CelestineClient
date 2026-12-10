@@ -11,7 +11,7 @@ class ModlistMod {
   final List<String> dependencies; // slugs
   final Set<String> loaders; // empty means the file works with any loader
   final List<String> gameVersions; // free text like "2.9.8+"; empty = unknown
-  final String? author; // authorId.username
+  final String? author; // organization.name, else authorId.username
   final int downloads;
   final List<String> categories;
   final String? logo; // absolute URL
@@ -50,7 +50,11 @@ class ModlistMod {
             [?latest?['gameVersion']])
           if (v is String && v.isNotEmpty) v
       ],
-      author: (j['authorId'] as Map<String, dynamic>?)?['username'] as String?,
+      author: switch (j) {
+        {'organization': {'name': final String n}} => n,
+        {'authorId': {'username': final String n}} => n,
+        _ => null,
+      },
       downloads: (j['downloads'] as num?)?.toInt() ?? 0,
       categories: [
         for (final c in (j['categories'] as List?) ?? const [])

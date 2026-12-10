@@ -54,7 +54,8 @@
         { author: 'c3nb', downloads: 15032, categories: ['ui'], needs: ['JALib'],
           sources: ['modlist.org', 'TUF'], ...tuf('overlayer'), project: 'https://github.com/modlist-org/Overlayer' }),
       entry('quartz', 'Quartz', '2.1.1', 'modlist.org', 'MelonLoader build',
-        { author: 'sbrothers7', downloads: 9120, categories: ['visual'], mlOnly: true }),
+        // An organization's mod: the backend gives the organization as author.
+        { author: 'PrismMods', downloads: 9120, categories: ['visual'], mlOnly: true }),
       entry('planettweaks', 'PlanetTweaks', '2.0.1.0', 'mods.json', 'Planet colours, sizes and trails',
         { author: 'Jongyeol', downloads: 4120, categories: ['visual'], jalib: true }),
       entry('tufhelper', 'TUFHelper', '3.2.0', 'TUF', 'TUF level packs browser and in-game leaderboard',
@@ -88,7 +89,7 @@
       // Unrecorded: its ref is the folder's name, not its display name.
       { slug: null, ref: 'LegacyTweaksUMM', name: 'LegacyTweaks', version: '0.3' },
     ],
-    off: [{ key: 'facet-1765012345', name: 'Facet', slug: 'facet' }],
+    off: [{ key: 'facet-1765012345', name: 'Facet', slug: 'facet', version: '1.2.0' }],
   } : { on: [], off: [] };
 
   let tx = 0;
@@ -105,7 +106,10 @@
   if (mode === 'closes') setTimeout(() => { state.gameRunning = false; }, 8000);
 
   const failed = {
-    problems: [{ mod: 'Sapphire', message: 'could not load dependency PrismLib (see MelonLoader/Latest.log)' }],
+    problems: [
+      { mod: 'Sapphire', message: 'could not load dependency PrismLib (see MelonLoader/Latest.log)' },
+      { mod: 'LegacyTweaks', message: 'threw NullReferenceException in OnLoad' },
+    ],
     sources: [`${game}/MelonLoader/Latest.log`],
     umm: null,
   };
@@ -247,7 +251,7 @@
         log('ok', `${k}: archived Mods/${m.ref}`);
         after = () => {
           installed.on.splice(installed.on.indexOf(m), 1);
-          installed.off.push({ key: `${m.ref.toLowerCase()}-${now}`, name: m.name, slug: m.slug, ref: m.ref });
+          installed.off.push({ key: `${m.ref.toLowerCase()}-${now}`, name: m.name, slug: m.slug, ref: m.ref, version: m.version });
           record(`Turn off ${k}`);
         };
         break;
@@ -257,7 +261,7 @@
         log('ok', `${x.name}: restored`);
         after = () => {
           installed.off.splice(installed.off.indexOf(x), 1);
-          installed.on.push({ slug: x.slug, ref: x.ref ?? x.slug, name: x.name, version: '1.2.0' });
+          installed.on.push({ slug: x.slug, ref: x.ref ?? x.slug, name: x.name, version: x.version });
           record(`Turn on ${x.slug ?? x.name}`);
         };
         break;

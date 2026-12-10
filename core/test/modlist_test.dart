@@ -42,6 +42,18 @@ void main() {
     expect(m.categories, ['utility', 'gameplay']);
   });
 
+  test("fromJson names an organization's mod after the organization", () {
+    final m = ModlistMod.fromJson({
+      ...quartz,
+      'authorId': null,
+      'organization': {'_id': 'o1', 'name': 'PrismMods', 'slug': 'prismmods', 'logo': null, 'memberIds': []},
+    });
+    expect(m.author, 'PrismMods');
+    expect(ModlistMod.fromJson({...quartz, 'organization': {'name': 'PrismMods'}}).author,
+        'PrismMods');
+    expect(ModlistMod.fromJson({...quartz, 'organization': null}).author, 'koren.cs');
+  });
+
   test('fromJson resolves the logo path against modlist.org', () {
     expect(ModlistMod.fromJson({...quartz, 'logo': '/logos/a.webp'}).logo,
         'https://modlist.org/logos/a.webp');

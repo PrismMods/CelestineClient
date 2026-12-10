@@ -169,7 +169,9 @@ Mockup: `.superpowers/brainstorm/59491-1796863352/content/visual-style-v3.html`
     becomes that release's .zip (the one naming this platform, else the
     first).
 - **Mod rows:** name, version, "by <author> · N downloads · Needs X", and an
-  action (Install, Update, or Installed in green). Beta and branch builds
+  action (Install, Update, or Installed in green). For a modlist.org mod an
+  organization published, the author is the organization (owner,
+  2026-12-10). Beta and branch builds
   from modlist.org are selectable on the row.
 - **Mod card** (owner, 2026-12-10): a click on a row (not its buttons) opens a
   floating card under it, or above it when it would run off the bottom: name
@@ -181,10 +183,12 @@ Mockup: `.superpowers/brainstorm/59491-1796863352/content/visual-style-v3.html`
 
 ### Installed
 - **Failed-mods alert:** shown only when the last launch's loader log reports
-  failures. It names each failed mod with a one-line reason, a "Show log" button,
-  and "Turn off <mod>".
+  failures. It names each failed mod with a one-line reason and "Turn off
+  <mod>", one line per mod; "Show log" sits once, beside the first line's
+  Turn off (owner, 2026-12-10).
 - **Installed list:** on/off circle, name, version (or "old → new" when an
-  update exists), Update, and Remove.
+  update exists), Update, and Remove. An off mod shows its version too, with
+  no "off" label: the circle says it (owner, 2026-12-10).
   - The circle (about 12px) is an indicator: filled accent when on, a dim
     ring when off. The row is the switch: a click anywhere but its buttons
     and links, or Space/Enter on the focused row, turns the mod on or off

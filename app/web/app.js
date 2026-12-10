@@ -527,11 +527,11 @@ function drawInstalled() {
 
   fill(el,
     problems.length > 0 && h('div', { class: 'alert' },
-      h('div', { class: 'row' },
-        h('b', { class: 'grow' }, tn('failedTitle', problems.length)),
-        log && h('a', { class: 'btn', href: fileUrl(log) }, t('showLog'))),
-      problems.map((p) => h('div', { class: 'row' },
+      h('b', {}, tn('failedTitle', problems.length)),
+      // One line per problem; Show log once, beside the first one's Turn off.
+      problems.map((p, i) => h('div', { class: 'row' },
         h('span', { class: 'dim grow ell' }, p.mod ? `${p.mod}: ${p.message}` : p.message),
+        i === 0 && log && h('a', { class: 'btn', href: fileUrl(log) }, t('showLog')),
         p.mod && slot('fail:' + p.mod, btn(t('turnOff', { name: p.mod }), () => runJob('modOff', { name: p.mod }, 'fail:' + p.mod), 'warn'))))),
 
     h('div', { class: 'labelrow' },
@@ -580,7 +580,7 @@ function offRow(a) {
     onOk: () => runJob('modDelete', { key: a.key }, a.key),
   });
   return switchRow(a.key, false, a.name, () => runJob('modOn', { key: a.key }, a.key),
-    h('div', { class: 'grow ell' }, modName(a.slug, a.name), ' ', h('span', { class: 'dim' }, t('offTag'))),
+    h('div', { class: 'grow ell' }, modName(a.slug, a.name), ' ', h('span', { class: 'dim' }, a.version)),
     slot(a.key, btn(t('remove'), remove)));
 }
 

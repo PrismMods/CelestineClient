@@ -173,7 +173,18 @@ final Map<String, Query> queries = {
       ],
       'off': [
         for (final a in ModStore.scanArchived())
-          {'key': a.key, 'name': a.name, 'slug': a.slug},
+          {
+            'key': a.key,
+            'name': a.name,
+            'slug': a.slug,
+            // As for on-mods: the record's, else the folder's Info.json.
+            'version':
+                a.record?.version ??
+                switch (a.items) {
+                  [(_, final copy)] => ModStore.infoField(copy, 'Version'),
+                  _ => null,
+                },
+          },
       ],
     };
   },
