@@ -52,13 +52,16 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/uninstall.s
 
 ## Report button
 
-The app's Report button sends:
+The Report button ("Report a problem") sends:
 
 - your note and an optional Discord name
-- your OS, game and loader versions, and the installed mods
+- the app version, your OS and CPU architecture
+- the game version and folder path, the loader, and the Steam launch options
+- the installed mods (including disabled ones) and any pending actions
+- your last 10 recent changes (history)
 - the recent `Player.log` and loader log
 
-Before sending, it hides your home folder, your user name, and Steam IDs. You can see everything in "What will be sent" before you press Send, or press Save to keep it as a file instead.
+Before sending, it hides your home folder, your user name, and Steam IDs. You can see everything in "What will be sent" before you press Send, or press "Save report as file" to keep it as a file instead.
 
 ## Requirements
 
