@@ -130,6 +130,9 @@ Mockup: `.superpowers/brainstorm/59491-1796863352/content/visual-style-v3.html`
     dim text (my call; the mockups showed the old name).
   - Tab rail: 13px, sentence case, weight 400. The active tab is weight 500
     with a 2px accent underline.
+  - Section headings ("Installed · 6", "Recent changes"): sentence case, body
+    size, weight 600, dim text. No all caps and no letter-spacing (owner,
+    2026-12-10).
 - **Frame:**
   - Top bar: title, the Browse / Installed / Loader tabs, and Report at the
     right.
