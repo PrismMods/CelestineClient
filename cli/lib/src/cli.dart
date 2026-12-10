@@ -143,6 +143,13 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       await autoUpdate(c)) {
     return relaunch(argv);
   }
+  // One catalog fetch per backend session; a failure is not kept.
+  Future<Catalog>? loading;
+  Future<Catalog> catalog() {
+    final f = loading ??= Catalog.load();
+    f.then((_) {}, onError: (Object _) => loading = null);
+    return f;
+  }
   try {
     return await switch (name) {
       'install' when mod && methods.isNotEmpty => Future.value(
@@ -200,7 +207,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       'backend' => serve(
         stdin.transform(utf8.decoder).transform(const LineSplitter()),
         stdout.writeln,
-        makeCtx: (o) => Ctx(out: o, yes: true),
+        makeCtx: (o) => Ctx(out: o, yes: true, catalog: catalog),
       ),
       _ => usageError('Unknown command "$name".'),
     };

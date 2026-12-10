@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:amm/src/backend/server.dart';
+import 'package:amm/src/config.dart';
+import 'package:amm/src/context.dart';
+import 'package:amm/src/out.dart';
+import 'package:amm_core/amm_core.dart';
 import 'package:test/test.dart';
 
 import '../helpers.dart';
@@ -81,5 +85,36 @@ void main() {
       out[3],
       allOf(containsPair('event', 'done'), containsPair('code', 1)),
     );
+  });
+
+  test('a slow query does not delay later requests', () async {
+    final slow = Completer<Catalog>();
+    final jobGate = Completer<int>();
+    final input = StreamController<String>();
+    final out = <Map<String, dynamic>>[];
+    final done = serve(
+      input.stream,
+      (l) => out.add(jsonDecode(l) as Map<String, dynamic>),
+      makeCtx: (_) => Ctx(
+        out: Out(sink: StringBuffer()),
+        config: Config.load(env: env.configEnv),
+        facts: () async => env.facts(),
+        catalog: () => slow.future,
+      ),
+      jobs: {'work': (c, a) => jobGate.future},
+    );
+    input
+      ..add(req(1, 'catalog'))
+      ..add(req(2, 'state'))
+      ..add(req(3, 'work'));
+    await pumpEventQueue();
+    final ids = [for (final m in out) m['id']];
+    expect(ids, containsAll([2, 3]));
+    expect(ids, isNot(contains(1)));
+    slow.complete(Catalog([]));
+    jobGate.complete(0);
+    await input.close();
+    await done;
+    expect(out.map((m) => m['id']), contains(1));
   });
 }

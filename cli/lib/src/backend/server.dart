@@ -63,9 +63,14 @@ Future<int> serve(
     }
   }
 
+  // Queries run concurrently so a slow one never delays the next request;
+  // replies carry ids, so completion order is fine. The job start and the
+  // busy check run synchronously inside handle.
+  final inflight = <Future<void>>[];
   await for (final line in input) {
-    await handle(line);
+    inflight.add(handle(line));
   }
+  await Future.wait(inflight);
   await running;
   return 0;
 }

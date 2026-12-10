@@ -23,6 +23,7 @@ void main() {
       (l) => out.add(jsonDecode(l) as Map<String, dynamic>),
       makeCtx: (_) => env.ctx(facts: facts, catalogError: catalogError),
     );
+    expect(out[0]['event'], 'hello');
     return out[1];
   }
 
