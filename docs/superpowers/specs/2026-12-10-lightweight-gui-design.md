@@ -151,6 +151,15 @@ Mockup: `.superpowers/brainstorm/59491-1796863352/content/visual-style-v3.html`
 - **Status line:** "<loader> on ADOFAI <v2|v3> · N installed · N updates", with
   the update count in the accent color.
 - **Search box.**
+- **TUF (tuforums.com) is a full provider** (owner, 2026-12-10):
+  - It adds the mods the other two don't list, and is recorded as a source
+    of those they do (matched by slug or name), so a mod shows every
+    catalog that lists it. Its tags become categories when modlist.org gives
+    none.
+  - At install, a TUF mod takes its latest release's link for this platform
+    (`platformDownloadUrls`) when there is one, and a GitHub release page
+    becomes that release's .zip (the one naming this platform, else the
+    first).
 - **Mod rows:** name, version, source tag (mods.json, modlist.org, TUF), summary,
   and an action (Install, Update, or Installed in green). Beta and branch builds
   from modlist.org are selectable on the row.

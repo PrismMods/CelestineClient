@@ -143,9 +143,107 @@ void main() {
     bool ok(String? u) => TufMod.fromJson(tufJson('a', url: u)).installable;
     expect(ok('https://github.com/o/r/releases/download/v1/A.zip'), isTrue);
     expect(ok('https://api.tuforums.com/cdn/0f3a'), isTrue);
-    expect(ok('https://github.com/o/r/releases/tag/v1'), isFalse);
+    // A GitHub release page resolves to its .zip at install time.
+    expect(ok('https://github.com/o/r/releases/tag/v1'), isTrue);
+    expect(ok('https://github.com/o/r/releases'), isFalse);
     expect(ok('http://x/a.zip'), isFalse);
     expect(ok(null), isFalse);
+  });
+
+  test('TUF is recorded as another source of mods the others list', () {
+    final c = Catalog.merge(ours, [theirs('x', summary: 'S')], [], [
+      TufMod.fromJson(tufJson('quartz')),
+      TufMod.fromJson(tufJson('jrp')..['name'] = 'X'),
+      TufMod.fromJson(tufJson('fresh', url: 'https://g/r/f.zip')),
+    ]);
+    final q = c.find('quartz')!;
+    expect(q.sources, [Source.modsJson, Source.tuf]);
+    expect(q.source, Source.modsJson);
+    // Its own data stays mods.json's.
+    expect([q.name, q.summary, q.author, q.downloads, q.version],
+        ['Quartz', '', null, null, null]);
+    expect(q.tuf!.page, 'https://tuforums.com/mods/quartz');
+    final x = c.find('x')!;
+    expect(x.sources, [Source.modlist, Source.tuf]);
+    expect(x.summary, 'S');
+    expect(x.tuf!.page, 'https://tuforums.com/mods/jrp');
+    expect(c.find('old')!.sources, [Source.modsJson]);
+    expect(c.find('old')!.tuf, isNull);
+    final f = c.find('fresh')!;
+    expect(f.sources, [Source.tuf]);
+    expect(f.version, '1.0');
+  });
+
+  test('TUF tags become categories when the others give none', () {
+    Map<String, dynamic> tagged(String slug) => tufJson(slug)
+      ..['tags'] = [
+        {'id': 2, 'name': 'Quality Of Life'},
+        {'id': 1, 'name': 'Gameplay'},
+      ];
+    final c = Catalog.merge(ours, [
+      const ModlistMod(slug: 'x', name: 'X', categories: ['ui']),
+      const ModlistMod(slug: 'y', name: 'Y'),
+    ], [], [
+      TufMod.fromJson(tagged('x')),
+      TufMod.fromJson(tagged('y')),
+      TufMod.fromJson(tagged('quartz')),
+      TufMod.fromJson(tagged('fresh')),
+    ]);
+    const tags = ['quality of life', 'gameplay'];
+    expect(c.find('x')!.categories, ['ui']);
+    expect(c.find('y')!.categories, tags);
+    expect(c.find('quartz')!.categories, tags);
+    expect(c.find('fresh')!.categories, tags);
+    expect(c.find('old')!.categories, isEmpty);
+  });
+
+  test('TufClient.pickZip prefers this platform, else the first zip', () {
+    const several = ['A-Windows.zip', 'A-macOS.zip', 'A-linux.zip', 'notes.txt'];
+    expect(TufClient.pickZip(several, 'macos'), 'A-macOS.zip');
+    expect(TufClient.pickZip(several, 'linux'), 'A-linux.zip');
+    expect(TufClient.pickZip(['A-osx.zip', 'A-win.zip'], 'macos'), 'A-osx.zip');
+    expect(TufClient.pickZip(['A-win.zip', 'A-any.zip'], 'linux'), 'A-win.zip');
+    expect(TufClient.pickZip(['README.md', 'Only.ZIP'], 'macos'), 'Only.ZIP');
+    expect(TufClient.pickZip(['A.dll'], 'macos'), isNull);
+  });
+
+  test('TufMod.releasePage reads a GitHub release page link', () {
+    expect(TufMod.releasePage('https://github.com/o/r/releases/tag/v1.0'),
+        (owner: 'o', repo: 'r', tag: 'v1.0'));
+    expect(TufMod.releasePage('https://github.com/o/r/releases/tag/v1.1.1%3E'),
+        (owner: 'o', repo: 'r', tag: 'v1.1.1>'));
+    expect(TufMod.releasePage('https://github.com/o/r/releases'), isNull);
+    expect(TufMod.releasePage('http://github.com/o/r/releases/tag/v1'), isNull);
+    expect(TufMod.releasePage('https://example.com/o/r/releases/tag/v1'), isNull);
+    expect(TufMod.releasePage(null), isNull);
+  });
+
+  test('TufClient.platformUrl reads latestVersion.platformDownloadUrls', () async {
+    final details = {
+      'both': {
+        'platformDownloadUrls': {
+          'windows': 'https://cdn/w.zip',
+          'macos': ' https://cdn/m.zip ',
+        },
+      },
+      'none': {'platformDownloadUrls': null},
+      'blank': {
+        'platformDownloadUrls': {'macos': '  '},
+      },
+    };
+    httpClient = MockClient((req) async {
+      expect(req.url.host, 'api.tuforums.com');
+      final slug = req.url.pathSegments.last;
+      return http.Response(
+          jsonEncode({
+            'mod': {'slug': slug, 'latestVersion': details[slug]},
+          }),
+          200);
+    });
+    expect(await TufClient.platformUrl('both', 'macos'), 'https://cdn/m.zip');
+    expect(await TufClient.platformUrl('both', 'linux'), isNull);
+    expect(await TufClient.platformUrl('none', 'macos'), isNull);
+    expect(await TufClient.platformUrl('blank', 'macos'), isNull);
   });
 
   test('TufClient.fetchAll pages until hasMore is false', () async {

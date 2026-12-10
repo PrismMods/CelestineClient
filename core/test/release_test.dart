@@ -52,6 +52,25 @@ void main() {
     expect(r.digests, {'https://d/a': 'abc123'});
   });
 
+  test('GithubRelease.tagged asks for the release with that tag', () async {
+    httpClient = MockClient((req) async {
+      expect(req.url.toString(),
+          'https://api.github.com/repos/o/r/releases/tags/v1.1.1%3E');
+      expect(req.headers['Accept'], 'application/vnd.github+json');
+      return http.Response(
+        jsonEncode({
+          'tag_name': 'v1.1.1>',
+          'assets': [
+            {'name': 'A.zip', 'browser_download_url': 'https://d/a.zip'},
+          ],
+        }),
+        200,
+      );
+    });
+    final r = await GithubRelease.tagged('o', 'r', 'v1.1.1>');
+    expect(r.assets, {'A.zip': 'https://d/a.zip'});
+  });
+
   test('guiAsset picks this platform\'s GUI download', () {
     const r = GithubRelease('v1', {
       'amm-linux-x64': 'cli',

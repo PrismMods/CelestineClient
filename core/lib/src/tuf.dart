@@ -15,6 +15,9 @@ class TufMod {
   final int downloads;
   final bool deprecated;
 
+  /// Its tags' names, lower-cased like modlist.org's categories.
+  final List<String> categories;
+
   const TufMod({
     required this.slug,
     required this.name,
@@ -25,7 +28,11 @@ class TufMod {
     this.author,
     this.downloads = 0,
     this.deprecated = false,
+    this.categories = const [],
   });
+
+  /// Its page on the site (the web app's `mods/:slug` route).
+  String get page => 'https://tuforums.com/mods/$slug';
 
   factory TufMod.fromJson(Map<String, dynamic> j) => TufMod(
         slug: j['slug'] as String,
@@ -37,6 +44,11 @@ class TufMod {
         author: j['creatorUsername'] as String?,
         downloads: (j['downloadCount'] as num?)?.toInt() ?? 0,
         deprecated: j['deprecatedAfter'] != null,
+        categories: [
+          for (final t in (j['tags'] as List?) ?? const [])
+            if (t case {'name': final String n} when n.trim().isNotEmpty)
+              n.trim().toLowerCase()
+        ],
       );
 
   /// The description's first line of prose, without Markdown marks.
@@ -49,13 +61,30 @@ class TufMod {
     return '';
   }
 
-  /// Whether [downloadUrl] is a file amm can fetch: a `.zip`, or a file on
-  /// TUF's own CDN. Many entries link a release page or a repo instead.
-  bool get installable {
-    final u = Uri.tryParse(downloadUrl ?? '');
+  /// Whether [downloadUrl] is a file final can fetch: a `.zip`, a file on
+  /// TUF's own CDN, or a GitHub release page (its .zip, found at install).
+  /// Other entries link a repo or a site instead.
+  bool get installable => fetchable(downloadUrl);
+
+  /// [installable]'s test for any link.
+  static bool fetchable(String? url) {
+    final u = Uri.tryParse(url ?? '');
     if (u == null || u.scheme != 'https') return false;
     return u.path.toLowerCase().endsWith('.zip') ||
-        (u.host == 'api.tuforums.com' && u.path.startsWith('/cdn/'));
+        (u.host == 'api.tuforums.com' && u.path.startsWith('/cdn/')) ||
+        releasePage(url) != null;
+  }
+
+  /// The parts of a `https://github.com/<owner>/<repo>/releases/tag/<tag>`
+  /// link; null for any other link.
+  static ({String owner, String repo, String tag})? releasePage(String? url) {
+    final u = Uri.tryParse(url ?? '');
+    if (u == null || u.scheme != 'https' || u.host != 'github.com') return null;
+    return switch (u.pathSegments) {
+      [final o, final r, 'releases', 'tag', final t, ...] when t.isNotEmpty =>
+        (owner: o, repo: r, tag: u.pathSegments.skip(4).join('/')),
+      _ => null,
+    };
   }
 }
 
@@ -82,5 +111,38 @@ class TufClient {
           .where((m) => _safeSlug.hasMatch(m.slug)));
       if (body['hasMore'] != true || page.isEmpty) return mods;
     }
+  }
+
+  /// The download link the latest release of mod [slug] gives [platform]
+  /// (`macos` or `linux`), or null when it gives none. Throws on any failure.
+  static Future<String?> platformUrl(String slug, String platform) async {
+    final resp = await httpClient
+        .get(Uri.parse('$base/$slug'))
+        .timeout(const Duration(seconds: 8));
+    if (resp.statusCode >= 400) {
+      throw ModRegistryException("Couldn't fetch $slug from tuforums.com (HTTP ${resp.statusCode}).");
+    }
+    // `platformDownloadUrls` is null or maps windows|macos|linux to a link.
+    if (jsonDecode(resp.body)
+        case {'mod': {'latestVersion': {'platformDownloadUrls': final Map urls}}}) {
+      if (urls[platform] case final String u when u.trim().isNotEmpty) {
+        return u.trim();
+      }
+    }
+    return null;
+  }
+
+  /// The `.zip` among a release's file [names] to install on [platform]:
+  /// the first naming it (mac/osx, or linux), else the first zip.
+  static String? pickZip(Iterable<String> names, String platform) {
+    final zips = [
+      for (final n in names)
+        if (n.toLowerCase().endsWith('.zip')) n
+    ];
+    final words = platform == 'macos' ? const ['mac', 'osx'] : [platform];
+    return zips
+            .where((n) => words.any(n.toLowerCase().contains))
+            .firstOrNull ??
+        zips.firstOrNull;
   }
 }

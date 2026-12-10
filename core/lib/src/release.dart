@@ -18,8 +18,18 @@ class GithubRelease {
   const GithubRelease(this.tag, this.assets, {this.digests = const {}});
 
   /// Throws on any network or decode failure.
-  static Future<GithubRelease> latest() async {
-    final uri = Uri.parse('https://api.github.com/repos/$repo/releases/latest');
+  static Future<GithubRelease> latest() =>
+      _get(Uri.parse('https://api.github.com/repos/$repo/releases/latest'));
+
+  /// The release of `[owner]/[name]` tagged [tag]. Throws on any network or
+  /// decode failure.
+  static Future<GithubRelease> tagged(String owner, String name, String tag) =>
+      _get(Uri(
+          scheme: 'https',
+          host: 'api.github.com',
+          pathSegments: ['repos', owner, name, 'releases', 'tags', tag]));
+
+  static Future<GithubRelease> _get(Uri uri) async {
     final resp = await httpClient
         .get(uri, headers: {'Accept': 'application/vnd.github+json'})
         .timeout(const Duration(seconds: 8));

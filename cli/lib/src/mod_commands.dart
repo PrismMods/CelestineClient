@@ -111,7 +111,7 @@ List<String> _searchRow(CatalogEntry e) {
   final games = e.gameVersions;
   return [
     e.slug,
-    e.theirs?.version ?? e.ours?.version ?? e.tuf?.version ?? '-',
+    e.version ?? '-',
     games.isEmpty ? '-' : games.join(', '),
     loaders,
     e.source.label,
@@ -124,7 +124,7 @@ List<String> _searchRow(CatalogEntry e) {
 String describe(CatalogEntry e) =>
     '${e.name}${e.summary.isEmpty ? '' : ' — ${e.summary}'}'
     '${e.jalib ? '  [JALib: MelonLoader on macOS only]' : ''}'
-    '${e.tuf?.installable == false ? '  [no direct download]' : ''}';
+    '${e.tufOnly?.installable == false ? '  [no direct download]' : ''}';
 
 /// Where [f]'s game takes mods.
 ModTarget targetFor(GameFacts f) => ModTarget(

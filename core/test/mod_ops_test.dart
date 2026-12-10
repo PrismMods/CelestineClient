@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:amm_core/amm_core.dart';
@@ -99,7 +100,7 @@ void main() {
     test('installs a TUF zip into the mods folder; refuses a page link', () async {
       final c = Catalog.merge([], [], [], const [
         TufMod(slug: 'tz', name: 'TZ', version: '2', downloadUrl: 'https://g/tz.zip'),
-        TufMod(slug: 'tp', name: 'TP', downloadUrl: 'https://github.com/o/r/releases/tag/v1'),
+        TufMod(slug: 'tp', name: 'TP', downloadUrl: 'https://github.com/o/r/releases'),
       ]);
       final e = await ModOps.install(c.find('tz')!, target(melon: true));
       expect(requested.last.toString(), 'https://g/tz.zip');
@@ -109,6 +110,97 @@ void main() {
       expect(() => ModOps.install(c.find('tp')!, target()),
           throwsA(isA<ModOpsException>().having((x) => x.message, 'message',
               contains('no direct download on TUF'))));
+    });
+
+    group('TUF links', () {
+      // [platform]: the latest release's platformDownloadUrls; [assets]: the
+      // GitHub release's file names.
+      void serveTuf({Map<String, String>? platform, List<String> assets = const []}) =>
+          httpClient = MockClient((req) async {
+            requested.add(req.url);
+            if (req.url.host == 'api.tuforums.com') {
+              return http.Response(
+                  jsonEncode({
+                    'mod': {
+                      'latestVersion': {'platformDownloadUrls': platform},
+                    },
+                  }),
+                  200);
+            }
+            if (req.url.host == 'api.github.com') {
+              return http.Response(
+                  jsonEncode({
+                    'tag_name': 'v1',
+                    'assets': [
+                      for (final a in assets)
+                        {'name': a, 'browser_download_url': 'https://dl/$a'},
+                    ],
+                  }),
+                  200);
+            }
+            return http.Response.bytes(
+                zip({'Folder/Info.json': '{"Id":"Folder"}', 'Folder/M.dll': 'a'}), 200);
+          });
+      final page = Catalog.merge([], [], [], const [
+        TufMod(
+            slug: 'tp',
+            name: 'TP',
+            version: '1',
+            downloadUrl: 'https://github.com/o/r/releases/tag/v1'),
+      ]).find('tp')!;
+
+      test('a GitHub release page installs its zip for this platform', () async {
+        serveTuf(assets: ['TP-windows.zip', 'TP-macOS.zip', 'TP-linux.zip', 'TP.pdb']);
+        await ModOps.install(page, target());
+        expect(requested.map((u) => u.toString()), [
+          'https://api.tuforums.com/v2/mods/tp',
+          'https://api.github.com/repos/o/r/releases/tags/v1',
+          'https://dl/TP-macOS.zip',
+        ]);
+        requested.clear();
+        await ModOps.install(page, target(platform: 'linux'));
+        expect(requested.last.toString(), 'https://dl/TP-linux.zip');
+      });
+
+      test('a GitHub release without a zip is refused plainly', () {
+        serveTuf(assets: ['TP.dll']);
+        expect(ModOps.install(page, target()),
+            throwsA(isA<ModOpsException>().having(
+                (x) => x.message, 'message', "No .zip in TP's GitHub release")));
+      });
+
+      test("a GitHub release that can't be read is refused plainly", () {
+        httpClient = MockClient((req) async => req.url.host == 'api.github.com'
+            ? http.Response('{"message":"Not Found"}', 404)
+            : http.Response('{}', 200));
+        expect(ModOps.install(page, target()),
+            throwsA(isA<ModOpsException>().having((x) => x.message, 'message',
+                "Couldn't read TP's GitHub release: HTTP 404.")));
+      });
+
+      test("the latest release's link for this platform wins", () async {
+        serveTuf(platform: {'macos': 'https://cdn/tp-mac.zip', 'windows': 'https://cdn/w.zip'});
+        await ModOps.install(page, target());
+        expect(requested.last.toString(), 'https://cdn/tp-mac.zip');
+        // No Linux link: the listed one, resolved as before.
+        serveTuf(platform: {'macos': 'https://cdn/tp-mac.zip'}, assets: ['TP.zip']);
+        await ModOps.install(page, target(platform: 'linux'));
+        expect(requested.last.toString(), 'https://dl/TP.zip');
+      });
+
+      test("TUF's detail being down falls back to the listed link", () async {
+        final tz = Catalog.merge([], [], [], const [
+          TufMod(slug: 'tz', name: 'TZ', downloadUrl: 'https://g/tz.zip'),
+        ]).find('tz')!;
+        httpClient = MockClient((req) async {
+          requested.add(req.url);
+          return req.url.host == 'api.tuforums.com'
+              ? http.Response('down', 503)
+              : http.Response.bytes(zip({'Folder/M.dll': 'a'}), 200);
+        });
+        await ModOps.install(tz, target());
+        expect(requested.last.toString(), 'https://g/tz.zip');
+      });
     });
 
     test('refuses jalib on UMM', () {

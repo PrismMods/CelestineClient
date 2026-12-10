@@ -10,6 +10,8 @@ import 'models.dart';
 import 'modlist.dart';
 import 'net.dart';
 import 'record.dart';
+import 'release.dart';
+import 'tuf.dart';
 
 /// Where and for which game build a mod is installed.
 class ModTarget {
@@ -148,7 +150,7 @@ class ModOps {
 
   /// Throws if [e] can't go on [t]; otherwise downloads it.
   static Future<List<int>> _fetch(CatalogEntry e, ModTarget t,
-      void Function(double)? onProgress, [ModlistBranch? branch]) {
+      void Function(double)? onProgress, [ModlistBranch? branch]) async {
     // JALib's patcher needs the fork UMMBridge's detour redirect, which the
     // installer ships (and was tested) on macOS only.
     if (e.jalib && !(t.melon && t.platform == 'macos')) {
@@ -158,8 +160,35 @@ class ModOps {
     if (!e.visibleOn(t.isV2)) {
       throw ModOpsException("${e.slug} isn't available for game v${t.isV2 ? 2 : 3}.");
     }
-    return ModDownloader.download(_source(e, t, branch).url,
+    final url = _source(e, t, branch).url;
+    return ModDownloader.download(
+        e.tufOnly == null ? url : await _tufFile(e.tufOnly!, t.platform),
         onProgress: onProgress);
+  }
+
+  /// The file to fetch for TUF mod [m]: its latest release's link for
+  /// [platform] when it has one, else the listed link, with a GitHub release
+  /// page swapped for its .zip.
+  static Future<String> _tufFile(TufMod m, String platform) async {
+    var url = m.downloadUrl!;
+    try {
+      final mine = await TufClient.platformUrl(m.slug, platform);
+      if (TufMod.fetchable(mine)) url = mine!;
+    } on Exception {
+      // The listed link still works.
+    }
+    final page = TufMod.releasePage(url);
+    if (page == null) return url;
+    final GithubRelease r;
+    try {
+      r = await GithubRelease.tagged(page.owner, page.repo, page.tag);
+    } on Exception catch (x) {
+      final why = x is HttpException ? x.message : '$x';
+      throw ModOpsException("Couldn't read ${m.name}'s GitHub release: $why.");
+    }
+    final zip = TufClient.pickZip(r.assets.keys, platform);
+    if (zip == null) throw ModOpsException("No .zip in ${m.name}'s GitHub release");
+    return r.assets[zip]!;
   }
 
   static ({String url, String modsDir, bool melonNative, String? version}) _source(

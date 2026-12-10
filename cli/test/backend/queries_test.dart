@@ -97,6 +97,39 @@ void main() {
     );
   });
 
+  test('catalog lists every source and the TUF page', () async {
+    final r = await ask(
+      'catalog',
+      catalog: Catalog.merge(
+        [const Mod(id: 'Good', slug: 'good', url: 'u')],
+        [const ModlistMod(slug: 'good', name: 'Good', version: '1.0')],
+        [],
+        [
+          TufMod.fromJson({
+            'slug': 'good',
+            'name': 'Good',
+            'version': '9',
+            'tags': [
+              {'name': 'Gameplay'},
+            ],
+          }),
+          const TufMod(slug: 'solo', name: 'Solo', version: '2'),
+        ],
+      ),
+    );
+    final byslug = {for (final e in r['data']['entries']) e['slug']: e};
+    expect(byslug['good'], containsPair('version', '1.0'));
+    expect(byslug['good'], containsPair('source', 'mods.json'));
+    expect(byslug['good']['sources'], ['mods.json', 'modlist.org', 'TUF']);
+    expect(byslug['good']['categories'], ['gameplay']);
+    expect(
+      byslug['good'],
+      containsPair('tufPage', 'https://tuforums.com/mods/good'),
+    );
+    expect(byslug['solo']['sources'], ['TUF']);
+    expect(byslug['solo'], containsPair('version', '2'));
+  });
+
   test(
     'catalog failure is an ok:false reply and installed still answers',
     () async {
