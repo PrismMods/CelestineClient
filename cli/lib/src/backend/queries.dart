@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:amm_core/amm_core.dart';
 
 import '../context.dart';
 import '../loader_commands.dart';
 import '../report_command.dart';
 import '../tui.dart';
+import '../update_command.dart';
 
 typedef Query = Future<Object?> Function(Ctx c, Map<String, Object?> args);
 
@@ -44,10 +47,17 @@ final Map<String, Query> queries = {
   'checkUpdate': (c, _) async {
     try {
       final tag = (await GithubRelease.latest()).tag;
+      // Only offer what the update job can apply: the running app, swapped
+      // in a folder it can write (not translocated, not read-only).
+      bool applies() =>
+          switch (runningApp(Platform.environment['FINAL_SHELL_PID'])) {
+            final app? => canSwap(app),
+            null => false,
+          };
       return {
         'current': appVersion,
         'latest': tag.replaceFirst(RegExp('^v'), ''),
-        'newer': isNewerVersion(tag, appVersion),
+        'newer': isNewerVersion(tag, appVersion) && applies(),
       };
     } catch (_) {
       return {'current': appVersion, 'newer': false};

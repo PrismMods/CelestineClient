@@ -105,7 +105,12 @@ ArgParser _parser() {
         ..addOption('note')
         ..addOption('discord'),
     )
-    ..addCommand('update', cmd(['gui-only', 'relaunch'])..addOption('wait-pid'))
+    ..addCommand(
+      'update',
+      cmd(['gui-only', 'relaunch'])
+        ..addOption('wait-pid')
+        ..addOption('app'),
+    )
     ..addCommand('auto-update', cmd())
     ..addCommand('tui', cmd())
     ..addCommand('backend', cmd())
@@ -231,6 +236,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
         guiOnly: cmd['gui-only'] as bool,
         waitPid: int.tryParse(cmd['wait-pid'] as String? ?? ''),
         relaunch: cmd['relaunch'] as bool,
+        app: cmd['app'] as String?,
       ),
       'auto-update' => setAutoUpdate(c, cmd.rest.firstOrNull),
       'tui' => runTui(c),

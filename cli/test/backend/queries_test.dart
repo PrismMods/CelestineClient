@@ -38,7 +38,8 @@ void main() {
     expect((await ask('checkUpdate'))['data'], {
       'current': appVersion,
       'latest': '99.0.0',
-      'newer': true,
+      // The test runner is no app it could swap (update_command_test).
+      'newer': false,
     });
   });
 

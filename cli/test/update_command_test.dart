@@ -3,6 +3,7 @@ import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:amm/src/backend/protocol.dart';
+import 'package:amm/src/backend/queries.dart';
 import 'package:amm/src/config.dart';
 import 'package:amm/src/gui_launch.dart';
 import 'package:amm/src/update_command.dart';
@@ -17,6 +18,9 @@ const runs = '#!/bin/sh\nexit 0\n';
 const id = 'com.sbrothers.adofaiModInstaller';
 final notMac = Platform.isMacOS ? false : 'macOS GUI';
 final notLinux = Abi.current() == Abi.linuxX64 ? false : 'Linux x64 GUI';
+final noGui = Platform.isMacOS || Abi.current() == Abi.linuxX64
+    ? false
+    : 'no GUI build for this machine';
 
 void main() {
   moveThenUpdate();
@@ -389,7 +393,169 @@ void main() {
     expect(env.sink.toString(), contains('Install WebKitGTK 4.1 first'));
   }, skip: notLinux);
 
+  /// A GUI install for this platform at [app] reporting [version], with a
+  /// [marker] file.
+  void gui(String app, String version, String marker) {
+    if (Platform.isMacOS) {
+      plist(app, id, version);
+      File('$app/Contents/MacOS/$marker').createSync(recursive: true);
+    } else {
+      linuxGui(app, version, marker);
+    }
+  }
+
+  bool marked(String app, String marker) => File(
+    Platform.isMacOS ? '$app/Contents/MacOS/$marker' : '$app/data/$marker',
+  ).existsSync();
+
+  final guiName = Platform.isMacOS
+      ? 'Installer-macos.zip'
+      : 'Installer-linux.tar.gz';
+
+  /// This platform's GUI asset: a v99.0.0 GUI holding a `new` marker.
+  List<int> guiAsset() {
+    final src = '${env.tmp.path}/src';
+    final name = Platform.isMacOS ? 'FINAL.app' : 'adofai-mod-installer';
+    gui('$src/$name', '99.0.0', 'new');
+    final out = '${env.tmp.path}/gui.asset';
+    Process.runSync(
+      Platform.isMacOS ? 'ditto' : 'tar',
+      Platform.isMacOS
+          ? ['-c', '-k', '--keepParent', '$src/$name', out]
+          : ['-czf', out, '-C', src, name],
+    );
+    return File(out).readAsBytesSync();
+  }
+
+  /// What [spawn] was asked to start, one string per call.
+  List<String> spawns() {
+    final old = spawn;
+    addTearDown(() => spawn = old);
+    final started = <String>[];
+    spawn = (exe, args) async => started.add([exe, ...args].join(' '));
+    return started;
+  }
+
+  String reopened(String app) =>
+      Platform.isMacOS ? 'open $app' : '$app/adofai_mod_installer';
+
+  /// The copy the GUI runs from, outside the places `final update` looks.
+  String running() =>
+      '${env.tmp.path}/run/FINAL${Platform.isMacOS ? '.app' : ''}';
+
+  /// The backend inside the GUI at [app].
+  String backendIn(String app) =>
+      Platform.isMacOS ? '$app/Contents/Helpers/final-arm64' : '$app/final';
+
+  test('--app swaps only that copy and reopens it', () async {
+    final run = running();
+    final other = Platform.isMacOS
+        ? '${env.tmp.path}/Apps/FINAL.app'
+        : '${env.tmp.path}/opt/FINAL';
+    if (!Platform.isMacOS) menuEntry(other);
+    gui(run, '1.0.0', 'old');
+    gui(other, '1.0.0', 'old');
+    release('v99.0.0', {guiName: guiAsset()});
+    final started = spawns();
+    expect(await update(env.ctx(), guiOnly: true, relaunch: true, app: run), 0);
+    expect(marked(run, 'new'), isTrue);
+    expect(marked(run, 'old'), isFalse);
+    expect(marked(other, 'old'), isTrue, reason: 'not the running copy');
+    expect(started, [reopened(run)]);
+  }, skip: noGui);
+
+  test(
+    '--relaunch reopens the --app copy even when nothing was swapped',
+    () async {
+      final run = running();
+      gui(run, '1.0.0', 'old');
+      final asset = guiAsset();
+      final started = spawns();
+      final cases = <String, void Function()>{
+        'offline': () =>
+            httpClient = MockClient((_) async => http.Response('', 500)),
+        'current': () => release('v1.0.0', {guiName: asset}),
+        'no checksum': () =>
+            release('v99.0.0', {guiName: asset}, digests: {guiName: null}),
+        'bad download': () =>
+            release('v99.0.0', {guiName: utf8.encode('not an archive')}),
+      };
+      for (final MapEntry(key: why, value: serve) in cases.entries) {
+        serve();
+        started.clear();
+        await update(env.ctx(), guiOnly: true, relaunch: true, app: run);
+        expect(started, [reopened(run)], reason: why);
+        expect(marked(run, 'old'), isTrue, reason: why);
+      }
+    },
+    skip: noGui,
+  );
+
+  test('--app refuses a folder that is not the GUI', () async {
+    final docs = Directory('${env.tmp.path}/Documents')..createSync();
+    File('${docs.path}/thesis.txt').writeAsStringSync('mine');
+    release('v99.0.0', {guiName: guiAsset()});
+    final started = spawns();
+    expect(
+      await update(env.ctx(), guiOnly: true, relaunch: true, app: docs.path),
+      1,
+    );
+    expect(File('${docs.path}/thesis.txt').readAsStringSync(), 'mine');
+    expect(started, isEmpty);
+  }, skip: noGui);
+
+  test('a GUI-started update skips the WebKit check', () async {
+    final run = running();
+    gui(run, '1.0.0', 'old');
+    release('v99.0.0', {guiName: guiAsset()});
+    final webKit = webKitPresent, alive = pidAlive;
+    addTearDown(() {
+      webKitPresent = webKit;
+      pidAlive = alive;
+    });
+    // The running GUI proved WebKit loads; the check can miss a custom path.
+    webKitPresent = () => false;
+    pidAlive = (_) => false;
+    expect(await update(env.ctx(), guiOnly: true, waitPid: 7, app: run), 0);
+    expect(marked(run, 'new'), isTrue);
+  }, skip: notLinux);
+
+  test('runningApp is the GUI the backend runs from', () {
+    final run = running();
+    gui(run, '1.0.0', 'old');
+    ammExecutable = () => backendIn(run);
+    expect(runningApp(null), run);
+    // On Linux this process is not the shell, so its own folder decides.
+    expect(runningApp('$pid'), run);
+    ammExecutable = () => bin.path;
+    expect(runningApp(null), isNull);
+  }, skip: noGui);
+
+  test('checkUpdate offers only an update the running app can apply', () async {
+    final run = running();
+    gui(run, '1.0.0', 'old');
+    ammExecutable = () => backendIn(run);
+    release('v99.0.0', {});
+    Future<Object?> newer() async =>
+        ((await queries['checkUpdate']!(env.ctx(), {})) as Map)['newer'];
+    expect(await newer(), isTrue);
+    // Translocated or read-only: the swap beside the app would fail.
+    final parent = File(run).parent.path;
+    Process.runSync('chmod', ['555', parent]);
+    addTearDown(() => Process.runSync('chmod', ['755', parent]));
+    expect(await newer(), isFalse);
+    Process.runSync('chmod', ['755', parent]);
+    ammExecutable = () => bin.path;
+    expect(await newer(), isFalse, reason: 'not run from an app');
+  }, skip: noGui);
+
   test('the update job copies the binary and starts it detached', () async {
+    final run = running();
+    gui(run, '1.0.0', 'old');
+    final exe = File(backendIn(run))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('old');
+    ammExecutable = () => exe.path;
     final old = spawn;
     addTearDown(() => spawn = old);
     final started = <List<String>>[];
@@ -407,6 +573,8 @@ void main() {
       '--gui-only',
       '--wait-pid',
       '123',
+      '--app',
+      run,
       '--relaunch',
       '-y',
     ]);
@@ -414,6 +582,15 @@ void main() {
     expect(await startGuiUpdate(env.ctx()), 0);
     quitAfterJob = false;
     expect(started.single, isNot(contains('--wait-pid')));
+  }, skip: noGui);
+
+  test('the update job refuses outside an app, and does not quit', () async {
+    final started = spawns();
+    quitAfterJob = false;
+    expect(await startGuiUpdate(env.ctx(), shellPid: '123'), 1);
+    expect(quitAfterJob, isFalse);
+    expect(started, isEmpty);
+    expect(env.sink.toString(), contains('final update'));
   });
 
   test('the update job does not quit when the copy fails', () async {

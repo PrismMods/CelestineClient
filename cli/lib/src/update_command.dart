@@ -99,25 +99,67 @@ const autoUpdateEvery = Duration(days: 1);
 /// entry) with the latest release.
 ///
 /// [guiOnly] leaves amm alone (the GUI's backend is updated with the app);
-/// [waitPid] first waits for that process (the GUI) to quit; [relaunch] opens
-/// the GUI again once it was replaced.
+/// [waitPid] first waits for that process (the GUI) to quit; [app] is the
+/// one GUI to swap instead of every one found; [relaunch] opens the GUI
+/// again: [app] whatever happened, else each one replaced.
 Future<int> update(
   Ctx c, {
   bool guiOnly = false,
   int? waitPid,
   bool relaunch = false,
+  String? app,
 }) async => (await runUpdate(
   c,
   guiOnly: guiOnly,
   waitPid: waitPid,
   relaunch: relaunch,
+  app: app,
 )).code;
 
+/// The GUI this backend belongs to: on macOS the .app whose Contents/Helpers
+/// holds it; on Linux the folder of the shell process [shellPid] runs from,
+/// else the backend's own. Null outside a GUI install.
+String? runningApp(String? shellPid) {
+  final exe = ammExecutable();
+  final dirs = Platform.isMacOS
+      ? [p.dirname(p.dirname(p.dirname(exe)))]
+      : [if (shellPid != null) ?_shellDir(shellPid), p.dirname(exe)];
+  return dirs.where(_isGui).firstOrNull;
+}
+
+String? _shellDir(String pid) {
+  try {
+    return p.dirname(File('/proc/$pid/exe').resolveSymbolicLinksSync());
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Whether the updater can swap [app]: it works in a folder beside it, so a
+/// translocated or read-only copy can't be updated in place.
+bool canSwap(String app) {
+  try {
+    Directory(p.dirname(app)).createTempSync('.amm-update-').deleteSync();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// The backend's `update` job: copies this binary aside and starts the copy
-/// to swap the GUI once the GUI has quit (it can't replace the app it is
-/// running from). Flags [quitAfterJob] so `serve` ends the process, which
-/// ends the GUI, right after it has sent `done`.
+/// to swap the GUI it runs in once the GUI has quit (it can't replace the
+/// app it is running from), then reopen it. Flags [quitAfterJob] so `serve`
+/// ends the process, which ends the GUI, right after it has sent `done`.
 Future<int> startGuiUpdate(Ctx c, {String? shellPid}) async {
+  final app = runningApp(shellPid);
+  if (app == null) {
+    // Quitting now would leave nothing to reopen.
+    c.out.log(
+      LogLevel.error,
+      "Couldn't find the app to update. Update with `final update`.",
+    );
+    return 1;
+  }
   try {
     final copy = File(p.join(Directory.systemTemp.path, 'final-update-bin'));
     File(ammExecutable()).copySync(copy.path);
@@ -126,6 +168,8 @@ Future<int> startGuiUpdate(Ctx c, {String? shellPid}) async {
       'update',
       '--gui-only',
       if (shellPid != null) ...['--wait-pid', shellPid],
+      '--app',
+      app,
       '--relaunch',
       '-y',
     ]);
@@ -147,34 +191,54 @@ Future<({int code, bool replacedAmm})> runUpdate(
   bool guiOnly = false,
   int? waitPid,
   bool relaunch = false,
+  String? app,
 }) async {
-  final GithubRelease r;
-  try {
-    r = release ?? await GithubRelease.latest();
-  } catch (e) {
-    c.out.log(LogLevel.error, "Couldn't check for updates: $e");
+  // The swap below renames whatever [app] names; only ever the GUI.
+  if (app != null && !_isGui(app)) {
+    c.out.log(LogLevel.error, 'Not updating $app: it is not the GUI app.');
     return (code: 1, replacedAmm: false);
   }
-  final to = r.tag.replaceFirst(RegExp('^v'), '');
-  final cli = guiOnly ? null : await _updateCli(c, r, to, auto: auto);
-  var ok = cli != false;
+  // First, so that whatever happens below, the GUI is gone before reopening.
   if (waitPid != null) await waitForPid(waitPid);
   final swapped = <String>[];
-  for (final app in guiApps()) {
-    ok &= await _updateGui(c, r, to, app, auto: auto, swapped: swapped);
-  }
-  if (relaunch) {
-    for (final app in swapped) {
-      try {
-        await (Platform.isMacOS
-            ? spawn('open', [app])
-            : spawn(p.join(app, guiLinuxExe), []));
-      } catch (e) {
-        c.out.log(LogLevel.error, "Couldn't reopen the GUI: $e");
+  try {
+    final GithubRelease r;
+    try {
+      r = release ?? await GithubRelease.latest();
+    } catch (e) {
+      c.out.log(LogLevel.error, "Couldn't check for updates: $e");
+      return (code: 1, replacedAmm: false);
+    }
+    final to = r.tag.replaceFirst(RegExp('^v'), '');
+    final cli = guiOnly ? null : await _updateCli(c, r, to, auto: auto);
+    var ok = cli != false;
+    for (final gui in app == null ? guiApps() : [app]) {
+      ok &= await _updateGui(
+        c,
+        r,
+        to,
+        gui,
+        auto: auto,
+        swapped: swapped,
+        // The GUI that started this ran, so WebKit loads.
+        webKitKnown: waitPid != null,
+      );
+    }
+    return (code: ok ? 0 : 1, replacedAmm: cli == true);
+  } finally {
+    // The GUI that quit for this comes back, swapped or not.
+    if (relaunch) {
+      for (final gui in app == null ? swapped : [app]) {
+        try {
+          await (Platform.isMacOS
+              ? spawn('open', [gui])
+              : spawn(p.join(gui, guiLinuxExe), []));
+        } catch (e) {
+          c.out.log(LogLevel.error, "Couldn't reopen the GUI: $e");
+        }
       }
     }
   }
-  return (code: ok ? 0 : 1, replacedAmm: cli == true);
 }
 
 bool _isInstalledAmm(String exe) =>
@@ -391,6 +455,7 @@ Future<bool> _updateGui(
   String app, {
   bool auto = false,
   List<String>? swapped,
+  bool webKitKnown = false,
 }) async {
   final from = _guiVersion(app) ?? '?';
   if (!isNewerVersion(r.tag, from)) {
@@ -402,7 +467,7 @@ Future<bool> _updateGui(
     c.out.log(LogLevel.error, 'Release ${r.tag} has no GUI for this system.');
     return false;
   }
-  if (Platform.isLinux && !webKitPresent()) {
+  if (Platform.isLinux && !webKitKnown && !webKitPresent()) {
     c.out.log(
       LogLevel.error,
       'Not updating the GUI ($app): Install WebKitGTK 4.1 first '
