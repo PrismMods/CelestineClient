@@ -182,6 +182,32 @@ void main() {
       expect(r.mods, isEmpty);
     });
 
+    test('also removes UserLibs only the removed mod used; revert restores', () {
+      void dll(String rel, String text) => File(p.join(game, rel))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      const z = '\x00';
+      dll('Mods/Foo/Foo.dll',
+          '${z}PrismLib$z${z}Shared$z${z}UnityModManager$z${z}0Harmony$z${z}Owned$z');
+      dll('UMMMods/Bar/Bar.dll', '${z}Shared$z');
+      for (final l in ['PrismLib', 'Shared', 'UnityModManager', '0Harmony', 'Owned']) {
+        dll('UserLibs/$l.dll', 'lib');
+      }
+      final r = AmmRecord()
+        ..mods['foo'] = const RecordEntry(source: 'mods.json', paths: ['Mods/Foo'])
+        ..mods['owner'] =
+            const RecordEntry(source: 'mods.json', paths: ['UserLibs/Owned.dll']);
+      r.save(game);
+      expect(ModOps.remove('foo', r, game), ['Mods/Foo', 'UserLibs/PrismLib.dll']);
+      expect(File(p.join(game, 'UserLibs', 'PrismLib.dll')).existsSync(), isFalse);
+      for (final l in ['Shared', 'UnityModManager', '0Harmony', 'Owned']) {
+        expect(File(p.join(game, 'UserLibs', '$l.dll')).existsSync(), isTrue, reason: l);
+      }
+      Journal.revert(game, Journal.list(game).first.id);
+      expect(File(p.join(game, 'UserLibs', 'PrismLib.dll')).existsSync(), isTrue);
+      expect(File(p.join(game, 'Mods', 'Foo', 'Foo.dll')).existsSync(), isTrue);
+    });
+
     test('--keep archives', () {
       mod('Mods/Folder');
       final r = AmmRecord()

@@ -45,6 +45,24 @@ void main() {
     expect(env.sink.toString(), contains('(undone)'));
   });
 
+  test('mr of two mods reverts one at a time with the right record', () async {
+    final game = env.game.path;
+    final r = AmmRecord();
+    for (final n in ['A', 'B']) {
+      File('$game/Mods/$n/$n.dll').createSync(recursive: true);
+      r.mods[n.toLowerCase()] = RecordEntry(
+        source: 'mods.json',
+        paths: ['Mods/$n'],
+      );
+    }
+    r.save(game);
+    expect(await remove(env.ctx(), ['a', 'b']), 0);
+    expect(await revert(env.ctx(), '1'), 0);
+    expect(AmmRecord.load(game).mods.keys, ['b']);
+    expect(File('$game/Mods/B/B.dll').existsSync(), isTrue);
+    expect(File('$game/Mods/A/A.dll').existsSync(), isFalse);
+  });
+
   test('revert with an unknown number exits 1', () async {
     expect(await revert(env.ctx(), '3'), 1);
     expect(env.sink.toString(), contains('No change "3"'));

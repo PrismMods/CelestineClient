@@ -265,6 +265,8 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   for (final s in slugs) {
     try {
       final paths = ModOps.remove(s, record, f.gamePath, keep: keep);
+      // Saved each time: the next removal's undo snapshot reads it.
+      record.save(f.gamePath);
       c.out.log(
         LogLevel.ok,
         '$s: ${keep ? 'archived' : 'removed'} ${paths.join(', ')}',

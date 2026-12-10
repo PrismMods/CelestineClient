@@ -283,12 +283,91 @@ class ModOps {
             isDirectory: FileSystemEntity.isDirectorySync(abs)));
       }
     } else {
+      final libs = _orphanLibs(gameRoot, abss, r, key);
       // Deleting moves the files into the undo history instead.
-      _journaled(gameRoot, 'Remove ${key ?? slug}', (tx) => abss.forEach(tx.remove));
+      _journaled(gameRoot, 'Remove ${key ?? slug}',
+          (tx) => [...abss, ...libs].forEach(tx.remove));
+      // Whatever owned a removed path is stale now, whatever its slug.
+      r.mods.removeWhere((_, e) => rel.any(e.owns));
+      return [
+        ...rel,
+        for (final l in libs) p.relative(l, from: gameRoot).replaceAll(r'\', '/')
+      ];
     }
-    // Whatever owned a removed path is stale now, whatever its slug.
     r.mods.removeWhere((_, e) => rel.any(e.owns));
     return rel;
+  }
+
+  /// Libraries in `UserLibs/` that only the mod at [abss] uses: its DLLs
+  /// name them, and no other DLL in the game folder (mods, plugins, other
+  /// libraries, the loader) nor another record entry does.
+  // ponytail: finds names as bytes, not by reading .NET metadata. A missed
+  // reference in the removed mod keeps the library; anywhere else, any match
+  // keeps it. Upgrade to a metadata reader if libraries go missing.
+  static List<String> _orphanLibs(
+      String gameRoot, List<String> abss, AmmRecord r, String? key) {
+    final libDir = Directory(p.join(gameRoot, 'UserLibs'));
+    if (!libDir.existsSync()) return [];
+    bool removing(String path) =>
+        abss.any((a) => a == path || p.isWithin(a, path));
+    Iterable<File> dlls(String path) => switch (FileSystemEntity.typeSync(path)) {
+          FileSystemEntityType.directory => Directory(path)
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => p.extension(f.path).toLowerCase() == '.dll'),
+          FileSystemEntityType.file when path.toLowerCase().endsWith('.dll') => [
+              File(path)
+            ],
+          _ => const [],
+        };
+    final mine = [for (final a in abss) ...dlls(a).map((f) => f.readAsBytesSync())];
+    final owned = {
+      for (final e in r.mods.entries)
+        if (e.key != key) ...e.value.paths.map((x) => x.toLowerCase())
+    };
+    // name -> path of each library the removed mod names.
+    final wanted = <String, String>{
+      for (final lib in dlls(libDir.path))
+        if (p.dirname(lib.path) == libDir.path &&
+            !_loaderLib(p.basenameWithoutExtension(lib.path)) &&
+            !owned.contains('userlibs/${p.basename(lib.path)}'.toLowerCase()) &&
+            mine.any((b) => _has(b, '\x00${p.basenameWithoutExtension(lib.path)}\x00')))
+          p.basenameWithoutExtension(lib.path): lib.path
+    };
+    for (final d in const ['Mods', 'UMMMods', 'Plugins', 'UserLibs', 'MelonLoader']) {
+      if (wanted.isEmpty) break;
+      for (final f in dlls(p.join(gameRoot, d))) {
+        if (removing(f.path)) continue;
+        final b = f.readAsBytesSync();
+        wanted.removeWhere((name, path) => path != f.path && _has(b, name));
+      }
+    }
+    return wanted.values.toList()..sort();
+  }
+
+  /// What the loaders put in `UserLibs/`, never a mod's to remove.
+  static bool _loaderLib(String name) {
+    final n = name.toLowerCase();
+    return n == 'unitymodmanager' ||
+        n == 'dnlib' ||
+        n.startsWith('0harmony') ||
+        n.startsWith('melonloader') ||
+        n.startsWith('mono.') ||
+        n.startsWith('monomod');
+  }
+
+  /// Whether [hay] holds the bytes of [needle] (Latin-1).
+  static bool _has(List<int> hay, String needle) {
+    final n = needle.codeUnits;
+    outer:
+    for (var i = 0; i + n.length <= hay.length; i++) {
+      if (hay[i] != n[0]) continue;
+      for (var j = 1; j < n.length; j++) {
+        if (hay[i + j] != n[j]) continue outer;
+      }
+      return true;
+    }
+    return false;
   }
 
   /// Puts archived mod [a] back; a recorded mod's entry goes back into [r].
