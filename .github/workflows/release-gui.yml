@@ -1,83 +1,22 @@
-name: Release GUI (v2)
+name: Release FINAL
 
-# Builds the Flutter app and attaches it to the GitHub release as
+# Builds the native app and attaches it to the GitHub release as
 # Installer-macos.zip and Installer-linux.tar.gz, the names
 # the updaters look for (GithubRelease.guiAsset).
 on:
   push:
-    tags: ['v2.*']
+    tags: ['v3.*']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      # The first attach may create the release; two at once can race.
-      max-parallel: 1
-      matrix:
-        include:
-          - os: macos-latest
-            platform: macos
-          - os: ubuntu-latest
-            platform: linux
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: gui
-    steps:
-      - uses: actions/checkout@v4
-
-      # The updaters compare appVersion with the tag; a mismatch re-offers
-      # the same release forever.
-      - name: Check appVersion matches the tag
-        if: startsWith(github.ref, 'refs/tags/')
-        working-directory: .
-        run: grep -qx "const appVersion = '${GITHUB_REF_NAME#v}';" core/lib/src/version.dart
-
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Install Linux build tools
-        if: matrix.platform == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
-
-      - run: flutter config --enable-${{ matrix.platform }}-desktop
-      - run: flutter pub get
-      - run: dart pub get && dart test
-        working-directory: core
-      - run: flutter build ${{ matrix.platform }} --release
-
-      - name: Package macOS
-        if: matrix.platform == 'macos'
-        run: ditto -c -k --keepParent "build/macos/Build/Products/Release/adofai_mod_installer.app" "Installer-macos.zip"
-
-      # tar keeps the executable bit; the bundle unpacks as one folder.
-      - name: Package Linux
-        if: matrix.platform == 'linux'
-        run: tar -czf Installer-linux.tar.gz -C build/linux/x64/release --transform 's,^bundle,adofai-mod-installer,' bundle
-
-      # Uploads into the draft release.sh made, or a new draft when the tag
-      # was pushed by hand. Publishing is left to a person.
-      - name: Attach to the draft release
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
-          gh release upload "$GITHUB_REF_NAME" Installer-* --clobber
-
   cli:
-    # The GUI job makes sure the release exists before these upload.
-    needs: build
     strategy:
       fail-fast: false
+      # The first attach may create the release; parallel ones can race.
+      max-parallel: 1
       matrix:
         include:
           - os: macos-latest
@@ -93,6 +32,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The updaters compare appVersion with the tag; a mismatch re-offers
+      # the same release forever.
+      - name: Check appVersion matches the tag
+        if: startsWith(github.ref, 'refs/tags/')
+        working-directory: .
+        run: grep -qx "const appVersion = '${GITHUB_REF_NAME#v}';" core/lib/src/version.dart
+
       - uses: dart-lang/setup-dart@v1
 
       - run: dart pub get && dart test
@@ -100,9 +46,78 @@ jobs:
       - run: dart pub get && dart test
       - run: dart compile exe bin/amm.dart -o amm-${{ matrix.target }}
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amm-${{ matrix.target }}
+          path: cli/amm-${{ matrix.target }}
+
+      # Uploads into the draft release.sh made, or a new draft when the tag
+      # was pushed by hand. Publishing is left to a person.
       - name: Attach to the draft release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$GITHUB_REF_NAME" amm-* --clobber
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+          gh release upload "$GITHUB_REF_NAME" amm-* --clobber
+
+  app-macos:
+    needs: cli
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: amm-darwin-*
+          merge-multiple: true
+      # Artifacts lose the executable bit.
+      - run: chmod +x amm-darwin-arm64 amm-darwin-x64
+      - run: app/macos/build.sh --amm-arm64 amm-darwin-arm64 --amm-x64 amm-darwin-x64
+      - run: build/FINAL.app/Contents/MacOS/FINAL --smoke
+      - name: Check the size cap (18 MB)
+        run: |
+          kb=$(du -sk build/FINAL.app | cut -f1)
+          echo "FINAL.app: ${kb} KB"
+          [ "$kb" -le 18432 ]
+      - run: ditto -c -k --keepParent build/FINAL.app Installer-macos.zip
+      - name: Attach to the draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" Installer-macos.zip --clobber
+
+  app-linux:
+    needs: cli
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: amm-linux-x64
+      - run: chmod +x amm-linux-x64
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev xvfb
+      - run: app/linux/build.sh --amm amm-linux-x64
+      - name: Check the size cap (10 MB)
+        run: |
+          kb=$(du -sk build/adofai-mod-installer | cut -f1)
+          echo "adofai-mod-installer: ${kb} KB"
+          [ "$kb" -le 10240 ]
+      - name: Smoke test
+        run: WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a build/adofai-mod-installer/adofai_mod_installer --smoke
+      - name: Launcher without WebKitGTK exits 1 with a message
+        run: |
+          set +e
+          err=$(docker run --rm -v "$PWD/build:/b" ubuntu:24.04 bash -c \
+            'apt-get update -qq && apt-get install -y -qq libgtk-3-0 xvfb xauth >/dev/null && xvfb-run -a /b/adofai-mod-installer/adofai_mod_installer --smoke' 2>&1 >/dev/null)
+          rc=$?
+          echo "exit $rc"; echo "$err" | tail -5
+          [ "$rc" = 1 ] && grep -q WebKitGTK <<<"$err"
+      - name: Attach to the draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" build/Installer-linux.tar.gz --clobber
