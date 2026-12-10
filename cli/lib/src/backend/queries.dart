@@ -11,15 +11,12 @@ import '../update_command.dart';
 
 typedef Query = Future<Object?> Function(Ctx c, Map<String, Object?> args);
 
-/// MelonLoader on macOS is the only place JALib mods work.
-bool _jalibHidden(GameFacts f) =>
-    !(f.loader == LoaderKind.melonLoader && f.os == 'macos');
-
-ModTarget _target(GameFacts f) => ModTarget(
+/// Where [f]'s game takes mods; [melon] overrides its loader.
+ModTarget _target(GameFacts f, {bool? melon}) => ModTarget(
   gameRoot: f.gamePath,
   isV2: f.isV2,
   gameVersion: f.version,
-  melon: f.loader == LoaderKind.melonLoader,
+  melon: melon ?? f.loader == LoaderKind.melonLoader,
   platform: f.os,
 );
 
@@ -91,8 +88,18 @@ final Map<String, Query> queries = {
   'catalog': (c, _) async {
     final cat = await c.catalog();
     final f = await c.facts();
-    final hidden = _jalibHidden(f);
     final v2 = f.found ? f.isV2 : null;
+    // A mod the loader can't take is listed with the loader it needs, and
+    // whether switching to MelonLoader, where this machine offers it, makes
+    // it installable. Without a loader there is nothing to switch from.
+    final now = f.found && f.loader != LoaderKind.none ? _target(f) : null;
+    final ml =
+        now != null &&
+            methodChoices(f, preselect: Method.ml).methods.contains(Method.ml)
+        ? _target(f, melon: true)
+        : null;
+    String? need(CatalogEntry e, ModTarget? t) =>
+        t == null ? null : ModOps.neededLoader(e, t);
     return {
       'entries': [
         for (final e in cat.entries)
@@ -111,7 +118,10 @@ final Map<String, Query> queries = {
             'needs': e.dependencies,
             // modlist.org lists it, so it may have beta and branch builds.
             'modlist': e.theirs != null,
-            'visible': e.visibleOn(v2) && !(e.jalib && hidden),
+            'visible': e.visibleOn(v2),
+            'needsLoader': need(e, now),
+            'loaderFixable':
+                need(e, now) != null && ml != null && need(e, ml) == null,
           },
       ],
       'warnings': cat.warnings,

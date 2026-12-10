@@ -32,6 +32,8 @@ const S = {
   job: null, // {id, op, key, lines, progress, subtitle, code}
   notice: null, // a dismissible error line
   preview: null, // the migration preview: {method, re, plan, error, move}
+  then: null, // the mod install to start once a loader switch succeeds
+  panel: null, // that switch's finished panel, kept while the install runs
   confirm: null, // {text, hint, ok, danger, twoStep, armed, onOk}
   search: '',
   category: null,
@@ -146,8 +148,8 @@ function refresh() {
   }
 }
 
+// Keeps the list it has while a new one loads.
 function loadCatalog() {
-  S.catalog = null;
   S.catalogError = null;
   render();
   request('catalog').then((r) => {
@@ -197,7 +199,17 @@ function jobEvent(m) {
     j.code = m.code;
     j.progress = null;
     refresh();
-    if (j.op.startsWith('loader')) return; // its panel stays until Done
+    if (j.op.startsWith('loader')) {
+      loadCatalog(); // which mods need another loader has changed
+      const next = S.then;
+      S.then = null;
+      if (next && j.code === 0) {
+        S.panel = j;
+        S.job = null;
+        next();
+      }
+      return; // its panel stays until Done
+    }
     S.job = null;
     if (j.op.startsWith('report')) reportDone(j);
     else if (j.code !== 0) {
@@ -366,6 +378,11 @@ function browseAction(e, mine, isOff) {
   if (mine?.latest) return btn(t('update'), () => runJob('modUpgrade', { slugs: [e.slug] }, e.slug), 'pri');
   if (mine) return h('span', { class: 'ok' }, t('installedTag'));
   if (isOff) return h('span', { class: 'dim' }, t('offTag'));
+  // needsLoader is only ever 'melonloader'. Where switching can't help
+  // (JALib off macOS, or no MelonLoader for this build), say so instead.
+  if (e.needsLoader && !e.loaderFixable) {
+    return h('span', { class: 'dim' }, S.state?.os === 'linux' ? t('needsMelonMac') : t('needs', { names: 'MelonLoader' }));
+  }
   const b = S.branches[e.slug];
   let build = null;
   if (Array.isArray(b) && b.length > 0) {
@@ -385,7 +402,22 @@ function browseAction(e, mine, isOff) {
     const branch = S.build[e.slug]; // read now: picking a build doesn't redraw
     runJob('modInstall', branch ? { slug: e.slug, branch } : { slug: e.slug }, e.slug);
   };
-  return [build, btn(t('install'), install, 'pri')];
+  return [build, btn(t('install'), e.needsLoader ? () => switchThenInstall(e, install) : install, 'pri')];
+}
+
+// A mod the loader can't take: once confirmed, the Loader tab's own switch
+// to MelonLoader (preview, then progress), and the install when it succeeds.
+function switchThenInstall(e, install) {
+  ask({
+    text: t('switchAsk', { mod: e.name, from: loaderName(S.state.loader), to: 'MelonLoader' }),
+    ok: t('switchAndInstall'),
+    onOk: () => {
+      S.then = install;
+      S.tab = 'loader';
+      S.card = null;
+      openPreview('ml');
+    },
+  });
 }
 
 // ---- Mod card ----
@@ -595,7 +627,8 @@ function openPreview(method) {
 function drawLoader() {
   const el = $('#loader');
   const s = S.state;
-  if (S.job?.op.startsWith('loader')) return fill(el, progressPanel(S.job));
+  const done = S.job?.op.startsWith('loader') ? S.job : S.panel;
+  if (done) return fill(el, progressPanel(done));
   if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
   if (!s.found) return fill(el, notFound(s));
   if (S.preview) return fill(el, previewPanel(S.preview));
@@ -683,7 +716,7 @@ function previewPanel(p) {
   const name = methodLabel(p.method);
   const title = !p.re ? t('installTitle', { name })
     : p.method === S.state.current ? t('reinstallTitle', { name }) : t('switchTitle', { name });
-  const cancel = btn(t('cancel'), () => { S.preview = null; render(); }, '', true);
+  const cancel = btn(t('cancel'), () => { S.preview = null; S.then = null; render(); }, '', true);
   if (!p.plan) {
     return [label(title), h('div', { class: 'box' }, p.error ? h('div', { class: 'bad' }, p.error) : dim(t('loading'))), h('div', { class: 'row end' }, cancel)];
   }
@@ -724,7 +757,15 @@ function progressPanel(j) {
     label(t('op_' + j.op)),
     panel,
     h('div', { class: 'row end' },
-      h('button', { class: 'btn pri', disabled: j.code == null, onclick: () => { S.job = null; render(); } }, t('done'))),
+      h('button', {
+        class: 'btn pri',
+        disabled: j.code == null,
+        onclick: () => {
+          if (S.job === j) S.job = null;
+          S.panel = null;
+          render();
+        },
+      }, t('done'))),
   ];
 }
 

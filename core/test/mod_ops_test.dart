@@ -87,6 +87,21 @@ void main() {
     });
   });
 
+  test('neededLoader names the loader a mod needs that the target lacks', () {
+    String? need(String slug, {bool melon = false, String platform = 'macos'}) =>
+        ModOps.neededLoader(
+            catalog.find(slug)!, target(melon: melon, platform: platform));
+    expect(need('j'), 'melonloader');
+    expect(need('j', melon: true), isNull);
+    expect(need('j', melon: true, platform: 'linux'), 'melonloader');
+    expect(need('mlonly'), 'melonloader');
+    expect(need('mlonly', melon: true), isNull);
+    expect(need('mlonly', platform: 'linux'), 'melonloader');
+    expect(need('both'), isNull);
+    expect(need('overlayer'), isNull);
+    expect(need('ours'), isNull);
+  });
+
   group('install', () {
     test('records relative paths and version', () async {
       final e = await ModOps.install(catalog.find('ours')!, target());

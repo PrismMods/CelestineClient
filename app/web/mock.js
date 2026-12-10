@@ -3,11 +3,15 @@
 // browser. ?mock=fresh (no loader), ?mock=arm64 (no loader, arm64 slice
 // gone), ?mock=nogame, ?mock=offline (the catalog fails), ?mock=closes (the
 // game closes after 8 s, so the queued change applies by itself),
-// ?mock=queued (the game is closed and a change is still queued).
+// ?mock=queued (the game is closed and a change is still queued),
+// ?mock=umm (native UMM, so PlanetTweaks asks to switch to MelonLoader),
+// ?mock=linux (UMM on Linux, where PlanetTweaks can't be installed).
 
 (() => {
   const mode = new URLSearchParams(location.search).get('mock');
   const fresh = mode === 'fresh' || mode === 'arm64';
+  const linux = mode === 'linux';
+  const umm = mode === 'umm' || linux;
   const home = '/Users/you';
   const game = `${home}/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`;
   const now = Date.now();
@@ -16,17 +20,17 @@
   const state = {
     found: mode !== 'nogame',
     gamePath: game,
-    os: 'macos',
-    appleSilicon: true,
+    os: linux ? 'linux' : 'macos',
+    appleSilicon: !linux,
     hasArm64Slice: mode !== 'arm64',
     version: '3.4.0',
     major: 3,
-    loader: fresh ? 'none' : 'melonLoader',
+    loader: fresh ? 'none' : umm ? 'umm' : 'melonLoader',
     method: 'ml',
     gameRunning: !fresh && mode !== 'nogame' && mode !== 'queued',
     pendingCount: 1,
-    current: fresh ? null : 'ml',
-    methods: ['ml', 'native', 'rosetta'],
+    current: fresh ? null : umm ? (linux ? 'rosetta' : 'native') : 'ml',
+    methods: linux ? ['ml', 'rosetta'] : ['ml', 'native', 'rosetta'],
     missing: [],
   };
 
@@ -50,7 +54,9 @@
         { author: 'c3nb', downloads: 15032, categories: ['ui'], needs: ['JALib'],
           sources: ['modlist.org', 'TUF'], ...tuf('overlayer'), project: 'https://github.com/modlist-org/Overlayer' }),
       entry('quartz', 'Quartz', '2.1.1', 'modlist.org', 'MelonLoader build',
-        { author: 'sbrothers7', downloads: 9120, categories: ['visual'] }),
+        { author: 'sbrothers7', downloads: 9120, categories: ['visual'], mlOnly: true }),
+      entry('planettweaks', 'PlanetTweaks', '2.0.1.0', 'mods.json', 'Planet colours, sizes and trails',
+        { author: 'Jongyeol', downloads: 4120, categories: ['visual'], jalib: true }),
       entry('tufhelper', 'TUFHelper', '3.2.0', 'TUF', 'TUF level packs browser and in-game leaderboard',
         { author: 'coyami_ke', downloads: 1632, categories: ['gameplay', 'quality of life', 'overlay'], ...tuf('tufhelper') }),
       entry('sapphire', 'Sapphire', '1.0.0-a10', 'modlist.org', 'Editor helpers for level makers',
@@ -62,6 +68,15 @@
       entry('jipperresourcepack', 'JipperResourcePack', '1.4.0', 'mods.json', 'Resource pack loader', { visible: false }),
     ],
     warnings: [],
+  };
+
+  // What the backend's ModOps.neededLoader works out from the loader.
+  const withLoader = (e) => {
+    const ml = state.loader === 'melonLoader';
+    const need = state.loader === 'none' ? null
+      : e.jalib ? (ml && state.os === 'macos' ? null : 'melonloader')
+        : e.mlOnly && !ml ? 'melonloader' : null;
+    return { ...e, needsLoader: need, loaderFixable: need != null && (!e.jalib || state.os === 'macos') };
   };
 
   const installed = state.found && !fresh ? {
@@ -115,7 +130,7 @@
     state: (id) => reply(id, { ...state, pendingCount: pending.length }),
     catalog: (id) => (mode === 'offline'
       ? fail(id, "ClientException: Failed host lookup: 'raw.githubusercontent.com'")
-      : reply(id, catalog)),
+      : reply(id, { ...catalog, entries: catalog.entries.map(withLoader) })),
     installed: (id) => reply(id, installed),
     history: (id) => (state.found ? reply(id, history) : notFound(id)),
     failed: (id) => (state.found ? reply(id, fresh ? { problems: [], sources: [], umm: null } : failed) : notFound(id)),

@@ -123,6 +123,16 @@ class ModOps {
     return InstallPlan(order, missing);
   }
 
+  /// The loader [e] needs that [t] doesn't run (`melonloader`), or null when
+  /// [install] takes it as is. Mirrors the loader refusals in [_fetch] and
+  /// [_source] (without a branch).
+  static String? neededLoader(CatalogEntry e, ModTarget t) {
+    if (e.jalib) return t.melon && t.platform == 'macos' ? null : 'melonloader';
+    final l = e.ours == null ? e.theirs?.loaders : null;
+    if (l == null || t.melon || l.isEmpty || l.contains('umm')) return null;
+    return 'melonloader';
+  }
+
   /// Downloads, then places [e] in one undoable transaction. [branch] picks
   /// a modlist.org branch other than the default (see [ModlistClient.branches]).
   static Future<RecordEntry> install(CatalogEntry e, ModTarget t,

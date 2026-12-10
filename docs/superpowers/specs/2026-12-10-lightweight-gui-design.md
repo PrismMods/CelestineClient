@@ -151,6 +151,14 @@ Mockup: `.superpowers/brainstorm/59491-1796863352/content/visual-style-v3.html`
 - **Status line:** "<loader> on ADOFAI <v2|v3> · N installed · N updates", with
   the update count in the accent color.
 - **Search box.**
+- **Mods for another loader stay listed** (owner, 2026-12-10). Only the game
+  build filter hides mods. A mod the current loader can't take (JALib off
+  MelonLoader on macOS, or modlist.org files for MelonLoader only on UMM)
+  asks on Install: "<Mod> needs MelonLoader. Switch from Unity Mod Manager to
+  MelonLoader, then install <Mod>?" (Switch and install / Cancel). Confirming
+  runs the Loader tab's own switch (preview, then progress), and the install
+  starts once the switch succeeds. Where switching can't help (JALib on
+  Linux), the row says "Needs MelonLoader on macOS" instead of Install.
 - **TUF (tuforums.com) is a full provider** (owner, 2026-12-10):
   - It adds the mods the other two don't list, and is recorded as a source
     of those they do (matched by slug or name), so a mod shows every

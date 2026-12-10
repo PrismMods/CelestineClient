@@ -75,7 +75,7 @@ void main() {
     expect(ml['missing'], contains('setup_helper.sh'));
   });
 
-  test('catalog hides JALib mods and marks modlist mods', () async {
+  test('catalog marks modlist mods', () async {
     final r = await ask(
       'catalog',
       catalog: Catalog.merge(
@@ -88,13 +88,60 @@ void main() {
       ),
     );
     expect(
-      {for (final e in r['data']['entries']) e['slug']: e['visible']},
-      {'good': true, 'bad': false},
-    );
-    expect(
       {for (final e in r['data']['entries']) e['slug']: e['modlist']},
       {'good': true, 'bad': false},
     );
+  });
+
+  test('catalog lists loader-bound mods with the loader they need', () async {
+    final cat = Catalog.merge(
+      [
+        const Mod(id: 'Good', slug: 'good', url: 'u'),
+        const Mod(id: 'J', slug: 'j', url: 'u', jalib: true),
+        const Mod(id: 'Old', slug: 'old', url: 'u', v3: false),
+      ],
+      [
+        const ModlistMod(slug: 'ml', name: 'ML', loaders: {'melonloader'}),
+      ],
+      [],
+    );
+    Future<Map<String, dynamic>> entries(GameFacts f) async => {
+      for (final e in (await ask(
+        'catalog',
+        facts: f,
+        catalog: cat,
+      ))['data']['entries'])
+        e['slug'] as String: e,
+    };
+    String need(Map e) => '${e['needsLoader']}/${e['loaderFixable']}';
+
+    // UMM on macOS v3: switching to MelonLoader fixes both.
+    var es = await entries(env.facts(loader: LoaderKind.umm));
+    expect(es['j']!['visible'], true);
+    expect(es['old']!['visible'], false, reason: 'game version still hides');
+    expect(need(es['j']!), 'melonloader/true');
+    expect(need(es['ml']!), 'melonloader/true');
+    expect(need(es['good']!), 'null/false');
+
+    // MelonLoader on macOS takes both.
+    es = await entries(env.facts(loader: LoaderKind.melonLoader));
+    expect(need(es['j']!), 'null/false');
+    expect(need(es['ml']!), 'null/false');
+
+    // Linux: MelonLoader fixes a MelonLoader-only mod, never a JALib one.
+    es = await entries(env.facts(os: 'linux', loader: LoaderKind.umm));
+    expect(need(es['j']!), 'melonloader/false');
+    expect(need(es['ml']!), 'melonloader/true');
+    es = await entries(env.facts(os: 'linux', loader: LoaderKind.melonLoader));
+    expect(need(es['j']!), 'melonloader/false');
+
+    // v2 on macOS offers no MelonLoader.
+    es = await entries(env.facts(loader: LoaderKind.umm, major: 2));
+    expect(need(es['ml']!), 'melonloader/false');
+
+    // No loader yet: nothing to switch from.
+    es = await entries(env.facts());
+    expect(need(es['j']!), 'null/false');
   });
 
   test('catalog lists every source and the TUF page', () async {
