@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:amm_core/amm_core.dart';
 
+import 'msg.dart';
+
 /// All user-facing output and prompts. The only place that emits ANSI codes.
 class Out {
   final StringSink _sink;
@@ -30,6 +32,10 @@ class Out {
       LogLevel.detail => _wrap('2', '    $msg'),
     });
   }
+
+  /// A [log] line with a message key; the GUI translates the key.
+  void say(LogLevel level, Msg msg, [Map<String, String> args = const {}]) =>
+      log(level, msg.text(args));
 
   /// Rewrites the current line as `  <label> 42%`; a no-op without a terminal.
   /// The next [line] or [clearProgress] replaces it.

@@ -2,6 +2,7 @@ import 'package:amm_core/amm_core.dart';
 import 'package:path/path.dart' as p;
 
 import 'context.dart';
+import 'msg.dart';
 
 String _loaderName(Method m) => MigrationPlan.loaderName(m);
 
@@ -300,7 +301,7 @@ Future<int> _uninstallCurrent(Ctx c, GameFacts f, Method current) async {
       c.out.log(LogLevel.error, 'Failed to clear Steam launch options.');
       c.out.log(LogLevel.detail, o.error!);
     } else if (o.updated > 0) {
-      c.out.log(LogLevel.ok, 'Cleared Steam launch options.');
+      c.out.say(LogLevel.ok, Msg.launchOptionsCleared);
     }
   }
   AmmRecord.load(f.gamePath)
@@ -326,7 +327,7 @@ Future<SteamLaunchOptionsOutcome?> _editLaunchOptions(
     }
     c.out.subtitle('Closing Steam…');
     if (!await SteamConfig.closeSteam()) {
-      c.out.log(LogLevel.error, "Steam didn't close.");
+      c.out.say(LogLevel.error, Msg.quitSteam);
       return null;
     }
   }
@@ -358,12 +359,12 @@ Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
       p.join(f.gamePath, mv.from),
       p.join(f.gamePath, mv.to),
       onError: (name, e) {
-        c.out.log(LogLevel.error, "Couldn't move $name.");
+        c.out.say(LogLevel.error, Msg.moveFailed, {'name': name});
         c.out.log(LogLevel.detail, e.toString());
       },
     );
     record.movePaths(mv.from, mv.to, moved);
-    c.out.log(LogLevel.ok, 'Moved ${moved.length} mod(s).');
+    c.out.say(LogLevel.ok, Msg.movedMods, {'n': '${moved.length}'});
   }
 
   if (m == Method.ml) {
@@ -373,16 +374,13 @@ Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
       () => SteamConfig.setLaunchOptions(helper),
     );
     if (o == null || o.noConfig) {
-      c.out.log(
-        LogLevel.info,
-        "Couldn't set Steam launch options automatically — set them manually:",
-      );
+      c.out.say(LogLevel.info, Msg.launchOptionsManual);
       c.out.log(LogLevel.detail, '"$helper" %command%');
     } else if (o.error != null) {
-      c.out.log(LogLevel.error, 'Failed to set Steam launch options.');
+      c.out.say(LogLevel.error, Msg.launchOptionsFailed);
       c.out.log(LogLevel.detail, o.error!);
     } else if (o.updated > 0) {
-      c.out.log(LogLevel.ok, 'Steam launch options set.');
+      c.out.say(LogLevel.ok, Msg.launchOptionsSet);
     }
     move(
       'Move ${mv.names.length} UMM mod(s) from Mods/ to UMMMods/ so UMMBridge loads them?',
