@@ -154,11 +154,13 @@ ol.steps { margin: 0; padding-left: 18px; }
 ol.steps li + li { margin-top: 3px; }
 
 /* A mod's card: floats in its list, under (or above) the row that opened it. */
-.card { position: absolute; z-index: 1; left: 12px; width: min(460px, calc(100% - 24px)); padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); }
+.card { position: absolute; left: 12px; width: min(460px, calc(100% - 24px)); padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); }
 .card > * + * { margin-top: 8px; }
 .card .kv { grid-template-columns: auto 1fr; }
 .card .kv > span { overflow-wrap: anywhere; }
-b[data-card]:hover { text-decoration: underline; }
+/* An Installed name that opens a card; other names are plain row text. */
+b[data-card] { cursor: pointer; }
+b[data-card]:hover { text-decoration: underline var(--acc); }
 
 /* On/off: the row is the switch; the circle, the one round shape, shows it. */
 .dot { flex: none; width: 12px; height: 12px; border: 1px solid var(--dim); border-radius: 50%; }

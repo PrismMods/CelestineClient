@@ -80,9 +80,14 @@ class TufMod {
   static ({String owner, String repo, String tag})? releasePage(String? url) {
     final u = Uri.tryParse(url ?? '');
     if (u == null || u.scheme != 'https' || u.host != 'github.com') return null;
-    return switch (u.pathSegments) {
+    // A trailing slash leaves empty segments.
+    final s = [...u.pathSegments];
+    while (s.isNotEmpty && s.last.isEmpty) {
+      s.removeLast();
+    }
+    return switch (s) {
       [final o, final r, 'releases', 'tag', final t, ...] when t.isNotEmpty =>
-        (owner: o, repo: r, tag: u.pathSegments.skip(4).join('/')),
+        (owner: o, repo: r, tag: s.skip(4).join('/')),
       _ => null,
     };
   }

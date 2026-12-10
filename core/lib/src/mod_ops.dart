@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
@@ -193,12 +194,25 @@ class ModOps {
     try {
       r = await GithubRelease.tagged(page.owner, page.repo, page.tag);
     } on Exception catch (x) {
-      final why = x is HttpException ? x.message : '$x';
-      throw ModOpsException("Couldn't read ${m.name}'s GitHub release: $why.");
+      throw ModOpsException(switch (x) {
+        // GithubRelease's own message for these statuses.
+        HttpException(message: 'HTTP 403' || 'HTTP 429') =>
+          'GitHub is rate-limiting downloads; try again in a few minutes.',
+        TimeoutException() => "GitHub didn't answer in time.",
+        FormatException() => "Couldn't read ${m.name}'s GitHub release.",
+        HttpException(:final message) =>
+          "Couldn't read ${m.name}'s GitHub release: $message.",
+        _ => "Couldn't read ${m.name}'s GitHub release: $x.",
+      });
     }
     final zip = TufClient.pickZip(r.assets.keys, platform);
     if (zip == null) throw ModOpsException("No .zip in ${m.name}'s GitHub release");
-    return r.assets[zip]!;
+    // GitHub serves release files from github.com; take nothing else.
+    final file = Uri.tryParse(r.assets[zip]!);
+    if (file == null || file.scheme != 'https' || file.host != 'github.com') {
+      throw ModOpsException("${m.name}'s GitHub release links its .zip outside github.com.");
+    }
+    return file.toString();
   }
 
   static ({String url, String modsDir, bool melonNative, String? version}) _source(

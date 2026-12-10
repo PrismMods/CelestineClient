@@ -231,6 +231,9 @@ void main() {
         (owner: 'o', repo: 'r', tag: 'v1.0'));
     expect(TufMod.releasePage('https://github.com/o/r/releases/tag/v1.1.1%3E'),
         (owner: 'o', repo: 'r', tag: 'v1.1.1>'));
+    expect(TufMod.releasePage('https://github.com/o/r/releases/tag/v1/'),
+        (owner: 'o', repo: 'r', tag: 'v1'));
+    expect(TufMod.releasePage('https://github.com/o/r/releases/tag/'), isNull);
     expect(TufMod.releasePage('https://github.com/o/r/releases'), isNull);
     expect(TufMod.releasePage('http://github.com/o/r/releases/tag/v1'), isNull);
     expect(TufMod.releasePage('https://example.com/o/r/releases/tag/v1'), isNull);

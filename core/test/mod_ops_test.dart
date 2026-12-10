@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -129,8 +130,12 @@ void main() {
 
     group('TUF links', () {
       // [platform]: the latest release's platformDownloadUrls; [assets]: the
-      // GitHub release's file names.
-      void serveTuf({Map<String, String>? platform, List<String> assets = const []}) =>
+      // GitHub release's file names, served from [host].
+      const dl = 'https://github.com/o/r/releases/download/v1';
+      void serveTuf(
+              {Map<String, String>? platform,
+              List<String> assets = const [],
+              String host = dl}) =>
           httpClient = MockClient((req) async {
             requested.add(req.url);
             if (req.url.host == 'api.tuforums.com') {
@@ -148,7 +153,7 @@ void main() {
                     'tag_name': 'v1',
                     'assets': [
                       for (final a in assets)
-                        {'name': a, 'browser_download_url': 'https://dl/$a'},
+                        {'name': a, 'browser_download_url': '$host/$a'},
                     ],
                   }),
                   200);
@@ -170,11 +175,19 @@ void main() {
         expect(requested.map((u) => u.toString()), [
           'https://api.tuforums.com/v2/mods/tp',
           'https://api.github.com/repos/o/r/releases/tags/v1',
-          'https://dl/TP-macOS.zip',
+          '$dl/TP-macOS.zip',
         ]);
         requested.clear();
         await ModOps.install(page, target(platform: 'linux'));
-        expect(requested.last.toString(), 'https://dl/TP-linux.zip');
+        expect(requested.last.toString(), '$dl/TP-linux.zip');
+      });
+
+      test('a release asset outside github.com is refused', () {
+        serveTuf(assets: ['TP.zip'], host: 'https://elsewhere.example/v1');
+        expect(ModOps.install(page, target()),
+            throwsA(isA<ModOpsException>().having((x) => x.message, 'message',
+                "TP's GitHub release links its .zip outside github.com.")));
+        expect(requested.map((u) => u.host), isNot(contains('elsewhere.example')));
       });
 
       test('a GitHub release without a zip is refused plainly', () {
@@ -193,6 +206,34 @@ void main() {
                 "Couldn't read TP's GitHub release: HTTP 404.")));
       });
 
+      // GitHub answering [respond] to the release request.
+      void github(Future<http.Response> Function() respond) =>
+          httpClient = MockClient((req) async =>
+              req.url.host == 'api.github.com' ? respond() : http.Response('{}', 200));
+      Matcher refused(String message) => throwsA(isA<ModOpsException>()
+          .having((x) => x.message, 'message', message));
+
+      test('GitHub rate-limiting is said plainly', () async {
+        for (final code in [403, 429]) {
+          github(() async => http.Response('{"message":"API rate limit exceeded"}', code));
+          await expectLater(ModOps.install(page, target()),
+              refused('GitHub is rate-limiting downloads; try again in a few minutes.'));
+        }
+      });
+
+      test('a GitHub release that is not one is refused plainly', () async {
+        for (final body in ['<html>oops</html>', '[]', '{"assets": 5}']) {
+          github(() async => http.Response(body, 200));
+          await expectLater(ModOps.install(page, target()),
+              refused("Couldn't read TP's GitHub release."), reason: body);
+        }
+      });
+
+      test('GitHub not answering is said plainly', () {
+        github(() async => throw TimeoutException('slow'));
+        expect(ModOps.install(page, target()), refused("GitHub didn't answer in time."));
+      });
+
       test("the latest release's link for this platform wins", () async {
         serveTuf(platform: {'macos': 'https://cdn/tp-mac.zip', 'windows': 'https://cdn/w.zip'});
         await ModOps.install(page, target());
@@ -200,7 +241,7 @@ void main() {
         // No Linux link: the listed one, resolved as before.
         serveTuf(platform: {'macos': 'https://cdn/tp-mac.zip'}, assets: ['TP.zip']);
         await ModOps.install(page, target(platform: 'linux'));
-        expect(requested.last.toString(), 'https://dl/TP.zip');
+        expect(requested.last.toString(), '$dl/TP.zip');
       });
 
       test("TUF's detail being down falls back to the listed link", () async {

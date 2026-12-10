@@ -125,8 +125,9 @@ function gotState(s) {
   }
 }
 
+// Resolves once the new state is in.
 function refresh() {
-  request('state').then((r) => {
+  const state = request('state').then((r) => {
     gotState(r.ok ? r.data : null);
     S.stateError = r.ok ? null : r.error;
     // First run, or no game: open on the Loader tab.
@@ -146,6 +147,7 @@ function refresh() {
       render();
     });
   }
+  return state;
 }
 
 // Keeps the list it has while a new one loads.
@@ -185,6 +187,7 @@ async function runJob(op, args, key) {
   const r = await request(op, args);
   if (!r.ok) {
     S.job = null;
+    S.then = null; // a switch that never ran must not install later
     S.notice = r.error === 'busy' ? t('busy') : r.error;
     render();
   }
@@ -198,15 +201,22 @@ function jobEvent(m) {
   else if (m.event === 'done') {
     j.code = m.code;
     j.progress = null;
-    refresh();
+    const state = refresh();
     if (j.op.startsWith('loader')) {
       loadCatalog(); // which mods need another loader has changed
       const next = S.then;
       S.then = null;
+      // Exit code 0 isn't proof of the switch: install only once the game
+      // reads as on MelonLoader. Otherwise the switch's log stays as it is.
       if (next && j.code === 0) {
-        S.panel = j;
-        S.job = null;
-        next();
+        state.then(() => {
+          if (S.state?.loader !== 'melonLoader' || busy()) return;
+          if (S.job === j) {
+            S.panel = j;
+            S.job = null;
+          }
+          next();
+        });
       }
       return; // its panel stays until Done
     }
@@ -355,7 +365,7 @@ function drawBrowse() {
 }
 
 // Name, version and one line of details; the rest is on the mod's card,
-// which a click on the row (not its buttons) or Enter opens.
+// which a click on the row (not its buttons), Enter or Space opens.
 function browseRow(e, mine, isOff) {
   const meta = [
     e.author && t('by', { name: e.author }),
@@ -366,7 +376,11 @@ function browseRow(e, mine, isOff) {
     class: rowClass(e.slug),
     'data-card': e.slug,
     tabindex: 0,
-    onkeydown: (ev) => { if (ev.target === ev.currentTarget && ev.key === 'Enter') toggleCard(e.slug); },
+    onkeydown: (ev) => {
+      if (ev.target !== ev.currentTarget || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+      ev.preventDefault();
+      toggleCard(e.slug);
+    },
   },
   h('div', { class: 'grow' },
     h('div', { class: 'ell' }, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),

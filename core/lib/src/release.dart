@@ -36,17 +36,23 @@ class GithubRelease {
     if (resp.statusCode >= 400) {
       throw HttpException('HTTP ${resp.statusCode}', uri: uri);
     }
-    final j = jsonDecode(resp.body) as Map<String, dynamic>;
-    final assets =
-        ((j['assets'] as List?) ?? const []).cast<Map<String, dynamic>>();
-    return GithubRelease(j['tag_name'] as String, {
-      for (final a in assets)
-        a['name'] as String: a['browser_download_url'] as String,
-    }, digests: {
-      for (final a in assets)
-        if (a['digest'] case final String d when d.startsWith('sha256:'))
-          a['browser_download_url'] as String: d.substring(7).toLowerCase(),
-    });
+    // Anything but a release is a FormatException, never a TypeError.
+    final j = jsonDecode(resp.body);
+    if (j case {'tag_name': final String tag} when j['assets'] is List?) {
+      final assets = [
+        for (final a in (j['assets'] as List?) ?? const [])
+          if (a case {'name': final String n, 'browser_download_url': final String u})
+            (n, u, a['digest']),
+      ];
+      return GithubRelease(tag, {
+        for (final (n, u, _) in assets) n: u,
+      }, digests: {
+        for (final (_, u, d) in assets)
+          if (d case final String d when d.startsWith('sha256:'))
+            u: d.substring(7).toLowerCase(),
+      });
+    }
+    throw FormatException('Not a GitHub release', uri);
   }
 
   /// This platform's GUI download (the macOS .zip or the Linux .tar.gz), or
