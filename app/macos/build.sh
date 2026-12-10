@@ -45,5 +45,6 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$set" -o "$app/Contents/Resources/AppIcon.icns"
 
+codesign --force -s - "$app/Contents/Helpers/final"   # lipo output is unsigned; Helpers/ is not covered by --deep
 codesign --force --deep -s - "$app"
 echo "built $app ($version)"
