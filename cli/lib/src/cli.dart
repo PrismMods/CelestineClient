@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:amm_core/amm_core.dart';
 import 'package:args/args.dart';
+import 'package:path/path.dart' as p;
 
 import 'backend/jobs.dart';
 import 'backend/server.dart';
@@ -96,7 +97,7 @@ ArgParser _parser() {
     ..addCommand('revert', cmd())
     ..addCommand('pending', cmd(['wait', 'restart']))
     ..addCommand('failed', cmd())
-    ..addCommand('update', cmd())
+    ..addCommand('update', cmd(['gui-only', 'relaunch'])..addOption('wait-pid'))
     ..addCommand('auto-update', cmd())
     ..addCommand('tui', cmd())
     ..addCommand('backend', cmd())
@@ -212,7 +213,12 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
         wait: cmd['wait'] as bool,
         restart: cmd['restart'] as bool,
       ),
-      'update' => update(c),
+      'update' => update(
+        c,
+        guiOnly: cmd['gui-only'] as bool,
+        waitPid: int.tryParse(cmd['wait-pid'] as String? ?? ''),
+        relaunch: cmd['relaunch'] as bool,
+      ),
       'auto-update' => setAutoUpdate(c, cmd.rest.firstOrNull),
       'tui' => runTui(c),
       'backend' => serve(
@@ -220,6 +226,15 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
         stdout.writeln,
         makeCtx: (o) => Ctx(out: o, yes: true, catalog: catalog),
         jobs: jobs,
+        onHello: () {
+          if (Platform.isLinux) {
+            LinuxBundle.maintain(p.dirname(Platform.resolvedExecutable));
+          }
+        },
+        exit: () async {
+          await stdout.flush();
+          exit(0);
+        },
       ),
       _ => usageError('Unknown command "$name".'),
     };

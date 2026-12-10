@@ -18,3 +18,6 @@ Map<String, Object?> reply(int id, {Object? data, String? error}) => {
 /// The first event the backend sends.
 Map<String, Object?> hello() =>
     event('hello', {'version': appVersion, 'protocol': protocolVersion});
+
+/// A job sets this to end the backend once `serve` has sent its `done`.
+bool quitAfterJob = false;

@@ -23,6 +23,19 @@ Future<GameFacts> _game(Ctx c) async {
 }
 
 final Map<String, Query> queries = {
+  // GitHub being unreachable is not an error: there is just nothing newer.
+  'checkUpdate': (c, _) async {
+    try {
+      final tag = (await GithubRelease.latest()).tag;
+      return {
+        'current': appVersion,
+        'latest': tag.replaceFirst(RegExp('^v'), ''),
+        'newer': isNewerVersion(tag, appVersion),
+      };
+    } catch (_) {
+      return {'current': appVersion, 'newer': false};
+    }
+  },
   'state': (c, _) async {
     final f = await c.facts();
     return {

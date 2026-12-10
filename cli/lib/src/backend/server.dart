@@ -17,9 +17,12 @@ Future<int> serve(
   void Function(String line) output, {
   required Ctx Function(Out out) makeCtx,
   Map<String, Job> jobs = const {},
+  void Function()? onHello,
+  Future<void> Function()? exit,
 }) async {
   void write(Map<String, Object?> m) => output(jsonEncode(m));
   write(hello());
+  onHello?.call();
   Future<void>? running;
 
   void startJob(int id, Job job, Map<String, Object?> args) {
@@ -33,6 +36,7 @@ Future<int> serve(
       }
       write(event('done', {'job': id, 'code': code}));
       running = null;
+      if (quitAfterJob) await exit?.call();
     }();
   }
 

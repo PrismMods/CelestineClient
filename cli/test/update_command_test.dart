@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
+import 'package:amm/src/backend/protocol.dart';
 import 'package:amm/src/config.dart';
 import 'package:amm/src/gui_launch.dart';
 import 'package:amm/src/update_command.dart';
@@ -295,6 +296,132 @@ void main() {
       expect(env.sink.toString(), isNot(contains('GUI')));
     },
   );
+
+  test('new layout passes the allow-list', () {
+    final dir = Directory('${env.tmp.path}/app')..createSync();
+    for (final n in [
+      'adofai_mod_installer',
+      'final-window',
+      'final',
+      'icon.png',
+    ]) {
+      File('${dir.path}/$n').createSync();
+    }
+    for (final n in ['web', 'data', 'lib']) {
+      Directory('${dir.path}/$n').createSync();
+    }
+    expect(foreignFiles(dir.path), isEmpty);
+    File('${dir.path}/save.dat').createSync();
+    File('${dir.path}/amm').createSync();
+    expect(foreignFiles(dir.path), unorderedEquals(['save.dat', 'amm']));
+  });
+
+  test('wait-pid proceeds after the pid exits', () async {
+    final old = pidAlive;
+    addTearDown(() => pidAlive = old);
+    var polls = 0;
+    pidAlive = (pid) => pid == 42 && ++polls < 3;
+    expect(await waitForPid(42, poll: const Duration(milliseconds: 1)), isTrue);
+    expect(polls, 3);
+  });
+
+  test('wait-pid gives up after the timeout', () async {
+    final old = pidAlive;
+    addTearDown(() => pidAlive = old);
+    pidAlive = (_) => true;
+    expect(
+      await waitForPid(
+        1,
+        timeout: const Duration(milliseconds: 20),
+        poll: const Duration(milliseconds: 5),
+      ),
+      isFalse,
+    );
+  });
+
+  test('--gui-only leaves amm alone', () async {
+    release('v99.0.0', {ammAsset()!: utf8.encode(runs)});
+    expect(await update(env.ctx(), guiOnly: true), 0);
+    expect(bin.readAsStringSync(), 'old');
+  });
+
+  test('--wait-pid waits before swapping', () async {
+    final old = pidAlive;
+    addTearDown(() => pidAlive = old);
+    var asked = 0;
+    pidAlive = (_) => ++asked < 2;
+    release('v99.0.0', {});
+    expect(await update(env.ctx(), guiOnly: true, waitPid: 7), 0);
+    expect(asked, 2);
+  });
+
+  test('--relaunch opens the swapped GUI app', () async {
+    final apps = '${env.tmp.path}/Apps';
+    final mine = '$apps/My GUI.app';
+    plist(mine, id, '1.0.0');
+    final src = '${env.tmp.path}/src/adofai_mod_installer.app';
+    plist(src, id, '99.0.0');
+    final zip = '${env.tmp.path}/gui.zip';
+    Process.runSync('ditto', ['-c', '-k', '--keepParent', src, zip]);
+    release('v99.0.0', {'Installer-macos.zip': File(zip).readAsBytesSync()});
+    final old = spawn;
+    addTearDown(() => spawn = old);
+    final started = <List<String>>[];
+    spawn = (exe, args) async => started.add([exe, ...args]);
+    expect(await update(env.ctx(), guiOnly: true, relaunch: true), 0);
+    expect(started, [
+      ['open', mine],
+    ]);
+  }, skip: notMac);
+
+  test('linux swap skipped without webkit', () async {
+    final mine = '${env.tmp.path}/opt/GUI';
+    linuxGui(mine, '1.0.0', 'old');
+    menuEntry(mine);
+    release('v99.0.0', {
+      'Installer-linux.tar.gz': [0],
+    });
+    final old = webKitPresent;
+    addTearDown(() => webKitPresent = old);
+    webKitPresent = () => false;
+    expect(await update(env.ctx(), guiOnly: true), 1);
+    expect(File('$mine/data/old').existsSync(), isTrue);
+    expect(env.sink.toString(), contains('Install WebKitGTK 4.1 first'));
+  }, skip: notLinux);
+
+  test('the update job copies the binary and starts it detached', () async {
+    final old = spawn;
+    addTearDown(() => spawn = old);
+    final started = <List<String>>[];
+    spawn = (exe, args) async => started.add([exe, ...args]);
+    quitAfterJob = false;
+    expect(await startGuiUpdate(env.ctx(), shellPid: '123'), 0);
+    expect(quitAfterJob, isTrue);
+    quitAfterJob = false;
+    final copy = '${Directory.systemTemp.path}/final-update-bin';
+    addTearDown(() => File(copy).deleteSync());
+    expect(File(copy).readAsStringSync(), 'old');
+    expect(started.single, [
+      copy,
+      'update',
+      '--gui-only',
+      '--wait-pid',
+      '123',
+      '--relaunch',
+      '-y',
+    ]);
+    started.clear();
+    expect(await startGuiUpdate(env.ctx()), 0);
+    quitAfterJob = false;
+    expect(started.single, isNot(contains('--wait-pid')));
+  });
+
+  test('the update job does not quit when the copy fails', () async {
+    ammExecutable = () => '${env.tmp.path}/missing';
+    quitAfterJob = false;
+    expect(await startGuiUpdate(env.ctx()), 1);
+    expect(quitAfterJob, isFalse);
+  });
 
   group('autoUpdate', () {
     late DateTime now;

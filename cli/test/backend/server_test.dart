@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:amm/src/backend/protocol.dart';
 import 'package:amm/src/backend/server.dart';
 import 'package:amm/src/config.dart';
 import 'package:amm/src/context.dart';
@@ -31,6 +32,42 @@ void main() {
 
   String req(int id, String op, [Map<String, Object?> args = const {}]) =>
       jsonEncode({'v': 1, 'id': id, 'op': op, 'args': args});
+
+  test('onHello runs after hello; exit runs after done', () async {
+    final seen = <String>[];
+    final out = <String>[];
+    final code = await serve(
+      Stream.value(jsonEncode({'v': 1, 'id': 1, 'op': 'bye', 'args': {}})),
+      (l) {
+        out.add(l);
+        seen.add(jsonDecode(l)['event'] as String? ?? 'reply');
+      },
+      makeCtx: (o) => env.ctx(),
+      jobs: {
+        'bye': (c, a) async {
+          quitAfterJob = true;
+          return 0;
+        },
+      },
+      onHello: () => seen.add('onHello'),
+      exit: () async => seen.add('exit'),
+    );
+    quitAfterJob = false;
+    expect(code, 0);
+    expect(seen, ['hello', 'onHello', 'reply', 'done', 'exit']);
+  });
+
+  test('exit is not called for an ordinary job', () async {
+    var exited = false;
+    await serve(
+      Stream.value(jsonEncode({'v': 1, 'id': 1, 'op': 'w', 'args': {}})),
+      (_) {},
+      makeCtx: (o) => env.ctx(),
+      jobs: {'w': (c, a) async => 0},
+      exit: () async => exited = true,
+    );
+    expect(exited, isFalse);
+  });
 
   test('hello comes first, EOF returns 0', () async {
     final (code, out) = await run([]);

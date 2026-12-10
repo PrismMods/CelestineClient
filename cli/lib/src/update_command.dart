@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:amm_core/amm_core.dart';
 import 'package:path/path.dart' as p;
 
+import 'backend/protocol.dart';
 import 'context.dart';
 
 /// The binary `final update` replaces; tests point it elsewhere.
@@ -29,8 +30,48 @@ const guiBundleId = 'com.sbrothers.adofaiModInstaller';
 const _linuxAppId = 'com.sbrothers.adofai_mod_installer';
 const guiLinuxExe = 'adofai_mod_installer';
 
-/// What the Linux release tarball's folder holds.
-const _linuxBundle = {guiLinuxExe, 'lib', 'data', 'icon.png'};
+/// What the Linux release tarball's folder holds (`lib` and `data` are the
+/// old Flutter app's, and `data` keeps the version stub).
+const _linuxBundle = {
+  guiLinuxExe,
+  'final-window',
+  'final',
+  'web',
+  'icon.png',
+  'data',
+  'lib',
+};
+
+/// What in the Linux folder [app] is not the app's own.
+List<String> foreignFiles(String app) => [
+  for (final e in Directory(app).listSync())
+    if (!_linuxBundle.contains(p.basename(e.path))) p.basename(e.path),
+];
+
+/// Whether WebKitGTK 4.1 is installed; tests set it.
+bool Function() webKitPresent = () => LinuxBundle.hasWebKit();
+
+/// Starts [exe] and leaves it running; tests set it.
+Future<void> Function(String exe, List<String> args) spawn = (exe, args) =>
+    Process.start(exe, args, mode: ProcessStartMode.detached);
+
+/// Whether process [pid] still runs; tests set it.
+bool Function(int pid) pidAlive = (pid) =>
+    Process.runSync('kill', ['-0', '$pid']).exitCode == 0;
+
+/// Waits up to [timeout] for [pid] to exit; false if it never did.
+Future<bool> waitForPid(
+  int pid, {
+  Duration timeout = const Duration(seconds: 30),
+  Duration poll = const Duration(milliseconds: 200),
+}) async {
+  final end = DateTime.now().add(timeout);
+  while (pidAlive(pid)) {
+    if (DateTime.now().isAfter(end)) return false;
+    await Future<void>.delayed(poll);
+  }
+  return true;
+}
 
 /// This machine's amm release asset, or null when there is none.
 String? ammAsset() => switch (Abi.current()) {
@@ -56,7 +97,45 @@ const autoUpdateEvery = Duration(days: 1);
 /// `final update`: replaces this amm (the CLI and the TUI are one program) and
 /// any GUI app (in an Applications folder, or the Linux copy behind its menu
 /// entry) with the latest release.
-Future<int> update(Ctx c) async => (await runUpdate(c)).code;
+///
+/// [guiOnly] leaves amm alone (the GUI's backend is updated with the app);
+/// [waitPid] first waits for that process (the GUI) to quit; [relaunch] opens
+/// the GUI again once it was replaced.
+Future<int> update(
+  Ctx c, {
+  bool guiOnly = false,
+  int? waitPid,
+  bool relaunch = false,
+}) async => (await runUpdate(
+  c,
+  guiOnly: guiOnly,
+  waitPid: waitPid,
+  relaunch: relaunch,
+)).code;
+
+/// The backend's `update` job: copies this binary aside and starts the copy
+/// to swap the GUI once the GUI has quit (it can't replace the app it is
+/// running from). Flags [quitAfterJob] so `serve` ends the process, which
+/// ends the GUI, right after it has sent `done`.
+Future<int> startGuiUpdate(Ctx c, {String? shellPid}) async {
+  try {
+    final copy = File(p.join(Directory.systemTemp.path, 'final-update-bin'));
+    File(ammExecutable()).copySync(copy.path);
+    await Process.run('chmod', ['755', copy.path]);
+    await spawn(copy.path, [
+      'update',
+      '--gui-only',
+      if (shellPid != null) ...['--wait-pid', shellPid],
+      '--relaunch',
+      '-y',
+    ]);
+  } catch (e) {
+    c.out.log(LogLevel.error, "Couldn't start the update: $e");
+    return 1;
+  }
+  quitAfterJob = true;
+  return 0;
+}
 
 /// [update], also saying whether amm itself was replaced (a running TUI is
 /// then the old version). [auto] keeps quiet about what is current and skips
@@ -65,6 +144,9 @@ Future<({int code, bool replacedAmm})> runUpdate(
   Ctx c, {
   GithubRelease? release,
   bool auto = false,
+  bool guiOnly = false,
+  int? waitPid,
+  bool relaunch = false,
 }) async {
   final GithubRelease r;
   try {
@@ -74,10 +156,23 @@ Future<({int code, bool replacedAmm})> runUpdate(
     return (code: 1, replacedAmm: false);
   }
   final to = r.tag.replaceFirst(RegExp('^v'), '');
-  final cli = await _updateCli(c, r, to, auto: auto);
+  final cli = guiOnly ? null : await _updateCli(c, r, to, auto: auto);
   var ok = cli != false;
+  if (waitPid != null) await waitForPid(waitPid);
+  final swapped = <String>[];
   for (final app in guiApps()) {
-    ok &= await _updateGui(c, r, to, app, auto: auto);
+    ok &= await _updateGui(c, r, to, app, auto: auto, swapped: swapped);
+  }
+  if (relaunch) {
+    for (final app in swapped) {
+      try {
+        await (Platform.isMacOS
+            ? spawn('open', [app])
+            : spawn(p.join(app, guiLinuxExe), []));
+      } catch (e) {
+        c.out.log(LogLevel.error, "Couldn't reopen the GUI: $e");
+      }
+    }
   }
   return (code: ok ? 0 : 1, replacedAmm: cli == true);
 }
@@ -295,6 +390,7 @@ Future<bool> _updateGui(
   String to,
   String app, {
   bool auto = false,
+  List<String>? swapped,
 }) async {
   final from = _guiVersion(app) ?? '?';
   if (!isNewerVersion(r.tag, from)) {
@@ -304,6 +400,14 @@ Future<bool> _updateGui(
   final url = r.guiAsset;
   if (url == null) {
     c.out.log(LogLevel.error, 'Release ${r.tag} has no GUI for this system.');
+    return false;
+  }
+  if (Platform.isLinux && !webKitPresent()) {
+    c.out.log(
+      LogLevel.error,
+      'Not updating the GUI ($app): Install WebKitGTK 4.1 first '
+      '(libwebkit2gtk-4.1).',
+    );
     return false;
   }
   final exe = Platform.isMacOS ? '$app/Contents/MacOS/' : '$app/$guiLinuxExe';
@@ -319,10 +423,7 @@ Future<bool> _updateGui(
   // The menu entry can point at a folder the user shares with other files;
   // the swap below replaces the whole folder, so only touch the app's own.
   if (Platform.isLinux) {
-    final extra = [
-      for (final e in Directory(app).listSync())
-        if (!_linuxBundle.contains(p.basename(e.path))) p.basename(e.path),
-    ];
+    final extra = foreignFiles(app);
     if (extra.isNotEmpty) {
       c.out.log(
         LogLevel.error,
@@ -368,6 +469,7 @@ Future<bool> _updateGui(
   } finally {
     if (work.existsSync()) work.deleteSync(recursive: true);
   }
+  swapped?.add(app);
   c.out.log(LogLevel.ok, 'Updated the GUI $from → $to ($app)');
   return true;
 }

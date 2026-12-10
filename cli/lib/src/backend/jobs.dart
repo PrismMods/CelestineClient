@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:amm_core/amm_core.dart';
 
 import '../context.dart';
@@ -6,6 +8,7 @@ import '../loader_commands.dart';
 import '../mod_commands.dart';
 import '../msg.dart';
 import '../pending_commands.dart';
+import '../update_command.dart';
 import 'server.dart';
 
 /// An argument that is missing or the wrong type.
@@ -152,6 +155,10 @@ final Map<String, Job> jobs = {
   'modOn': _job((c, a) => restore(c, _str(a, 'key'))),
   'revert': _job(
     (c, a) => revert(c, a['id'] is int ? '${a['id']}' : _str(a, 'id')),
+  ),
+  'update': _job(
+    (c, a) =>
+        startGuiUpdate(c, shellPid: Platform.environment['FINAL_SHELL_PID']),
   ),
   'pendingApply': _job(
     (c, a) => pending(c, 'apply', restart: _optBool(a, 'restart') ?? false),

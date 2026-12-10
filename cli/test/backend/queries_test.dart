@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:amm/src/backend/server.dart';
 import 'package:amm_core/amm_core.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 import '../helpers.dart';
@@ -26,6 +28,24 @@ void main() {
     expect(out[0]['event'], 'hello');
     return out[1];
   }
+
+  test('checkUpdate reports the latest release', () async {
+    httpClient = MockClient(
+      (_) async => http.Response('{"tag_name":"v99.0.0","assets":[]}', 200),
+    );
+    expect((await ask('checkUpdate'))['data'], {
+      'current': appVersion,
+      'latest': '99.0.0',
+      'newer': true,
+    });
+  });
+
+  test('checkUpdate answers ok when GitHub is unreachable', () async {
+    httpClient = MockClient((_) async => http.Response('', 500));
+    final r = await ask('checkUpdate');
+    expect(r['ok'], true);
+    expect(r['data'], {'current': appVersion, 'newer': false});
+  });
 
   test('state reports a missing game', () async {
     final r = await ask('state', facts: env.facts(found: false));
