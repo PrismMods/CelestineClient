@@ -105,3 +105,33 @@ test('502 when discord fails or throws, without leaking its text', async () => {
   const t = await handle(post(gz(goodBody)), env(), async () => { throw new Error('boom'); });
   assert.equal(t.status, 502);
 });
+
+test('413 when a small gzip inflates past the decompressed cap', async () => {
+  const r = await handle(post(gz({ meta: goodBody.meta, logs: { a: 'x'.repeat(100000) } })), env(), fetch,
+    { decompressed: 50000 });
+  assert.equal(r.status, 413);
+});
+
+test('413 for a streamed body with no content-length over the body cap', async () => {
+  let pulled = 0;
+  const body = new ReadableStream({
+    pull(c) { pulled++; c.enqueue(new Uint8Array(1000)); if (pulled > 1000) c.close(); },
+  });
+  const req = new Request('https://x.test/report', { method: 'POST', body, duplex: 'half' });
+  const r = await handle(req, env(), fetch, { body: 5000 });
+  assert.equal(r.status, 413);
+  assert.ok(pulled < 20);
+});
+
+test('attachment falls back to the gzip over the file limit', async () => {
+  const { f, calls } = hook();
+  await handle(post(gz(goodBody)), env(), f, { file: 10 });
+  const file = calls[0].init.body.get('files[0]');
+  assert.match(file.name, /^report-[a-z2-7]{8}\.json\.gz$/);
+  assert.equal(file.type, 'application/gzip');
+});
+
+test('405 carries Allow: POST', async () => {
+  const r = await handle(new Request('https://x.test/report'), env());
+  assert.equal(r.headers.get('allow'), 'POST');
+});

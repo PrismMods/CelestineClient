@@ -1,6 +1,4 @@
-const MAX_BODY = 5 * 1024 * 1024;
-const MAX_JSON = 64 * 1024 * 1024; // zip-bomb guard on the decompressed size
-const FILE_LIMIT = 9 * 1024 * 1024;
+const LIMITS = { body: 5 * 1024 * 1024, decompressed: 16 * 1024 * 1024, file: 9 * 1024 * 1024 };
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 
 const reply = (status, body = {}) =>
@@ -17,39 +15,60 @@ const field = (name, v) => ({
   inline: true,
 });
 
-async function gunzip(bytes) {
-  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+class TooBig extends Error {}
+
+// Read a stream into one Uint8Array, cancelling as soon as it passes max.
+async function readCapped(stream, max) {
+  const reader = stream.getReader();
   const parts = [];
   let n = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     n += value.length;
-    if (n > MAX_JSON) throw new Error('too big');
+    if (n > max) {
+      await reader.cancel().catch(() => {});
+      throw new TooBig();
+    }
     parts.push(value);
   }
-  return new Blob(parts);
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
 }
 
-export async function handle(request, env, fetchImpl = fetch) {
-  if (request.method !== 'POST' || new URL(request.url).pathname !== '/report') return reply(405);
+export async function handle(request, env, fetchImpl = fetch, limits = {}) {
+  const lim = { ...LIMITS, ...limits };
+  if (request.method !== 'POST' || new URL(request.url).pathname !== '/report')
+    return new Response(null, { status: 405, headers: { allow: 'POST' } });
 
-  const declared = Number(request.headers.get('content-length'));
-  if (declared > MAX_BODY) return reply(413);
-  const gzBytes = new Uint8Array(await request.arrayBuffer());
-  if (gzBytes.length > MAX_BODY) return reply(413);
+  if (Number(request.headers.get('content-length')) > lim.body) return reply(413);
+  let gzBytes;
+  try {
+    gzBytes = request.body ? await readCapped(request.body, lim.body) : new Uint8Array(0);
+  } catch (e) {
+    if (e instanceof TooBig) return reply(413);
+    return reply(400);
+  }
 
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (!(await env.LIMITER.limit({ key: ip })).success) return reply(429);
 
   let json, data;
   try {
-    json = await gunzip(gzBytes);
-    data = JSON.parse(await json.text());
+    json = await readCapped(
+      new Blob([gzBytes]).stream().pipeThrough(new DecompressionStream('gzip')), lim.decompressed);
+  } catch (e) {
+    return reply(e instanceof TooBig ? 413 : 400);
+  }
+  try {
+    data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(json));
   } catch {
     return reply(400);
   }
-  const { meta, logs } = data ?? {};
+  if (!isObj(data)) return reply(400);
+  const { meta, logs } = data;
   if (!isObj(meta) || !str(meta.final) || !str(meta.os) || !isObj(logs)) return reply(400);
 
   const id = newId();
@@ -70,7 +89,7 @@ export async function handle(request, env, fetchImpl = fetch) {
   };
   const form = new FormData();
   form.set('payload_json', JSON.stringify(payload));
-  if (json.size > FILE_LIMIT) {
+  if (json.length > lim.file) {
     form.set('files[0]', new Blob([gzBytes], { type: 'application/gzip' }), `report-${id}.json.gz`);
   } else {
     form.set('files[0]', new Blob([json], { type: 'application/json' }), `report-${id}.json`);
