@@ -1,7 +1,9 @@
 'use strict';
 // Loaded only with ?mock: a fake backend so every screen renders in a plain
 // browser. ?mock=fresh (no loader), ?mock=arm64 (no loader, arm64 slice
-// gone), ?mock=nogame, ?mock=offline (the catalog fails).
+// gone), ?mock=nogame, ?mock=offline (the catalog fails), ?mock=closes (the
+// game closes after 8 s, so the queued change applies by itself),
+// ?mock=queued (the game is closed and a change is still queued).
 
 (() => {
   const mode = new URLSearchParams(location.search).get('mock');
@@ -21,7 +23,7 @@
     major: 3,
     loader: fresh ? 'none' : 'melonLoader',
     method: 'ml',
-    gameRunning: !fresh && mode !== 'nogame',
+    gameRunning: !fresh && mode !== 'nogame' && mode !== 'queued',
     pendingCount: 1,
     current: fresh ? null : 'ml',
     methods: ['ml', 'native', 'rosetta'],
@@ -83,7 +85,8 @@
     id: String(1765380000000000 + ++tx), description, created: new Date().toISOString(), status: 'committed',
   });
 
-  let pending = state.gameRunning ? [{ command: 'install', args: ['keyviewer'] }] : [];
+  let pending = state.gameRunning || mode === 'queued' ? [{ command: 'install', args: ['keyviewer'] }] : [];
+  if (mode === 'closes') setTimeout(() => { state.gameRunning = false; }, 8000);
 
   const failed = {
     problems: [{ mod: 'Sapphire', message: 'could not load dependency PrismLib (see MelonLoader/Latest.log)' }],

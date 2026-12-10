@@ -97,9 +97,33 @@ window.amm = {
   },
 };
 
+// Changes queued while ADOFAI runs apply once it closes (R30): while both
+// hold, re-read the state every 3 s; once it is seen closed with changes
+// still queued and no job running, apply them. The "Apply now" beside the
+// queue is the fallback.
+let watching = 0;
+function gotState(s) {
+  const wasRunning = S.state?.gameRunning;
+  S.state = s;
+  const queued = s?.pendingCount > 0;
+  if (wasRunning && s && !s.gameRunning && queued && !busy()) {
+    runJob('pendingApply', { restart: false }, 'apply');
+  }
+  if (s?.gameRunning && queued) {
+    watching ||= setInterval(() => request('state').then((r) => {
+      if (!r.ok) return;
+      gotState(r.data);
+      render();
+    }), 3000);
+  } else {
+    clearInterval(watching);
+    watching = 0;
+  }
+}
+
 function refresh() {
   request('state').then((r) => {
-    S.state = r.ok ? r.data : null;
+    gotState(r.ok ? r.data : null);
     S.stateError = r.ok ? null : r.error;
     // First run, or no game: open on the Loader tab.
     if (!S.tabPicked && (!r.ok || !r.data.found || r.data.loader === 'none')) S.tab = 'loader';
@@ -406,7 +430,10 @@ function drawInstalled() {
       on.length + off.length === 0 && dim(t('noMods'))),
 
     S.queue.length > 0 && [
-      label(t('queued', { n: S.queue.length })),
+      h('div', { class: 'labelrow' },
+        label(t('queued', { n: S.queue.length })),
+        S.state && !S.state.gameRunning &&
+          slot('apply', btn(t('applyQueued'), () => runJob('pendingApply', { restart: false }, 'apply'), 'small'))),
       h('div', { class: 'list' }, S.queue.map((o) => h('div', { class: 'dim' }, queuedText(o, off)))),
     ],
 
