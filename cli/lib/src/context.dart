@@ -36,10 +36,15 @@ class Ctx {
        runScript = runScript ?? ScriptRunner.run,
        catalog = catalog ?? Catalog.load;
 
-  Ctx copyWith({Out? out, bool? yes, bool? moveMods}) => Ctx(
+  Ctx copyWith({
+    Out? out,
+    bool? yes,
+    bool? moveMods,
+    Future<GameFacts> Function()? facts,
+  }) => Ctx(
     out: out ?? this.out,
     config: config,
-    facts: facts,
+    facts: facts ?? this.facts,
     runScript: runScript,
     catalog: catalog,
     yes: yes ?? this.yes,

@@ -50,21 +50,23 @@ Job _job(Future<int> Function(Ctx c, Map<String, Object?> a) body) =>
       }
     };
 
-/// Says the first key, runs [run], then says the second or third by its exit
-/// code.
+/// Says the first key, runs [run], then reads the game again: [ok] when
+/// [landed] holds, [failed] on a non-zero code, nothing when the command
+/// finished without the change (it printed what to do next).
 Future<int> _announced(
   Ctx c,
   String loader,
   (Msg, Msg, Msg) keys,
+  bool Function(GameFacts) landed,
   Future<int> Function() run,
 ) async {
   final name = {'name': loader};
   c.out.say(LogLevel.info, keys.$1, name);
   final code = await run();
-  if (code == 0) {
-    c.out.say(LogLevel.ok, keys.$2, name);
-  } else {
+  if (code != 0) {
     c.out.say(LogLevel.error, keys.$3, name);
+  } else if (landed(await c.facts())) {
+    c.out.say(LogLevel.ok, keys.$2, name);
   }
   return code;
 }
@@ -81,22 +83,25 @@ Future<int> _loaderInstall(
   if (f.found) {
     // A plain install over a loader only prints the status.
     if (!re && f.loader != LoaderKind.none) {
-      c.out.say(
-        LogLevel.info,
-        f.loader == LoaderKind.melonLoader ? Msg.skipMelon : Msg.skipUmm,
-      );
-      return 0;
+      final melon = f.loader == LoaderKind.melonLoader;
+      c.out.say(LogLevel.info, melon ? Msg.skipMelon : Msg.skipUmm);
+      final code = await install(cc, method: m);
+      // The old GUI pointed Steam at the helper again over an existing one.
+      if (code == 0 && melon) await applyLaunchOptions(c, f);
+      return code;
     }
     if (InstallScripts.install(m, os: f.os, gamePath: f.gamePath) == null) {
       c.out.say(LogLevel.error, Msg.unsupported, {'name': name});
       return 1;
     }
   }
-  return _announced(c, name, (
-    Msg.installing,
-    Msg.installed,
-    Msg.installFailed,
-  ), () => re ? reinstall(cc, method: m) : install(cc, method: m));
+  return _announced(
+    c,
+    name,
+    (Msg.installing, Msg.installed, Msg.installFailed),
+    (f) => f.loader != LoaderKind.none,
+    () => re ? reinstall(cc, method: m) : install(cc, method: m),
+  );
 }
 
 Future<int> _loaderUninstall(Ctx c, Map<String, Object?> a) async {
@@ -108,11 +113,13 @@ Future<int> _loaderUninstall(Ctx c, Map<String, Object?> a) async {
     c.out.say(LogLevel.error, Msg.unsupported, {'name': name});
     return 1;
   }
-  return _announced(c, name, (
-    Msg.uninstalling,
-    Msg.uninstalled,
-    Msg.uninstallFailed,
-  ), () => uninstall(c));
+  return _announced(
+    c,
+    name,
+    (Msg.uninstalling, Msg.uninstalled, Msg.uninstallFailed),
+    (f) => f.loader == LoaderKind.none,
+    () => uninstall(c),
+  );
 }
 
 /// Turns a mod off: archives it. Queued while the game runs.

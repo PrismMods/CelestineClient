@@ -339,6 +339,24 @@ Future<SteamLaunchOptionsOutcome?> _editLaunchOptions(
   return o;
 }
 
+/// Points Steam's launch options at the MelonLoader helper.
+Future<void> applyLaunchOptions(Ctx c, GameFacts f) async {
+  final helper = p.join(f.gamePath, 'setup_helper.sh');
+  final o = await _editLaunchOptions(
+    c,
+    () => SteamConfig.setLaunchOptions(helper),
+  );
+  if (o == null || o.noConfig) {
+    c.out.say(LogLevel.info, Msg.launchOptionsManual);
+    c.out.log(LogLevel.detail, '"$helper" %command%');
+  } else if (o.error != null) {
+    c.out.say(LogLevel.error, Msg.launchOptionsFailed);
+    c.out.log(LogLevel.detail, o.error!);
+  } else if (o.updated > 0) {
+    c.out.say(LogLevel.ok, Msg.launchOptionsSet);
+  }
+}
+
 /// Launch options (ml), the offer to move mods between `Mods/` and
 /// `UMMMods/`, and the record update.
 Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
@@ -369,20 +387,7 @@ Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
   }
 
   if (m == Method.ml) {
-    final helper = p.join(f.gamePath, 'setup_helper.sh');
-    final o = await _editLaunchOptions(
-      c,
-      () => SteamConfig.setLaunchOptions(helper),
-    );
-    if (o == null || o.noConfig) {
-      c.out.say(LogLevel.info, Msg.launchOptionsManual);
-      c.out.log(LogLevel.detail, '"$helper" %command%');
-    } else if (o.error != null) {
-      c.out.say(LogLevel.error, Msg.launchOptionsFailed);
-      c.out.log(LogLevel.detail, o.error!);
-    } else if (o.updated > 0) {
-      c.out.say(LogLevel.ok, Msg.launchOptionsSet);
-    }
+    await applyLaunchOptions(c, f);
     move(
       'Move ${mv.names.length} UMM mod(s) from Mods/ to UMMMods/ so UMMBridge loads them?',
     );

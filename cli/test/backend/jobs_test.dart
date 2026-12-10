@@ -25,17 +25,23 @@ void main() {
     Map<String, Object?> args, {
     Catalog? catalog,
     LoaderKind loader = LoaderKind.umm,
+    LoaderKind? after,
+    bool slice = true,
   }) async {
     final out = <Map<String, dynamic>>[];
     await serve(
       Stream.value(jsonEncode({'v': 1, 'id': 1, 'op': op, 'args': args})),
       (l) => out.add(jsonDecode(l) as Map<String, dynamic>),
       makeCtx: (o) => env
-          .ctx(
-            facts: env.facts(loader: loader),
-            catalog: catalog,
-          )
-          .copyWith(out: o),
+          .ctx(catalog: catalog)
+          .copyWith(
+            out: o,
+            // The loader as it is once a script has run.
+            facts: () async => env.facts(
+              loader: env.calls.isEmpty ? loader : (after ?? loader),
+              hasArm64Slice: slice,
+            ),
+          ),
       jobs: jobs,
     );
     return out;
@@ -65,9 +71,12 @@ void main() {
   });
 
   test('loaderInstall events carry key installing', () async {
-    final o = await run('loaderInstall', {
-      'method': 'ml',
-    }, loader: LoaderKind.none);
+    final o = await run(
+      'loaderInstall',
+      {'method': 'ml'},
+      loader: LoaderKind.none,
+      after: LoaderKind.melonLoader,
+    );
     final keyed = [
       for (final m in o)
         if (m['key'] != null) m,
@@ -97,12 +106,60 @@ void main() {
   });
 
   test('loaderUninstall emits uninstalling then uninstalled', () async {
-    final o = await run('loaderUninstall', {});
+    final o = await run('loaderUninstall', {}, after: LoaderKind.none);
     final keys = [
       for (final m in o)
         if (m['key'] != null) m['key'],
     ];
     expect(keys, ['uninstalling', 'uninstalled']);
+  });
+
+  test('loaderUninstall that leaves the loader emits no uninstalled', () async {
+    final o = await run('loaderUninstall', {});
+    expect(o.where((m) => m['key'] == 'uninstalled'), isEmpty);
+    expect(o.last, containsPair('code', 0));
+  });
+
+  test('reinstall that only uninstalls emits no installed key', () async {
+    final o = await run(
+      'loaderReinstall',
+      {'method': 'ml'},
+      after: LoaderKind.none,
+      slice: false,
+    );
+    final keys = [for (final m in o) m['key']];
+    expect(keys, contains('installing'));
+    expect(keys, isNot(contains('installed')));
+    expect(keys, isNot(contains('installFailed')));
+    expect(env.calls, hasLength(1)); // the uninstall only
+    expect(o.last, containsPair('code', 0));
+  });
+
+  test(
+    'install over an existing MelonLoader re-applies launch options',
+    () async {
+      final o = await run('loaderInstall', {
+        'method': 'ml',
+      }, loader: LoaderKind.melonLoader);
+      final keys = [for (final m in o) m['key']];
+      expect(keys, contains('skipMelon'));
+      // No Steam config in the sandbox, so it falls back to the manual lines.
+      expect(keys, contains('launchOptionsManual'));
+      expect(o.any((m) => '${m['text']}'.contains('setup_helper.sh')), isTrue);
+      expect(
+        o.any((m) => '${m['text']}'.contains('Loader:')),
+        isTrue,
+        reason: 'the status lines still show',
+      );
+      expect(env.calls, isEmpty);
+    },
+  );
+
+  test('install over an existing UMM does not touch launch options', () async {
+    final o = await run('loaderInstall', {'method': 'umm'});
+    final keys = [for (final m in o) m['key']];
+    expect(keys, contains('skipUmm'));
+    expect(keys, isNot(contains('launchOptionsManual')));
   });
 
   test('moveMods false leaves UMM mods in Mods/', () async {
