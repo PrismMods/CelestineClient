@@ -160,9 +160,16 @@ Mockup: `.superpowers/brainstorm/59491-1796863352/content/visual-style-v3.html`
     (`platformDownloadUrls`) when there is one, and a GitHub release page
     becomes that release's .zip (the one naming this platform, else the
     first).
-- **Mod rows:** name, version, source tag (mods.json, modlist.org, TUF), summary,
-  and an action (Install, Update, or Installed in green). Beta and branch builds
+- **Mod rows:** name, version, "by <author> · N downloads · Needs X", and an
+  action (Install, Update, or Installed in green). Beta and branch builds
   from modlist.org are selectable on the row.
+- **Mod card** (owner, 2026-12-10): a click on a row (not its buttons) opens a
+  floating card under it, or above it when it would run off the bottom: name
+  and version, the full summary, author, downloads, categories, needs, every
+  catalog that lists it ("mods.json · modlist.org · TUF"), and the project
+  and TUF pages when there are some. Flat like the rows (panel colour, 1px
+  line, no shadow). Escape, a click outside, or the same row again closes it;
+  one at a time. On Installed, a click on a mod's name opens its card.
 
 ### Installed
 - **Failed-mods alert:** shown only when the last launch's loader log reports

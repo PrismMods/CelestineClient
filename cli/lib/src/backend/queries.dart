@@ -105,6 +105,7 @@ final Map<String, Query> queries = {
             'source': e.source.label,
             'sources': [for (final s in e.sources) s.label],
             'tufPage': e.tuf?.page,
+            'project': e.project,
             'downloads': e.downloads,
             'categories': e.categories,
             'needs': e.dependencies,

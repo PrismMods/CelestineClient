@@ -68,6 +68,13 @@ const STRINGS = {
     otherBuilds: 'Other builds',
     stable: 'Stable',
     noBuilds: 'No other builds',
+    cardAuthor: 'Author',
+    cardDownloads: 'Downloads',
+    cardCategories: 'Categories',
+    cardNeeds: 'Needs',
+    cardSources: 'Listed on',
+    projectPage: 'Project page',
+    tufPage: 'TUF page',
 
     // Installed
     installedCount: 'Installed · {n}',
@@ -226,6 +233,13 @@ const STRINGS = {
     otherBuilds: '다른 빌드',
     stable: '안정 버전',
     noBuilds: '다른 빌드 없음',
+    cardAuthor: '제작자',
+    cardDownloads: '다운로드',
+    cardCategories: '카테고리',
+    cardNeeds: '필요',
+    cardSources: '등록된 곳',
+    projectPage: '프로젝트 페이지',
+    tufPage: 'TUF 페이지',
 
     installedCount: '설치됨 · {n}',
     updateAll: '모두 업데이트',

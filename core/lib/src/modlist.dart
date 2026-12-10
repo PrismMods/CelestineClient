@@ -15,6 +15,7 @@ class ModlistMod {
   final int downloads;
   final List<String> categories;
   final String? logo; // absolute URL
+  final String? sourceUrl; // the project's page, e.g. its GitHub repo
 
   const ModlistMod({
     required this.slug,
@@ -28,6 +29,7 @@ class ModlistMod {
     this.downloads = 0,
     this.categories = const [],
     this.logo,
+    this.sourceUrl,
   });
 
   factory ModlistMod.fromJson(Map<String, dynamic> j) {
@@ -59,6 +61,7 @@ class ModlistMod {
           Uri.parse(ModlistClient.site).resolve(s).toString(),
         _ => null,
       },
+      sourceUrl: j['sourceUrl'] as String?,
     );
   }
 }

@@ -64,6 +64,11 @@ class CatalogEntry {
       };
   String? get logo => theirs?.logo;
 
+  /// The project's page, from modlist.org or TUF; only an https link.
+  String? get project => [theirs?.sourceUrl, tuf?.projectUrl]
+      .where((u) => Uri.tryParse(u ?? '')?.scheme == 'https')
+      .firstOrNull;
+
   /// Game versions the mod supports: modlist.org's when it lists some, else
   /// the builds mods.json allows.
   List<String> get gameVersions {

@@ -113,7 +113,12 @@ void main() {
               {'name': 'Gameplay'},
             ],
           }),
-          const TufMod(slug: 'solo', name: 'Solo', version: '2'),
+          const TufMod(
+            slug: 'solo',
+            name: 'Solo',
+            version: '2',
+            projectUrl: 'https://github.com/o/solo',
+          ),
         ],
       ),
     );
@@ -126,8 +131,13 @@ void main() {
       byslug['good'],
       containsPair('tufPage', 'https://tuforums.com/mods/good'),
     );
+    expect(byslug['good'], containsPair('project', null));
     expect(byslug['solo']['sources'], ['TUF']);
     expect(byslug['solo'], containsPair('version', '2'));
+    expect(
+      byslug['solo'],
+      containsPair('project', 'https://github.com/o/solo'),
+    );
   });
 
   test(

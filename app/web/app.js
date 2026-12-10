@@ -35,6 +35,7 @@ const S = {
   confirm: null, // {text, hint, ok, danger, twoStep, armed, onOk}
   search: '',
   category: null,
+  card: null, // the slug whose card is open
   branches: {}, // slug -> 'loading' | [{name, beta, version}]
   build: {}, // slug -> the branch picked on its row
   report: null, // {status: idle | sent | failed | saved, id, error, path}
@@ -322,7 +323,7 @@ function drawBrowse() {
     class: S.category === c ? 'chip on' : 'chip',
     onclick: () => { S.category = c; render(); },
   }, text);
-  fill(chips, chip(null, t('all')), cats.map((c) => chip(c, c.length <= 2 ? c.toUpperCase() : c[0].toUpperCase() + c.slice(1))));
+  fill(chips, chip(null, t('all')), cats.map((c) => chip(c, catName(c))));
 
   const q = S.search.trim().toLowerCase();
   const rows = shown
@@ -338,20 +339,27 @@ function drawBrowse() {
     S.catalog.warnings.map((w) => dim(w, 'note')),
     h('div', { class: 'list' },
       rows.length ? rows.map((e) => browseRow(e, on.get(e.slug), off.has(e.slug))) : dim(t('noMatch'))));
+  placeCard(list);
 }
 
+// Name, version and one line of details; the rest is on the mod's card,
+// which a click on the row (not its buttons) or Enter opens.
 function browseRow(e, mine, isOff) {
   const meta = [
     e.author && t('by', { name: e.author }),
-    e.needs.length > 0 && t('needs', { names: e.needs.join(', ') }),
     e.downloads != null && tn('downloads', e.downloads, { n: e.downloads.toLocaleString(lang) }),
+    e.needs.length > 0 && t('needs', { names: e.needs.join(', ') }),
   ].filter(Boolean).join(' · ');
-  return h('div', { class: rowClass(e.slug) },
-    h('div', { class: 'grow' },
-      h('div', { class: 'ell' }, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, [e.version, e.source].filter(Boolean).join(' · '))),
-      e.summary && dim(e.summary, 'ell'),
-      meta && dim(meta, 'ell small')),
-    slot(e.slug, browseAction(e, mine, isOff)));
+  return h('div', {
+    class: rowClass(e.slug),
+    'data-card': e.slug,
+    tabindex: 0,
+    onkeydown: (ev) => { if (ev.target === ev.currentTarget && ev.key === 'Enter') toggleCard(e.slug); },
+  },
+  h('div', { class: 'grow' },
+    h('div', { class: 'ell' }, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),
+    meta && dim(meta, 'ell small')),
+  slot(e.slug, browseAction(e, mine, isOff)));
 }
 
 function browseAction(e, mine, isOff) {
@@ -380,6 +388,47 @@ function browseAction(e, mine, isOff) {
   return [build, btn(t('install'), install, 'pri')];
 }
 
+// ---- Mod card ----
+
+const catName = (c) => (c.length <= 2 ? c.toUpperCase() : c[0].toUpperCase() + c.slice(1));
+
+function toggleCard(slug) {
+  S.card = S.card === slug ? null : slug;
+  render();
+}
+
+// Catalog links are untrusted: only https ones become links.
+const extLink = (url, text) => /^https:\/\//i.test(url ?? '') && h('a', { class: 'btn small', href: url }, text);
+
+function card(e) {
+  const kv = (k, v) => v && [h('span', { class: 'dim' }, k), h('span', {}, v)];
+  const links = [extLink(e.project, t('projectPage')), extLink(e.tufPage, t('tufPage'))].filter(Boolean);
+  return h('aside', { class: 'card' },
+    h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),
+    e.summary && h('div', {}, e.summary),
+    h('div', { class: 'kv' },
+      kv(t('cardAuthor'), e.author),
+      kv(t('cardDownloads'), e.downloads?.toLocaleString(lang)),
+      kv(t('cardCategories'), e.categories.map(catName).join(', ')),
+      kv(t('cardNeeds'), e.needs.join(', ')),
+      kv(t('cardSources'), e.sources.join(' · '))),
+    links.length > 0 && h('div', { class: 'row' }, links));
+}
+
+// Puts the open card in [scope]'s list under the row that opened it, or above
+// that row when below would run past the bottom of the window.
+function placeCard(scope) {
+  const e = S.card && S.catalog?.entries.find((x) => x.slug === S.card);
+  const row = e && [...scope.querySelectorAll('[data-card]')]
+    .find((el) => el.dataset.card === e.slug)?.closest('.list > div');
+  if (!row) return;
+  const c = card(e);
+  row.parentElement.append(c);
+  const room = $('main').getBoundingClientRect().bottom - row.getBoundingClientRect().bottom;
+  const up = c.offsetHeight > room && row.offsetTop >= c.offsetHeight;
+  c.style.top = `${up ? row.offsetTop - c.offsetHeight + 1 : row.offsetTop + row.offsetHeight - 1}px`;
+}
+
 // ---- Installed ----
 
 function notFound(s) {
@@ -390,8 +439,8 @@ function notFound(s) {
 }
 
 // An Installed row that is its mod's on/off switch: a click anywhere but on
-// its buttons and links, or Space/Enter on the row, flips it. The circle
-// only shows the state.
+// its buttons, links and card-opening name, or Space/Enter on the row, flips
+// it. The circle only shows the state.
 function switchRow(key, isOn, name, flip, ...children) {
   const go = () => { if (!busy()) flip(); };
   return h('div', {
@@ -402,7 +451,7 @@ function switchRow(key, isOn, name, flip, ...children) {
     'aria-label': name,
     'aria-disabled': busy() && 'true',
     title: t(isOn ? 'turnOff' : 'turnOn', { name }),
-    onclick: (ev) => { if (!ev.target.closest('button, a, select')) go(); },
+    onclick: (ev) => { if (!ev.target.closest('button, a, select, [data-card]')) go(); },
     onkeydown: (ev) => {
       if (ev.target !== ev.currentTarget || (ev.key !== ' ' && ev.key !== 'Enter')) return;
       ev.preventDefault();
@@ -463,6 +512,15 @@ function drawInstalled() {
           ? h('span', { class: 'dim' }, t('undone'))
           : slot('h:' + x.id, btn(t('undo'), () => runJob('revert', { id: x.id }, 'h:' + x.id))))),
       S.history.length === 0 && dim(t('noChanges'))));
+  placeCard(el);
+}
+
+// A mod's name on Installed; a click on it opens its card when the catalog
+// has the mod.
+function modName(slug, name) {
+  const s = slug?.toLowerCase();
+  const known = s && S.catalog?.entries.some((e) => e.slug === s);
+  return h('b', { 'data-card': known ? s : null }, name);
 }
 
 // A turned-off mod: its archive entry, which Remove deletes for good.
@@ -476,7 +534,7 @@ function offRow(a) {
     onOk: () => runJob('modDelete', { key: a.key }, a.key),
   });
   return switchRow(a.key, false, a.name, () => runJob('modOn', { key: a.key }, a.key),
-    h('div', { class: 'grow ell' }, h('b', {}, a.name), ' ', h('span', { class: 'dim' }, t('offTag'))),
+    h('div', { class: 'grow ell' }, modName(a.slug, a.name), ' ', h('span', { class: 'dim' }, t('offTag'))),
     slot(a.key, btn(t('remove'), remove)));
 }
 
@@ -506,7 +564,7 @@ function onRow(m) {
     onOk: () => runJob('modRemove', ref, key),
   });
   return switchRow(key, true, m.name, () => runJob('modOff', ref, key),
-    h('div', { class: 'grow ell' }, h('b', {}, m.name), ' ',
+    h('div', { class: 'grow ell' }, modName(m.slug, m.name), ' ',
       h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version)),
     slot(key,
       m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
@@ -684,7 +742,7 @@ function drawFooter() {
     b.disabled ||= S.queue.length === 0;
     fill($('#foot-left'), h('span', { class: 'ell' }, t('gameRunning')), slot('apply', b));
   } else {
-    const sources = S.catalog ? [...new Set(S.catalog.entries.map((e) => e.source))] : [];
+    const sources = S.catalog ? [...new Set(S.catalog.entries.flatMap((e) => e.sources))] : [];
     fill($('#foot-left'), h('span', { class: 'ell' },
       S.catalogError ? t('catalogNotLoaded')
         : !S.catalog ? t('loadingCatalog')
@@ -797,7 +855,7 @@ function drawModal() {
 
 function start() {
   for (const b of document.querySelectorAll('[data-tab]')) {
-    b.onclick = () => { S.tab = b.dataset.tab; S.tabPicked = true; render(); };
+    b.onclick = () => { S.tab = b.dataset.tab; S.tabPicked = true; S.card = null; render(); };
   }
   for (const b of document.querySelectorAll('[data-lang]')) {
     b.onclick = () => {
@@ -812,7 +870,17 @@ function start() {
     if (e.key !== 'Escape') return;
     if (S.confirm) S.confirm = null;
     else if (S.report) S.report = null;
+    else S.card = null;
     render();
+  });
+  // A click on a [data-card] element (not its buttons or links) opens that
+  // mod's card, or closes it when it is open; any other click outside the
+  // card closes it.
+  document.addEventListener('click', (ev) => {
+    if (ev.target.closest('.card')) return;
+    const el = ev.target.closest('[data-card]');
+    if (el && !ev.target.closest('button, a, select, input')) toggleCard(el.dataset.card);
+    else if (S.card) toggleCard(S.card);
   });
   addEventListener('focus', refresh); // the game may have started or closed
   setInterval(drawFooter, 60000); // keeps "Catalog updated N minutes ago" true

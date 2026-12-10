@@ -30,25 +30,29 @@
     missing: [],
   };
 
+  const tuf = (slug) => ({ tufPage: `https://tuforums.com/mods/${slug}` });
   const entry = (slug, name, version, source, summary, extra = {}) => ({
-    slug, name, version, source, summary,
+    slug, name, version, source, summary, sources: [source], tufPage: null, project: null,
     author: null, downloads: null, categories: [], needs: [],
     modlist: source === 'modlist.org', visible: true, ...extra,
   });
   const catalog = {
     entries: [
       entry('adofaitweaks', 'AdofaiTweaks', '2.9.3', 'mods.json', 'Helpful tweaks for A Dance of Fire and Ice',
-        { author: 'PizzaLovers007', downloads: 48211, categories: ['utility'], modlist: true }),
+        { author: 'PizzaLovers007', downloads: 48211, categories: ['utility'], modlist: true,
+          sources: ['mods.json', 'modlist.org', 'TUF'], ...tuf('adofaitweaks'),
+          project: 'https://github.com/PizzaLovers007/AdofaiTweaks' }),
       entry('keyviewer', 'KeyViewer', '4.2.0', 'mods.json', 'Shows the keys you press, with counts and rain',
-        { author: 'c3nb', downloads: 30211, categories: ['ui'], modlist: true }),
+        { author: 'c3nb', downloads: 30211, categories: ['ui'], modlist: true, sources: ['mods.json', 'modlist.org'] }),
       entry('xperfect', 'XPerfect', '3.0.0', 'mods.json', 'Hit error meter, counter and XPerfect-only judgment',
         { author: 'Flower', downloads: 20544, categories: ['gameplay', 'ui'], modlist: true }),
       entry('overlayer', 'Overlayer', '3.18.2', 'modlist.org', 'Customizable in-game text overlays',
-        { author: 'c3nb', downloads: 15032, categories: ['ui'], needs: ['JALib'] }),
+        { author: 'c3nb', downloads: 15032, categories: ['ui'], needs: ['JALib'],
+          sources: ['modlist.org', 'TUF'], ...tuf('overlayer'), project: 'https://github.com/modlist-org/Overlayer' }),
       entry('quartz', 'Quartz', '2.1.1', 'modlist.org', 'MelonLoader build',
         { author: 'sbrothers7', downloads: 9120, categories: ['visual'] }),
-      entry('tufhelper', 'TUFHelper', '3.1.1', 'TUF', 'TUF level packs browser and in-game leaderboard',
-        { author: 'TUF Team', downloads: 6402, categories: ['utility'] }),
+      entry('tufhelper', 'TUFHelper', '3.2.0', 'TUF', 'TUF level packs browser and in-game leaderboard',
+        { author: 'coyami_ke', downloads: 1632, categories: ['gameplay', 'quality of life', 'overlay'], ...tuf('tufhelper') }),
       entry('sapphire', 'Sapphire', '1.0.0-a10', 'modlist.org', 'Editor helpers for level makers',
         { author: 'Lumi', downloads: 2210, categories: ['editor'] }),
       entry('keylimiter', 'KeyLimiter', '1.0.0-beta.4', 'modlist.org', 'Limits how many keys you can use in a level',

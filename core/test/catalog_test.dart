@@ -174,6 +174,25 @@ void main() {
     expect(f.version, '1.0');
   });
 
+  test('project is the source page modlist.org or TUF gives, https only', () {
+    ModlistMod ml(String slug, String? url) =>
+        ModlistMod.fromJson({'slug': slug, 'name': slug, 'sourceUrl': url});
+    final c = Catalog.merge(ours, [
+      ml('a', 'https://github.com/o/a'),
+      ml('b', null),
+      ml('c', 'javascript:alert(1)'),
+    ], [], [
+      TufMod.fromJson(tufJson('a')..['projectUrl'] = 'https://tuf/a'),
+      TufMod.fromJson(tufJson('b')..['projectUrl'] = 'https://github.com/o/b'),
+      TufMod.fromJson(tufJson('d')..['projectUrl'] = 'http://insecure/d'),
+    ]);
+    expect(c.find('a')!.project, 'https://github.com/o/a');
+    expect(c.find('b')!.project, 'https://github.com/o/b');
+    expect(c.find('c')!.project, isNull);
+    expect(c.find('d')!.project, isNull);
+    expect(c.find('quartz')!.project, isNull);
+  });
+
   test('TUF tags become categories when the others give none', () {
     Map<String, dynamic> tagged(String slug) => tufJson(slug)
       ..['tags'] = [
