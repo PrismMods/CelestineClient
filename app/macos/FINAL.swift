@@ -1,0 +1,146 @@
+// FINAL's macOS shell: a window around a WKWebView, and the `final backend`
+// process whose JSON lines it relays without reading them.
+import Cocoa
+import WebKit
+
+let smoke = CommandLine.arguments.contains("--smoke")
+let env = ProcessInfo.processInfo.environment
+
+final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate,
+                   WKUIDelegate, WKScriptMessageHandler {
+    let web = Bundle.main.resourceURL!.appendingPathComponent("web")
+    let backend = Process()
+    let toBackend = Pipe(), fromBackend = Pipe(), errBackend = Pipe()
+    var window: NSWindow!
+    var view: WKWebView!
+    var loaded = false
+    var queued: [String] = []   // JS held back until the page has loaded
+    var partial = Data()        // the unfinished last line of backend stdout
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(self, name: "amm")
+        view = WKWebView(frame: .zero, configuration: cfg)
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 720),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          backing: .buffered, defer: false)
+        window.title = "FINAL"
+        window.contentMinSize = NSSize(width: 800, height: 600)
+        window.contentView = view
+        window.delegate = self
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        view.loadFileURL(web.appendingPathComponent("index.html"), allowingReadAccessTo: web)
+        startBackend()
+        if smoke {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { exit(1) }
+        }
+    }
+
+    func startBackend() {
+        backend.executableURL = env["FINAL_AMM"].map { URL(fileURLWithPath: $0) }
+            ?? Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/final")
+        backend.arguments = ["backend"]
+        backend.environment = env.merging(["FINAL_SHELL_PID": String(getpid())]) { $1 }
+        backend.standardInput = toBackend
+        backend.standardOutput = fromBackend
+        backend.standardError = errBackend
+        fromBackend.fileHandleForReading.readabilityHandler = { [unowned self] h in
+            let d = h.availableData
+            if d.isEmpty { h.readabilityHandler = nil; return }
+            DispatchQueue.main.async { self.feed(d) }
+        }
+        errBackend.fileHandleForReading.readabilityHandler = { h in   // keep the pipe from filling
+            let d = h.availableData
+            if d.isEmpty { h.readabilityHandler = nil } else { FileHandle.standardError.write(d) }
+        }
+        backend.terminationHandler = { [unowned self] p in
+            // Let the last stdout chunks arrive first.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                if p.terminationStatus == 0 { NSApp.terminate(nil) }
+                else { self.run("window.amm.backendDied(\(p.terminationStatus))") }
+            }
+        }
+        do { try backend.run() } catch {
+            FileHandle.standardError.write(Data("cannot start \(backend.executableURL!.path): \(error)\n".utf8))
+            run("window.amm.backendDied(127)")
+        }
+    }
+
+    func feed(_ d: Data) {
+        partial.append(d)
+        while let nl = partial.firstIndex(of: 10) {
+            let line = String(decoding: partial[partial.startIndex..<nl], as: UTF8.self)
+            partial.removeSubrange(partial.startIndex...nl)
+            if !line.isEmpty { run("window.amm.receive(\(line))") }  // a JSON object is a JS literal
+        }
+    }
+
+    func run(_ js: String) {
+        if loaded { view.evaluateJavaScript(js) } else { queued.append(js) }
+    }
+
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
+        loaded = true
+        queued.forEach { view.evaluateJavaScript($0) }
+        queued = []
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        if smoke { exit(0) }   // the page posted a request: the round trip starts
+        if let s = m.body as? String, backend.isRunning {
+            try? toBackend.fileHandleForWriting.write(contentsOf: Data((s + "\n").utf8))
+        }
+    }
+
+    // Anything outside the web dir (files, folders, steam://, https://) opens in its own app.
+    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = a.request.url else { return decisionHandler(.cancel) }
+        if url.isFileURL && url.standardizedFileURL.path.hasPrefix(web.standardizedFileURL.path) {
+            return decisionHandler(.allow)
+        }
+        NSWorkspace.shared.open(url)
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration,
+                 for a: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? {
+        if let url = a.request.url { NSWorkspace.shared.open(url) }
+        return nil
+    }
+
+    func webViewDidClose(_ w: WKWebView) { window.close() }   // the page's Quit is window.close()
+    func windowWillClose(_ n: Notification) { NSApp.terminate(nil) }
+
+    func applicationWillTerminate(_ n: Notification) {
+        guard backend.isRunning else { return }
+        backend.terminationHandler = nil
+        try? toBackend.fileHandleForWriting.close()
+        for _ in 0..<20 where backend.isRunning { usleep(50_000) }
+        if backend.isRunning { backend.terminate() }
+    }
+}
+
+func menu(_ title: String, _ items: [(String, Selector, String)]) -> NSMenuItem {
+    let m = NSMenu(title: title)
+    items.forEach { m.addItem(withTitle: $0.0, action: $0.1, keyEquivalent: $0.2) }
+    let top = NSMenuItem(); top.submenu = m
+    return top
+}
+
+signal(SIGPIPE, SIG_IGN)
+let app = NSApplication.shared
+let shell = Shell()
+app.delegate = shell
+app.setActivationPolicy(.regular)
+let bar = NSMenu()
+bar.addItem(menu("FINAL", [("Quit FINAL", #selector(NSApplication.terminate(_:)), "q")]))
+bar.addItem(menu("File", [("Close", #selector(NSWindow.performClose(_:)), "w")]))
+bar.addItem(menu("Edit", [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
+                          ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")]))
+app.mainMenu = bar
+app.run()
