@@ -12,11 +12,33 @@ permissions:
   contents: write
 
 jobs:
+  # One job makes the draft so the parallel uploads below can't race to create it.
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The updaters compare appVersion with the tag; a mismatch re-offers
+      # the same release forever.
+      - name: Check appVersion matches the tag
+        if: startsWith(github.ref, 'refs/tags/')
+        working-directory: .
+        run: grep -qx "const appVersion = '${GITHUB_REF_NAME#v}';" core/lib/src/version.dart
+
+      # Uploads go into the draft release.sh made, or a new draft when the tag
+      # was pushed by hand. Publishing is left to a person.
+      - name: Make sure the draft release exists
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+
   cli:
+    needs: release
     strategy:
       fail-fast: false
-      # The first attach may create the release; parallel ones can race.
-      max-parallel: 1
       matrix:
         include:
           - os: macos-latest
@@ -31,13 +53,6 @@ jobs:
         working-directory: cli
     steps:
       - uses: actions/checkout@v4
-
-      # The updaters compare appVersion with the tag; a mismatch re-offers
-      # the same release forever.
-      - name: Check appVersion matches the tag
-        if: startsWith(github.ref, 'refs/tags/')
-        working-directory: .
-        run: grep -qx "const appVersion = '${GITHUB_REF_NAME#v}';" core/lib/src/version.dart
 
       - uses: dart-lang/setup-dart@v1
 
@@ -58,10 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
-          gh release upload "$GITHUB_REF_NAME" amm-* --clobber
+        run: gh release upload "$GITHUB_REF_NAME" amm-* --clobber
 
   app-macos:
     needs: cli
@@ -110,8 +122,8 @@ jobs:
       - name: Launcher without WebKitGTK exits 1 with a message
         run: |
           set +e
-          err=$(docker run --rm -v "$PWD/build:/b" ubuntu:24.04 bash -c \
-            'apt-get update -qq && apt-get install -y -qq libgtk-3-0 xvfb xauth >/dev/null && xvfb-run -a /b/adofai-mod-installer/adofai_mod_installer --smoke' 2>&1 >/dev/null)
+          err=$(docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD/build:/b" ubuntu:24.04 bash -c \
+            'apt-get update -qq && apt-get install -y -qq libgtk-3-0t64 xvfb xauth >/dev/null && xvfb-run -a /b/adofai-mod-installer/adofai_mod_installer --smoke' 2>&1 >/dev/null)
           rc=$?
           echo "exit $rc"; echo "$err" | tail -5
           [ "$rc" = 1 ] && grep -q WebKitGTK <<<"$err"

@@ -55,8 +55,8 @@ jobs:
           [ "$kb" -le 10240 ]
           WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a build/adofai-mod-installer/adofai_mod_installer --smoke
           set +e
-          err=$(docker run --rm -v "$PWD/build:/b" ubuntu:24.04 bash -c \
-            'apt-get update -qq && apt-get install -y -qq libgtk-3-0 xvfb xauth >/dev/null && xvfb-run -a /b/adofai-mod-installer/adofai_mod_installer --smoke' 2>&1 >/dev/null)
+          err=$(docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD/build:/b" ubuntu:24.04 bash -c \
+            'apt-get update -qq && apt-get install -y -qq libgtk-3-0t64 xvfb xauth >/dev/null && xvfb-run -a /b/adofai-mod-installer/adofai_mod_installer --smoke' 2>&1 >/dev/null)
           rc=$?
           echo "exit $rc"; echo "$err" | tail -5
           [ "$rc" = 1 ] && grep -q WebKitGTK <<<"$err"
@@ -68,4 +68,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test report-worker/
+      - run: node --test report-worker/*.test.js

@@ -7,8 +7,7 @@
 #   ./release.sh -n 3.0.1    # dry run: check and print the plan, change nothing
 #   ./release.sh --no-wait   # don't wait for the builds
 #
-# Sets appVersion, commits and pushes that to
-# v3, creates a draft release with notes drafted from the commits since the
+# Sets appVersion, commits and pushes that to v3, creates a draft release with notes drafted from the commits since the
 # last release, then pushes the tag. The tag starts the "Release FINAL"
 # workflow, which builds the app and amm and uploads them to the draft.
 # Write the "What's new" section and publish the draft on GitHub when ready.
@@ -36,8 +35,9 @@ for arg in "$@"; do
 done
 
 die() { echo "error: $*" >&2; exit 1; }
-# Branch and sync checks only report in a dry run; a real run still dies.
-soft() { if $DRY; then echo "note: $*" >&2; else die "$*"; fi; }
+# Branch, sync and version checks only report in a dry run; a real run still dies.
+SOFT=0
+soft() { if $DRY; then echo "note: $*" >&2; SOFT=$((SOFT + 1)); else die "$*"; fi; }
 run() { if $DRY; then echo "  would run: $*"; else "$@"; fi; }
 
 command -v gh >/dev/null || die "gh (GitHub CLI) is required."
@@ -59,7 +59,7 @@ TAG="v$VERSION"
 [ "$(git branch --show-current)" = "$BRANCH" ] || soft "check out $BRANCH first."
 [ -z "$(git status --porcelain)" ] || die "commit or stash your changes first."
 git fetch -q origin --tags
-[ "$(git rev-parse HEAD)" = "$(git rev-parse -q "origin/$BRANCH" 2>/dev/null || echo none)" ] ||
+[ "$(git rev-parse HEAD)" = "$(git rev-parse -q --verify "origin/$BRANCH" || echo none)" ] ||
     soft "$BRANCH differs from origin/$BRANCH; pull or push first."
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null ||
     [ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
@@ -128,6 +128,7 @@ run git push -q origin "$TAG"
 URL="https://github.com/$(gh repo view --json nameWithOwner -q .nameWithOwner)/releases"
 if $DRY; then
     echo "Dry run: nothing changed."
+    [ "$SOFT" -eq 0 ] || echo "A real run would stop at $SOFT check(s)."
     exit 0
 fi
 if ! $WAIT; then
