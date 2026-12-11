@@ -31,7 +31,7 @@ void main() {
 
   test('status shows the loader and mod counts and changes nothing', () async {
     final game = env.game.path;
-    Directory('$game/Mods/Alpha').createSync(recursive: true);
+    File('$game/Mods/Alpha/Info.json').createSync(recursive: true);
     File('$game/UMMMods/Beta.dll')
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('x');

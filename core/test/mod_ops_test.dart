@@ -484,6 +484,28 @@ void main() {
       expect(f.existsSync(), isTrue);
     });
 
+    test('a path removes that unrecorded copy, not the recorded mod of that name', () {
+      mod('UMMMods/Quartz');
+      mod('Mods/Quartz.dll'); // a folder, as mod() makes
+      final r = AmmRecord()
+        ..mods['quartz'] =
+            const RecordEntry(source: 'modlist.org', paths: ['Mods/Quartz.dll']);
+      expect(ModOps.remove('UMMMods/Quartz', r, game), ['UMMMods/Quartz']);
+      expect(Directory(p.join(game, 'UMMMods', 'Quartz')).existsSync(), isFalse);
+      expect(Directory(p.join(game, 'Mods', 'Quartz.dll')).existsSync(), isTrue);
+      expect(r.mods.keys, ['quartz']);
+    });
+
+    test('a path a record owns, or nothing installed, is refused', () {
+      mod('Mods/Quartz.dll');
+      final r = AmmRecord()
+        ..mods['quartz'] =
+            const RecordEntry(source: 'modlist.org', paths: ['Mods/Quartz.dll']);
+      expect(() => ModOps.remove('Mods/Quartz.dll', r, game), throwsA(isA<ModOpsException>()));
+      expect(() => ModOps.remove('Mods/Nope', r, game), throwsA(isA<ModOpsException>()));
+      expect(Directory(p.join(game, 'Mods', 'Quartz.dll')).existsSync(), isTrue);
+    });
+
     test('throws when nothing matches', () {
       expect(() => ModOps.remove('zzz', AmmRecord(), game),
           throwsA(predicate((e) => e.toString() == 'No installed mod matches "zzz".')));
@@ -552,6 +574,15 @@ void main() {
       final s = ModOps.upgrades(catalog, AmmRecord(), ModStore.scanInstalled(), target());
       expect(s.upgrades.map((u) => u.entry.slug), ['ours']);
       expect(s.unknown, ['Mystery']);
+    });
+
+    test('an older catalog version is not offered as an update', () {
+      final a = Directory(p.join(game, 'Mods', 'OursDir'))..createSync(recursive: true);
+      File(p.join(a.path, 'Info.json')).writeAsStringSync('{"Id":"ours","Version":"3.0.0-alpha-7"}');
+      final r = AmmRecord()
+        ..mods['both'] = const RecordEntry(
+            source: 'modlist.org', version: '2', paths: ['UMMMods/B']);
+      expect(ModOps.upgrades(catalog, r, ModStore.scanInstalled(), target()).upgrades, isEmpty);
     });
 
     test('upgrades skips entries whose files are gone', () {

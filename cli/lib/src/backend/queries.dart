@@ -170,6 +170,8 @@ final Map<String, Query> queries = {
       disk,
       f.gamePath,
     );
+    // By the first path each upgrade replaces, so an unrecorded copy and the
+    // recorded mod of the same slug each get their own.
     final latest = cat == null
         ? const <String, String>{}
         : {
@@ -179,25 +181,30 @@ final Map<String, Query> queries = {
               disk,
               _target(f),
             ).upgrades)
-              u.entry.slug: u.to,
+              u.oldPaths.first: u.to,
           };
+    String rel(String path) =>
+        p.relative(path, from: f.gamePath).replaceAll(r'\', '/');
     return {
       'on': [
         for (final i in items)
           {
             'slug': i.slug,
             'name': i.name,
-            // What Turn off and Remove send: what ModOps.remove matches, the
-            // record's slug, else the file's stem (a folder's whole name).
+            // What Turn off and Remove send: the record's slug, else the
+            // file's path, which ModOps.remove never matches to a record.
             'ref': switch (i.file) {
               null => i.slug,
-              final f when f.isDirectory => p.basename(f.path),
-              final f => p.basenameWithoutExtension(f.path),
+              final m => rel(m.path),
             },
+            'recorded': i.file == null,
             'version': i.version,
-            'latest': ?latest[i.slug],
+            'latest': ?latest[switch (i.file) {
+              null => record.mods[i.slug]?.paths.firstOrNull,
+              final m => rel(m.path),
+            }],
             // The modlist.org branch it follows; absent for the default.
-            'branch': ?record.mods[i.slug]?.branch,
+            if (i.file == null) 'branch': ?record.mods[i.slug]?.branch,
           },
       ],
       'off': [
