@@ -25,6 +25,16 @@ void main() {
     expect(ModStore.findUmmMods(GamePaths.ummModsPath), ['A']);
   });
 
+  test('scanInstalled skips a folder that only holds other folders', () {
+    file('UMMMods/temp/Old/Info.json');
+    file('UMMMods/A/Info.json');
+    file('UMMMods/B/b.dll');
+    file('Mods/C/mod.json');
+    file('Mods/Empty/readme.txt');
+    expect([for (final m in ModStore.scanInstalled()) p.basename(m.path)],
+        ['A', 'B', 'C']);
+  });
+
   test('moveMods moves and reports', () {
     file('Mods/A/info.json');
     final errs = <String>[];

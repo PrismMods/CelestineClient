@@ -308,9 +308,18 @@ class ModOps {
   static List<String> remove(String slug, AmmRecord r, String gameRoot,
       {bool keep = false, String? name, Tx? tx}) {
     final s = slug.toLowerCase();
-    final key = r.mods.keys.where((k) => k.toLowerCase() == s).firstOrNull;
+    // A path (Mods/X) names one unrecorded copy, so a record entry of the
+    // same name is never hit by mistake.
+    final byPath = slug.contains('/');
+    final key = byPath ? null : r.mods.keys.where((k) => k.toLowerCase() == s).firstOrNull;
     final rel = <String>[];
-    if (key != null) {
+    if (byPath) {
+      final want = p.normalize(slug).replaceAll(r'\', '/');
+      for (final m in ModStore.scanInstalled()) {
+        final at = p.relative(m.path, from: gameRoot).replaceAll(r'\', '/');
+        if (at == want && r.ownerOf(at) == null) rel.add(at);
+      }
+    } else if (key != null) {
       rel.addAll(r.mods[key]!.paths);
     } else {
       for (final m in ModStore.scanInstalled()) {
@@ -473,8 +482,10 @@ class ModOps {
       v.startsWith('v') || v.startsWith('V') ? v.substring(1) : v;
 
   // ponytail: "differs" not "newer"; catalog is the source of truth
+  /// Whether [latest] is an update over [have]: a different version that
+  /// isn't older (an installed beta past the catalog's release is kept).
   static bool _differs(String latest, String? have) =>
-      have == null || _bare(latest) != _bare(have);
+      have == null || (_bare(latest) != _bare(have) && !isNewerVersion(have, latest));
 
   /// The version an upgrade would install; null when [upgrade] would refuse.
   static String? _latest(CatalogEntry e, ModTarget t, [ModlistBranch? branch]) {

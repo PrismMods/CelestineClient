@@ -616,7 +616,9 @@ function queuedText(o, off) {
 }
 
 function onRow(m) {
-  const key = m.slug ?? m.name;
+  // A ref is one row's own (an unrecorded copy's is its path), so two rows
+  // of one slug never share a spinner or a Remove.
+  const key = m.ref ?? m.slug ?? m.name;
   const ref = { name: m.ref }; // what the backend matches; m.name is for display
   const remove = () => ask({
     text: t('removeAsk', { name: m.name }),
@@ -630,8 +632,9 @@ function onRow(m) {
     h('div', { class: 'grow ell' }, modName(m.slug, m.name), ' ',
       h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version)),
     slot(key,
-      // Picking another build reinstalls the mod from it (undoable below).
-      m.slug && buildPicker(m.slug, m.branch ?? '', (v) =>
+      // Picking another build reinstalls the mod from it (undoable below);
+      // only a mod FINAL installed, or an unrecorded copy would stay beside it.
+      m.slug && m.recorded && buildPicker(m.slug, m.branch ?? '', (v) =>
         runJob('modInstall', v ? { slug: m.slug, branch: v } : { slug: m.slug }, key)),
       m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
       btn(t('remove'), remove)));

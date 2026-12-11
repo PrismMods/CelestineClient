@@ -232,7 +232,7 @@ void main() {
       );
       expect(r['ok'], true);
       expect(r['data']['on'], [
-        {'slug': null, 'name': 'Foo', 'ref': 'Foo', 'version': '1.0'},
+        {'slug': null, 'name': 'Foo', 'ref': 'Mods/Foo', 'recorded': false, 'version': '1.0'},
       ]);
     },
   );
@@ -255,6 +255,40 @@ void main() {
       catalogError: 'offline',
     ))['data']['on'];
     expect(on, [containsPair('branch', 'alpha')]);
+  });
+
+  test('an unrecorded copy of a recorded mod is its own row', () async {
+    File('${env.game.path}/Mods/Quartz/Info.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"Id":"quartz","Version":"1.0"}');
+    File('${env.game.path}/Mods/Quartz.Bootstrap.dll').createSync();
+    (AmmRecord()
+          ..mods['quartz'] = const RecordEntry(
+            source: 'modlist.org',
+            version: '3.0.1',
+            paths: ['Mods/Quartz.Bootstrap.dll'],
+            branch: 'main',
+          ))
+        .save(env.game.path);
+    final on = (await ask(
+      'installed',
+      facts: env.facts(loader: LoaderKind.umm),
+      catalog: Catalog.merge(
+        [],
+        [const ModlistMod(slug: 'quartz', name: 'Quartz', version: '2.1.1')],
+      ),
+    ))['data']['on'] as List;
+    final old = on.singleWhere((m) => m['version'] == '1.0');
+    final ours = on.singleWhere((m) => m['version'] == '3.0.1');
+    // Remove on the old copy must not hit the recorded one.
+    expect(old['ref'], 'Mods/Quartz');
+    expect(old['recorded'], false);
+    expect(old['latest'], '2.1.1');
+    expect(old.containsKey('branch'), isFalse);
+    expect(ours['ref'], 'quartz');
+    expect(ours['recorded'], true);
+    expect(ours['branch'], 'main');
+    expect(ours.containsKey('latest'), isFalse);
   });
 
   test('installed gives an off mod its version', () async {

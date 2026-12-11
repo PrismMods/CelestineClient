@@ -27,6 +27,9 @@ class ModStore {
         if (isJunk(name)) continue;
         if (!seen.add(entity.path)) continue;
         if (entity is Directory) {
+          // A folder that only holds other folders or loose files (a "temp"
+          // for unused mods) is not a mod.
+          if (!_looksLikeMod(entity)) continue;
           result.add(InstalledMod(
             name: infoField(entity.path, 'DisplayName') ?? name,
             path: entity.path,
@@ -40,6 +43,13 @@ class ModStore {
     result.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return result;
   }
+
+  /// A UMM Info.json, a Celestine mod.json, or a DLL at the folder's top.
+  static bool _looksLikeMod(Directory d) => d.listSync().any((e) {
+        if (e is! File) return false;
+        final n = p.basename(e.path).toLowerCase();
+        return n == 'info.json' || n == 'mod.json' || n.endsWith('.dll');
+      });
 
   /// Mods soft-deleted into the archive, sorted by name.
   static List<ArchivedMod> scanArchived() {

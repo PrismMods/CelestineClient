@@ -82,12 +82,12 @@
 
   const installed = state.found && !fresh ? {
     on: [
-      { slug: 'adofaitweaks', ref: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3' },
-      { slug: 'quartz', ref: 'quartz', name: 'Quartz', version: '2.1.1' },
-      { slug: 'sapphire', ref: 'sapphire', name: 'Sapphire', version: '1.0.0-a10' },
-      { slug: 'xperfect', ref: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0' },
-      // Unrecorded: its ref is the folder's name, not its display name.
-      { slug: null, ref: 'LegacyTweaksUMM', name: 'LegacyTweaks', version: '0.3' },
+      { slug: 'adofaitweaks', ref: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3', recorded: true },
+      { slug: 'quartz', ref: 'quartz', name: 'Quartz', version: '2.1.1', recorded: true },
+      { slug: 'sapphire', ref: 'sapphire', name: 'Sapphire', version: '1.0.0-a10', recorded: true },
+      { slug: 'xperfect', ref: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0', recorded: true },
+      // Unrecorded: its ref is its path, not its display name.
+      { slug: null, ref: 'UMMMods/LegacyTweaksUMM', recorded: false, name: 'LegacyTweaks', version: '0.3' },
     ],
     off: [{ key: 'facet-1765012345', name: 'Facet', slug: 'facet', version: '1.2.0' }],
   } : { on: [], off: [] };
@@ -225,7 +225,7 @@
         after = () => {
           // A reinstall (another build) replaces the row.
           installed.on = installed.on.filter((m) => m.slug !== a.slug);
-          installed.on.push({ slug: a.slug, ref: a.slug, name: e.name, version, branch: a.branch });
+          installed.on.push({ slug: a.slug, ref: a.slug, recorded: true, name: e.name, version, branch: a.branch });
           record(`Install ${a.slug} ${version}`);
         };
         break;
@@ -264,7 +264,7 @@
         log('ok', `${x.name}: restored`);
         after = () => {
           installed.off.splice(installed.off.indexOf(x), 1);
-          installed.on.push({ slug: x.slug, ref: x.ref ?? x.slug, name: x.name, version: x.version });
+          installed.on.push({ slug: x.slug, ref: x.ref ?? x.slug, recorded: x.ref === x.slug, name: x.name, version: x.version });
           record(`Turn on ${x.slug ?? x.name}`);
         };
         break;
@@ -300,7 +300,7 @@
         log('ok', 'install keyviewer');
         after = () => {
           pending = [];
-          installed.on.push({ slug: 'keyviewer', ref: 'keyviewer', name: 'KeyViewer', version: '4.2.0' });
+          installed.on.push({ slug: 'keyviewer', ref: 'keyviewer', name: 'KeyViewer', version: '4.2.0', recorded: true });
         };
         break;
       case 'update':
