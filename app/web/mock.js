@@ -223,7 +223,9 @@
         const version = a.branch ? branches[a.slug].find((b) => b.name === a.branch).version : e.version;
         log('ok', `${a.slug} ${version}`);
         after = () => {
-          installed.on.push({ slug: a.slug, ref: a.slug, name: e.name, version });
+          // A reinstall (another build) replaces the row.
+          installed.on = installed.on.filter((m) => m.slug !== a.slug);
+          installed.on.push({ slug: a.slug, ref: a.slug, name: e.name, version, branch: a.branch });
           record(`Install ${a.slug} ${version}`);
         };
         break;

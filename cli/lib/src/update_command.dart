@@ -30,6 +30,20 @@ const guiBundleId = 'com.sbrothers.adofaiModInstaller';
 const _linuxAppId = 'com.sbrothers.adofai_mod_installer';
 const guiLinuxExe = 'adofai_mod_installer';
 
+/// The macOS app's name before FINAL; an update renames it to FINAL.app.
+const _oldMacName = 'adofai_mod_installer.app';
+
+/// Where the updated [app] goes: FINAL.app in its folder when [app] still
+/// has the old default name and nothing is called FINAL.app there yet; any
+/// name the user chose is kept.
+String guiDestination(String app) {
+  if (!Platform.isMacOS || p.basename(app) != _oldMacName) return app;
+  final dest = p.join(p.dirname(app), 'FINAL.app');
+  return FileSystemEntity.typeSync(dest) == FileSystemEntityType.notFound
+      ? dest
+      : app;
+}
+
 /// What the Linux release tarball's folder holds (`lib` and `data` are the
 /// old Flutter app's, and `data` keeps the version stub).
 const _linuxBundle = {
@@ -230,7 +244,8 @@ Future<({int code, bool replacedAmm})> runUpdate(
   } finally {
     // The GUI that quit for this comes back, swapped or not.
     if (relaunch) {
-      for (final gui in app == null ? swapped : [app]) {
+      // The swapped copy, which may have been renamed; else the --app one.
+      for (final gui in swapped.isNotEmpty ? swapped : [?app]) {
         try {
           await (Platform.isMacOS
               ? spawn('open', [gui])
@@ -500,6 +515,7 @@ Future<bool> _updateGui(
       return false;
     }
   }
+  final dest = guiDestination(app);
   // Beside the app, so the swaps are renames on one disk.
   final work = Directory(p.join(p.dirname(app), '.amm-update-$pid'));
   try {
@@ -525,7 +541,7 @@ Future<bool> _updateGui(
     final old = p.join(work.path, 'old');
     Directory(app).renameSync(old);
     try {
-      fresh.renameSync(app);
+      fresh.renameSync(dest);
     } catch (_) {
       Directory(old).renameSync(app);
       rethrow;
@@ -536,7 +552,7 @@ Future<bool> _updateGui(
   } finally {
     if (work.existsSync()) work.deleteSync(recursive: true);
   }
-  swapped?.add(app);
-  c.out.log(LogLevel.ok, 'Updated the GUI $from → $to ($app)');
+  swapped?.add(dest);
+  c.out.log(LogLevel.ok, 'Updated the GUI $from → $to ($dest)');
   return true;
 }
