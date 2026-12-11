@@ -546,8 +546,10 @@ function drawInstalled() {
       label(t('installedCount', { n: on.length + off.length })),
       ups > 0 && slot('*', btn(t('updateAll'), () => runJob('modUpgrade', { slugs: [] }, '*'), 'pri small'))),
     h('div', { class: 'list' },
-      on.map(onRow),
-      off.map(offRow),
+      // One list by name, so turning a mod off or on doesn't move its row.
+      [...on.map((m) => [m.name, () => onRow(m)]), ...off.map((a) => [a.name, () => offRow(a)])]
+        .sort(([x], [y]) => (x ?? '').localeCompare(y ?? '', undefined, { sensitivity: 'base' }))
+        .map(([, row]) => row()),
       on.length + off.length === 0 && dim(t('noMods'))),
 
     S.queue.length > 0 && [
