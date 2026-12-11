@@ -61,6 +61,7 @@ input, textarea, select {
   padding: 4px 8px;
 }
 textarea { resize: vertical; }
+select.build { width: 150px; text-overflow: ellipsis; }
 
 :focus { outline: none; }
 :focus-visible { outline: 1px solid var(--acc); outline-offset: 1px; }

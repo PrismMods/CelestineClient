@@ -160,6 +160,7 @@ function loadCatalog() {
     if (r.ok) {
       S.catalog = r.data;
       S.catalogAt = Date.now();
+      for (const e of r.data.entries) if (e.modlist && !(e.slug in S.branches)) loadBranches(e.slug);
     } else {
       S.catalogError = r.error;
     }
@@ -169,7 +170,6 @@ function loadCatalog() {
 
 function loadBranches(slug) {
   S.branches[slug] = 'loading';
-  render();
   request('branches', { slug }).then((r) => {
     S.branches[slug] = r.ok ? r.data : [];
     render();
@@ -399,20 +399,19 @@ function browseAction(e, mine, isOff) {
   if (e.needsLoader && !e.loaderFixable) {
     return h('span', { class: 'dim' }, S.state?.os === 'linux' ? t('needsMelonMac') : t('needs', { names: 'MelonLoader' }));
   }
+  // Fetched for every modlist.org mod when the catalog loads. A single
+  // branch is the stable one, so the picker shows only with a real choice.
   const b = S.branches[e.slug];
   let build = null;
-  if (Array.isArray(b) && b.length > 0) {
+  if (Array.isArray(b) && b.length > 1) {
     build = h('select', {
+      class: 'build',
       disabled: busy(),
       onchange: (ev) => { S.build[e.slug] = ev.target.value; },
     },
     h('option', { value: '' }, t('stable')),
     b.map((x) => h('option', { value: x.name, selected: S.build[e.slug] === x.name },
       [x.name, x.version, x.beta && '(beta)'].filter(Boolean).join(' '))));
-  } else if (Array.isArray(b)) {
-    build = h('span', { class: 'dim' }, t('noBuilds'));
-  } else if (e.modlist) {
-    build = btn(b ? t('loading') : t('otherBuilds'), () => loadBranches(e.slug), 'link', true);
   }
   const install = () => {
     const branch = S.build[e.slug]; // read now: picking a build doesn't redraw
@@ -807,11 +806,10 @@ function drawFooter() {
     b.disabled ||= S.queue.length === 0;
     fill($('#foot-left'), h('span', { class: 'ell' }, t('gameRunning')), slot('apply', b));
   } else {
-    const sources = S.catalog ? [...new Set(S.catalog.entries.flatMap((e) => e.sources))] : [];
     fill($('#foot-left'), h('span', { class: 'ell' },
       S.catalogError ? t('catalogNotLoaded')
         : !S.catalog ? t('loadingCatalog')
-          : [t('catalogUpdated', { ago: ago(S.catalogAt) }), ...sources].join(' · ')));
+          : t('catalogUpdated', { ago: ago(S.catalogAt) })));
   }
   fill($('#foot-right'),
     S.update && [t('updateAvailable', { v: S.update }), slot('update', btn(t('update'), () => runJob('update', {}, 'update'), 'small pri'))],
