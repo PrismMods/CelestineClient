@@ -1,4 +1,6 @@
-/* Flat: 0px corners (but .dot), 1px hairlines, no shadows, gradients or motion. */
+/* Quiet, as Celestine's menu: tonal fills and space part things instead of hairlines; controls a step lighter than
+   the window, fields a step darker, the chosen thing a soft accent tint. Small radii (4px controls, 6px boxes),
+   no shadows, gradients or motion. */
 
 :root {
   color-scheme: dark;
@@ -11,7 +13,17 @@
   --acc-fill: #2f6fe2; /* under white text */
   --bad: #ef6a50;
   --ok: #5fb36a;
-  --hover: #2c2c2c;
+  --hover: #232323;
+  --raised: #2a2a2a;        /* buttons, chips */
+  --raised-hover: #323232;
+  --pressed: #3a3a3a;
+  --inset: #161616;         /* fields */
+  --chosen: #1f3354;        /* the chosen row, chip or option */
+  --bad-tint: rgba(239, 106, 80, .12);
+  --track: #383838;         /* an off switch */
+  --knob: #e6e6e6;
+  --r: 4px;                 /* controls */
+  --r-box: 6px;             /* rows, boxes, cards, dialogs */
 }
 
 @media (prefers-color-scheme: light) {
@@ -26,13 +38,20 @@
     --acc-fill: #2a66d4;
     --bad: #c93a22;
     --ok: #2a7f38;
-    --hover: #f4f4f4;
+    --hover: #f2f2f2;
+    --raised: #ececec;
+    --raised-hover: #e4e4e4;
+    --pressed: #dadada;
+    --inset: #f0f0f0;
+    --chosen: #dce6fa;
+    --bad-tint: rgba(201, 58, 34, .09);
+    --track: #c8c8c8;
+    --knob: #ffffff;
   }
 }
 
 *, *::before, *::after {
   box-sizing: border-box;
-  border-radius: 0;
   transition: none !important;
   animation: none !important;
 }
@@ -55,11 +74,14 @@ button, input, select, textarea { font: inherit; color: inherit; margin: 0; }
 input, textarea, select {
   -webkit-appearance: none;
   appearance: none;
-  background: var(--bg);
+  background: var(--inset);
   color: var(--text);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
+  border-radius: var(--r);
   padding: 4px 8px;
 }
+input:hover, textarea:hover, select:hover { border-color: var(--line); }
+input:focus, textarea:focus, select:focus { border-color: var(--acc); }
 textarea { resize: vertical; }
 select.build { width: 150px; text-overflow: ellipsis; }
 
@@ -84,8 +106,6 @@ select.build { width: 150px; text-overflow: ellipsis; }
   align-items: center;
   height: 54px;
   padding: 0 18px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
 }
 .title { font-size: 20px; font-weight: 300; white-space: nowrap; }
 .title .sub { font-size: 13px; color: var(--dim); }
@@ -110,23 +130,24 @@ select.build { width: 150px; text-overflow: ellipsis; }
 /* Buttons */
 .btn {
   display: inline-block;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
+  border-radius: var(--r);
   padding: 4px 12px;
-  background: transparent;
+  background: var(--raised);
   color: var(--text);
   font-weight: 400;
   white-space: nowrap;
   text-decoration: none;
   cursor: default;
 }
-.btn:hover:not(:disabled):not(.pri) { border-color: var(--dim); }
-.btn:active:not(:disabled):not(.pri) { background: var(--line); }
+.btn:hover:not(:disabled):not(.pri) { background: var(--raised-hover); }
+.btn:active:not(:disabled):not(.pri) { background: var(--pressed); }
 .btn.pri { background: var(--acc-fill); border-color: var(--acc-fill); color: #fff; }
 .btn.pri:hover:not(:disabled) { filter: brightness(.92); }
 .btn.pri:active:not(:disabled) { filter: brightness(.84); }
-.btn.warn { color: var(--bad); border-color: var(--bad); }
-.btn.link { border-color: transparent; color: var(--dim); padding: 4px 2px; }
-.btn.link:hover:not(:disabled) { border-color: transparent; color: var(--text); }
+.btn.warn { color: var(--bad); background: var(--bad-tint); }
+.btn.link { background: none; color: var(--dim); padding: 4px 2px; }
+.btn.link:hover:not(:disabled) { background: none; color: var(--text); }
 .btn.link:active:not(:disabled) { background: none; }
 .btn.small { padding: 1px 8px; }
 .btn:disabled, select:disabled { opacity: .45; }
@@ -137,13 +158,13 @@ main { flex: 1; overflow-y: auto; }
 .body { padding: 6px 18px 14px; }
 #search { width: 180px; }
 #browse-list { padding: 0 18px 14px; }
-#notice { margin: 10px 18px 0; padding: 8px 12px; border: 1px solid var(--bad); border-left-width: 3px; background: var(--panel); }
+#notice { margin: 10px 18px 0; padding: 8px 12px; border-radius: var(--r-box); background: var(--bad-tint); }
 #notice > span { white-space: pre-wrap; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 10px; }
-.chip { background: none; border: 1px solid var(--line); padding: 2px 10px; color: var(--dim); }
-.chip:hover:not(.on) { border-color: var(--dim); color: var(--text); }
-.chip.on { border-color: var(--acc); color: var(--text); }
+.chip { background: var(--raised); border: 0; border-radius: var(--r); padding: 3px 10px; color: var(--dim); }
+.chip:hover:not(.on) { background: var(--raised-hover); color: var(--text); }
+.chip.on { background: var(--chosen); color: var(--text); }
 
 /* Section headings: sentence case, as written in strings.js. */
 .label { font-weight: 600; color: var(--dim); margin: 14px 0 6px; }
@@ -152,15 +173,16 @@ main { flex: 1; overflow-y: auto; }
 .note { margin: 0 0 8px; }
 
 .list { position: relative; }
-.list > div { padding: 9px 12px; background: var(--panel); border: 1px solid var(--line); margin-bottom: -1px; }
+/* Rows: no lines, two pixels apart; hover a half step, the chosen one an accent tint. */
+.list > div { padding: 9px 12px; border-radius: var(--r-box); margin-bottom: 2px; }
 .list > .row { min-height: 42px; }
 .list > [data-card]:hover { background: var(--hover); }
-.list > div.sel, .list > div:focus-within { border-left: 3px solid var(--acc); padding-left: 10px; }
+.list > div.sel, .list > div:focus-within { background: var(--chosen); }
 
-.box { background: var(--panel); border: 1px solid var(--line); padding: 12px 14px; }
+.box { background: var(--panel); border-radius: var(--r-box); padding: 12px 14px; }
 .box:not(.row):not(.kv) > * + * { margin-top: 8px; }
 .kv { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; }
-.alert { margin-top: 10px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--bad); border-left-width: 3px; }
+.alert { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-box); background: var(--bad-tint); }
 .alert > * + * { margin-top: 4px; }
 .end { justify-content: flex-end; margin-top: 12px; }
 
@@ -168,7 +190,7 @@ ol.steps { margin: 0; padding-left: 18px; }
 ol.steps li + li { margin-top: 3px; }
 
 /* A mod's card: floats in its list, under (or above) the row that opened it. */
-.card { position: absolute; left: 12px; width: min(460px, calc(100% - 24px)); padding: 10px 12px; background: var(--panel); border: 1px solid var(--dim); }
+.card { position: absolute; left: 12px; width: min(460px, calc(100% - 24px)); padding: 10px 12px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-box); }
 .card > * + * { margin-top: 8px; }
 .card .kv { grid-template-columns: auto 1fr; }
 .card .kv > span { overflow-wrap: anywhere; }
@@ -176,14 +198,16 @@ ol.steps li + li { margin-top: 3px; }
 b[data-card] { cursor: pointer; }
 b[data-card]:hover { text-decoration: underline var(--acc); }
 
-/* On/off: the row is the switch; the circle, the one round shape, shows it. */
-.dot { flex: none; width: 12px; height: 12px; border: 1px solid var(--dim); border-radius: 50%; }
-.dot.on { background: var(--acc); border-color: var(--acc); }
+/* On/off: the row is the switch; a slim pill, Celestine's, shows it. */
+.dot { flex: none; position: relative; width: 24px; height: 14px; border-radius: 7px; background: var(--track); }
+.dot::after { content: ""; position: absolute; top: 2.5px; left: 2.5px; width: 9px; height: 9px; border-radius: 50%; background: var(--knob); }
+.dot.on { background: var(--acc-fill); }
+.dot.on::after { left: 12.5px; background: #fff; }
 [aria-disabled="true"] > .dot { opacity: .45; }
 
 /* Progress */
 .prog { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.meter { flex: none; width: 120px; height: 4px; background: var(--line); }
+.meter { flex: none; width: 120px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--line); }
 .meter > span { display: block; height: 100%; background: var(--acc); }
 .log { max-height: 320px; overflow-y: auto; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
 .l-ok { color: var(--ok); }
@@ -200,8 +224,6 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
   padding: 0 18px;
   font-size: 11px;
   color: var(--dim);
-  background: var(--panel);
-  border-top: 1px solid var(--line);
 }
 .foot .btn { padding: 0 8px; }
 
@@ -216,6 +238,7 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
   padding: 16px 18px;
   background: var(--panel);
   border: 1px solid var(--line);
+  border-radius: var(--r-box);
 }
 .dialog h2 { margin: 0 0 12px; font-size: 15px; font-weight: 400; }
 .dialog p { margin: 0 0 8px; }
@@ -224,7 +247,7 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
 .dialog textarea, .dialog input { width: 100%; }
 #report-status:not(:empty) { margin-top: 12px; }
 #report-status input { width: auto; margin: 0 6px; }
-details { border: 1px solid var(--line); margin-bottom: -1px; }
+details { background: var(--panel); border-radius: var(--r-box); margin-bottom: 2px; }
 details.section { border: 0; margin-bottom: 0; }
 details.section > summary { padding: 0; cursor: pointer; width: max-content; }
 details.section > summary:hover { color: var(--text); }
@@ -234,7 +257,7 @@ details pre {
   padding: 8px 10px;
   max-height: 220px;
   overflow: auto;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hover);
   font: 11px/1.4 ui-monospace, Menlo, monospace;
   white-space: pre-wrap;
   word-break: break-all;
