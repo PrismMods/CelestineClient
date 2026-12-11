@@ -38,6 +38,8 @@ app/linux/build.sh --amm <path>
 cd cli && dart compile exe bin/amm.dart -o <out>
 ```
 
+To try a build as your installed app (macOS, Apple Silicon): `app/macos/dev.sh test` runs the unit tests, builds, smoke-tests, and installs it in place of the FINAL in Applications (the old copy is kept); `app/macos/dev.sh restore` puts the old copy back.
+
 ## Version-specific Notes
 
 - **v2.x (Unity 2022):** patches `UnityEngine.CoreModule.dll` via UMM's `Console.exe` under Mono, then on Apple Silicon strips the arm64 slice so the game runs under Rosetta (UMM's runtime is x86_64-only on this build). To fully restore the arm64 slice after uninstall, verify game files via Steam → Properties → Installed Files.

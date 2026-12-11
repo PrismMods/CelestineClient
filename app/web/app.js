@@ -68,7 +68,6 @@ function ago(when) {
   return t('justNow');
 }
 
-const fileUrl = (path) => 'file://' + path.split('/').map(encodeURIComponent).join('/');
 
 // ---- Bridge ----
 
@@ -82,6 +81,9 @@ function request(op, args = {}) {
     window.webkit.messageHandlers.amm.postMessage(JSON.stringify({ v: 1, id, op, args }));
   });
 }
+
+// WebKit won't follow a file:// link outside the page's folder, so the backend opens logs and folders.
+const openPath = (path) => request('openPath', { path });
 
 window.amm = {
   receive(m) {
@@ -436,7 +438,12 @@ function switchThenInstall(e, install) {
 
 // ---- Mod card ----
 
-const catName = (c) => (c.length <= 2 ? c.toUpperCase() : c[0].toUpperCase() + c.slice(1));
+// Known categories are translated; others (TUF tags) are shown as they come.
+function catName(c) {
+  const key = 'cat_' + c.toLowerCase().replace(/\W+/g, '_');
+  if (STRINGS.en[key]) return t(key);
+  return c.length <= 2 ? c.toUpperCase() : c[0].toUpperCase() + c.slice(1);
+}
 
 function toggleCard(slug) {
   S.card = S.card === slug ? null : slug;
@@ -468,6 +475,7 @@ function placeCard(scope) {
   const row = e && [...scope.querySelectorAll('[data-card]')]
     .find((el) => el.dataset.card === e.slug)?.closest('.list > div');
   if (!row) return;
+  row.classList.add('sel'); // the row whose card is open keeps its accent strip
   const c = card(e);
   row.parentElement.append(c);
   const room = $('main').getBoundingClientRect().bottom - row.getBoundingClientRect().bottom;
@@ -531,7 +539,7 @@ function drawInstalled() {
       // One line per problem; Show log once, beside the first one's Turn off.
       problems.map((p, i) => h('div', { class: 'row' },
         h('span', { class: 'dim grow ell' }, p.mod ? `${p.mod}: ${p.message}` : p.message),
-        i === 0 && log && h('a', { class: 'btn', href: fileUrl(log) }, t('showLog')),
+        i === 0 && log && btn(t('showLog'), () => openPath(log), '', true),
         p.mod && slot('fail:' + p.mod, btn(t('turnOff', { name: p.mod }), () => runJob('modOff', { name: p.mod }, 'fail:' + p.mod), 'warn'))))),
 
     h('div', { class: 'labelrow' },
@@ -587,11 +595,11 @@ function offRow(a) {
 // A PendingOp (core/lib/src/pending.dart) in words.
 function queuedText(o, off) {
   const names = o.args.filter((a) => !a.startsWith('--'));
-  const list = names.join(', ');
+  const list = names.map((n) => S.catalog?.entries.find((e) => e.slug === n.toLowerCase())?.name ?? n).join(', ');
   switch (o.command) {
-    case 'install': return `${t('install')} ${list}${o.branch ? ` (${o.branch})` : ''}`;
-    case 'upgrade': return names.length ? `${t('update')} ${list}` : t('updateAll');
-    case 'remove': return o.keep ? t('turnOff', { name: list }) : `${t('remove')} ${list}`;
+    case 'install': return t('queuedInstall', { names: o.branch ? `${list} (${o.branch})` : list });
+    case 'upgrade': return names.length ? t('queuedUpdate', { names: list }) : t('updateAll');
+    case 'remove': return o.keep ? t('turnOff', { name: list }) : t('queuedRemove', { names: list });
     case 'mr': return t('turnOff', { name: list });
     case 'restore': return t('turnOn', { name: off.find((a) => a.key === names[0])?.name ?? list });
   }
@@ -873,7 +881,7 @@ function drawReport() {
   }
   if (R.status === 'saved') {
     const dir = R.path.slice(0, R.path.lastIndexOf('/')) || '/';
-    fill(status, h('div', { class: 'ok' }, t('savedTo', { path: R.path })), h('a', { class: 'btn', href: fileUrl(dir) }, t('showFolder')));
+    fill(status, h('div', { class: 'ok' }, t('savedTo', { path: R.path })), btn(t('showFolder'), () => openPath(dir), '', true));
     return fill(actions, close);
   }
   if (R.status === 'failed') {

@@ -8,8 +8,10 @@
   --text: #e6e6e6;
   --dim: #9a9a9a;
   --acc: #4a8cf0;
-  --bad: #e8543a;
+  --acc-fill: #2f6fe2; /* under white text */
+  --bad: #ef6a50;
   --ok: #5fb36a;
+  --hover: #2c2c2c;
 }
 
 @media (prefers-color-scheme: light) {
@@ -19,10 +21,12 @@
     --panel: #ffffff;
     --line: #e0e0e0;
     --text: #1f1f1f;
-    --dim: #767676;
-    --acc: #2f6fe2;
-    --bad: #e2492f;
-    --ok: #2e8b3d;
+    --dim: #6e6e6e;
+    --acc: #2a66d4;
+    --acc-fill: #2a66d4;
+    --bad: #c93a22;
+    --ok: #2a7f38;
+    --hover: #f4f4f4;
   }
 }
 
@@ -83,6 +87,7 @@ textarea { resize: vertical; }
   border-bottom: 1px solid var(--line);
 }
 .title { font-size: 20px; font-weight: 300; white-space: nowrap; }
+.title .sub { font-size: 13px; color: var(--dim); }
 .tabs { display: flex; align-self: stretch; margin: 0 14px 0 auto; }
 .tabs button {
   background: none;
@@ -95,6 +100,7 @@ textarea { resize: vertical; }
   font-weight: 400;
   color: var(--dim);
 }
+.tabs button:hover:not(.on), .lang button:hover:not(.on) { color: var(--text); }
 .tabs button.on { color: var(--text); font-weight: 500; border-bottom-color: var(--acc); }
 .lang { margin-right: 14px; color: var(--dim); white-space: nowrap; }
 .lang button { background: none; border: 0; padding: 0 2px; color: var(--dim); }
@@ -113,9 +119,14 @@ textarea { resize: vertical; }
   cursor: default;
 }
 .btn:hover:not(:disabled):not(.pri) { border-color: var(--dim); }
-.btn.pri { background: var(--acc); border-color: var(--acc); color: #fff; }
+.btn:active:not(:disabled):not(.pri) { background: var(--line); }
+.btn.pri { background: var(--acc-fill); border-color: var(--acc-fill); color: #fff; }
+.btn.pri:hover:not(:disabled) { filter: brightness(.92); }
+.btn.pri:active:not(:disabled) { filter: brightness(.84); }
 .btn.warn { color: var(--bad); border-color: var(--bad); }
 .btn.link { border-color: transparent; color: var(--dim); padding: 4px 2px; }
+.btn.link:hover:not(:disabled) { border-color: transparent; color: var(--text); }
+.btn.link:active:not(:disabled) { background: none; }
 .btn.small { padding: 1px 8px; }
 .btn:disabled, select:disabled { opacity: .45; }
 
@@ -130,6 +141,7 @@ main { flex: 1; overflow-y: auto; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 10px; }
 .chip { background: none; border: 1px solid var(--line); padding: 2px 10px; color: var(--dim); }
+.chip:hover:not(.on) { border-color: var(--dim); color: var(--text); }
 .chip.on { border-color: var(--acc); color: var(--text); }
 
 /* Section headings: sentence case, as written in strings.js. */
@@ -141,6 +153,7 @@ main { flex: 1; overflow-y: auto; }
 .list { position: relative; }
 .list > div { padding: 9px 12px; background: var(--panel); border: 1px solid var(--line); margin-bottom: -1px; }
 .list > .row { min-height: 42px; }
+.list > [data-card]:hover { background: var(--hover); }
 .list > div.sel, .list > div:focus-within { border-left: 3px solid var(--acc); padding-left: 10px; }
 
 .box { background: var(--panel); border: 1px solid var(--line); padding: 12px 14px; }
@@ -154,7 +167,7 @@ ol.steps { margin: 0; padding-left: 18px; }
 ol.steps li + li { margin-top: 3px; }
 
 /* A mod's card: floats in its list, under (or above) the row that opened it. */
-.card { position: absolute; left: 12px; width: min(460px, calc(100% - 24px)); padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); }
+.card { position: absolute; left: 12px; width: min(460px, calc(100% - 24px)); padding: 10px 12px; background: var(--panel); border: 1px solid var(--dim); }
 .card > * + * { margin-top: 8px; }
 .card .kv { grid-template-columns: auto 1fr; }
 .card .kv > span { overflow-wrap: anywhere; }

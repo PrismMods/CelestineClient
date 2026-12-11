@@ -55,9 +55,9 @@
           sources: ['modlist.org', 'TUF'], ...tuf('overlayer'), project: 'https://github.com/modlist-org/Overlayer' }),
       entry('quartz', 'Quartz', '2.1.1', 'modlist.org', 'MelonLoader build',
         // An organization's mod: the backend gives the organization as author.
-        { author: 'PrismMods', downloads: 9120, categories: ['visual'], mlOnly: true }),
+        { author: 'PrismMods', downloads: 9120, categories: ['visuals'], mlOnly: true }),
       entry('planettweaks', 'PlanetTweaks', '2.0.1.0', 'mods.json', 'Planet colours, sizes and trails',
-        { author: 'Jongyeol', downloads: 4120, categories: ['visual'], jalib: true }),
+        { author: 'Jongyeol', downloads: 4120, categories: ['visuals'], jalib: true }),
       entry('tufhelper', 'TUFHelper', '3.2.0', 'TUF', 'TUF level packs browser and in-game leaderboard',
         { author: 'coyami_ke', downloads: 1632, categories: ['gameplay', 'quality of life', 'overlay'], ...tuf('tufhelper') }),
       entry('sapphire', 'Sapphire', '1.0.0-a10', 'modlist.org', 'Editor helpers for level makers',
@@ -65,7 +65,7 @@
       entry('keylimiter', 'KeyLimiter', '1.0.0-beta.4', 'modlist.org', 'Limits how many keys you can use in a level',
         { author: 'Kiyo', downloads: 1830, categories: ['gameplay'] }),
       entry('facet', 'Facet', '1.2.0', 'modlist.org', 'Camera and decoration effects',
-        { author: 'Mira', downloads: 1102, categories: ['visual'], needs: ['PrismLib'] }),
+        { author: 'Mira', downloads: 1102, categories: ['visuals'], needs: ['PrismLib'] }),
       entry('jipperresourcepack', 'JipperResourcePack', '1.4.0', 'mods.json', 'Resource pack loader', { visible: false }),
     ],
     warnings: [],
@@ -140,6 +140,7 @@
     failed: (id) => (state.found ? reply(id, fresh ? { problems: [], sources: [], umm: null } : failed) : notFound(id)),
     pending: (id) => (state.found ? reply(id, pending) : notFound(id)),
     branches: (id, a) => (branches[a.slug] ? reply(id, branches[a.slug]) : fail(id, `${a.slug}: not on modlist.org`)),
+    openPath: (id) => reply(id, null),
     checkUpdate: (id) => reply(id, { current: '3.0.0', latest: '3.0.1', newer: true }),
     migrationPlan: (id, a) => {
       const name = a.to === 'ml' ? 'MelonLoader' : 'Unity Mod Manager';

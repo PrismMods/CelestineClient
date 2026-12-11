@@ -38,6 +38,8 @@ app/linux/build.sh --amm <path>
 cd cli && dart compile exe bin/amm.dart -o <out>
 ```
 
+빌드를 설치된 앱처럼 써 보려면(macOS, Apple Silicon): `app/macos/dev.sh test`가 단위 테스트, 빌드, 스모크 테스트를 거쳐 응용 프로그램 폴더의 FINAL 자리에 설치합니다(기존 앱은 보관). `app/macos/dev.sh restore`로 기존 앱을 되돌립니다.
+
 ## 버전별 참고 사항
 
 - **v2.x (Unity 2022):** Mono에서 UMM의 `Console.exe`를 통해 `UnityEngine.CoreModule.dll`을 패치하며, Apple Silicon에서는 게임 바이너리의 arm64 슬라이스를 제거하여 Rosetta에서 실행되도록 합니다 (이 빌드의 UMM 런타임은 x86_64 전용). 제거 후 arm64 슬라이스를 완전히 복원하려면 Steam → 속성 → 설치 파일에서 게임 파일 무결성을 검증하세요.

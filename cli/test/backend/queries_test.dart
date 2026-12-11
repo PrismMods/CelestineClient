@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:amm/src/backend/queries.dart';
 import 'package:amm/src/backend/server.dart';
 import 'package:amm_core/amm_core.dart';
 import 'package:http/http.dart' as http;
@@ -30,6 +31,32 @@ void main() {
     expect(out[0]['event'], 'hello');
     return out[1];
   }
+
+  test('openPath opens a log or a plain folder, nothing else', () async {
+    final opened = <List<String>>[];
+    openWith = (cmd) async => opened.add(cmd);
+    final dir = Directory.systemTemp.createTempSync('open');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final log = File('${dir.path}/Latest.log')..writeAsStringSync('x');
+    final app = Directory('${dir.path}/Evil.app')..createSync();
+    final sh = File('${dir.path}/run.sh')..writeAsStringSync('x');
+
+    expect((await ask('openPath', args: {'path': log.path}))['ok'], true);
+    expect((await ask('openPath', args: {'path': dir.path}))['ok'], true);
+    for (final bad in [
+      app.path,
+      sh.path,
+      'relative.log',
+      '${dir.path}/gone.log',
+    ]) {
+      expect(
+        (await ask('openPath', args: {'path': bad}))['ok'],
+        false,
+        reason: bad,
+      );
+    }
+    expect(opened.map((c) => c.last), [log.path, dir.path]);
+  });
 
   test('checkUpdate reports the latest release', () async {
     httpClient = MockClient(

@@ -11,6 +11,18 @@ import '../update_command.dart';
 
 typedef Query = Future<Object?> Function(Ctx c, Map<String, Object?> args);
 
+/// Starts the OS's opener on a path; tests swap it.
+Future<void> Function(List<String> cmd) openWith = (cmd) =>
+    Process.start(cmd.first, cmd.sublist(1), mode: ProcessStartMode.detached);
+
+/// Only a log or a plain folder: never something the opener would run (an .app is a folder too).
+bool canOpen(String path) {
+  if (!p.isAbsolute(path)) return false;
+  final ext = p.extension(p.normalize(path)).toLowerCase();
+  if (File(path).existsSync()) return ext == '.log' || ext == '.txt';
+  return Directory(path).existsSync() && ext.isEmpty;
+}
+
 /// Where [f]'s game takes mods; [melon] overrides its loader.
 ModTarget _target(GameFacts f, {bool? melon}) => ModTarget(
   gameRoot: f.gamePath,
@@ -46,8 +58,10 @@ final Map<String, Query> queries = {
     try {
       final tag = (await GithubRelease.latest()).tag;
       // Only offer what the update job can apply: the running app, swapped
-      // in a folder it can write (not translocated, not read-only).
+      // in a folder it can write (not translocated, not read-only), and not
+      // a test build from app/macos/dev.sh, which sets FINAL_NO_AUTO_UPDATE.
       bool applies() =>
+          !Platform.environment.containsKey('FINAL_NO_AUTO_UPDATE') &&
           switch (runningApp(Platform.environment['FINAL_SHELL_PID'])) {
             final app? => canSwap(app),
             null => false,
@@ -60,6 +74,19 @@ final Map<String, Query> queries = {
     } catch (_) {
       return {'current': appVersion, 'newer': false};
     }
+  },
+  // The page can't follow file:// links outside its own folder.
+  'openPath': (c, a) async {
+    final path = a['path'] as String? ?? '';
+    if (!canOpen(path)) throw 'Cannot open $path';
+    await openWith(
+      Platform.isMacOS
+          ? ['open', path]
+          : Platform.isWindows
+          ? ['explorer', path]
+          : ['xdg-open', path],
+    );
+    return null;
   },
   'state': (c, _) async {
     final f = await c.facts();
