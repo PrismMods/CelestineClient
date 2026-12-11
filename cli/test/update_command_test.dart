@@ -447,6 +447,39 @@ void main() {
   String backendIn(String app) =>
       Platform.isMacOS ? '$app/Contents/Helpers/final-arm64' : '$app/final';
 
+  test(
+    'an app still named adofai_mod_installer.app becomes FINAL.app',
+    () async {
+      final apps = '${env.tmp.path}/Apps';
+      final oldName = '$apps/adofai_mod_installer.app';
+      gui(oldName, '1.0.0', 'old');
+      release('v99.0.0', {guiName: guiAsset()});
+      final started = spawns();
+      expect(
+        await update(env.ctx(), guiOnly: true, relaunch: true, app: oldName),
+        0,
+      );
+      expect(Directory(oldName).existsSync(), isFalse);
+      expect(marked('$apps/FINAL.app', 'new'), isTrue);
+      expect(started, ['open $apps/FINAL.app']);
+    },
+    skip: notMac,
+  );
+
+  test(
+    'a renamed app keeps its name, and so does the old name beside a FINAL.app',
+    () async {
+      final apps = '${env.tmp.path}/Apps';
+      Directory('$apps/FINAL.app').createSync(recursive: true);
+      expect(
+        guiDestination('$apps/adofai_mod_installer.app'),
+        '$apps/adofai_mod_installer.app',
+      );
+      expect(guiDestination('$apps/My GUI.app'), '$apps/My GUI.app');
+    },
+    skip: notMac,
+  );
+
   test('--app swaps only that copy and reopens it', () async {
     final run = running();
     final other = Platform.isMacOS

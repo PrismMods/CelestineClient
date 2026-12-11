@@ -40,6 +40,7 @@ const S = {
   card: null, // the slug whose card is open
   branches: {}, // slug -> 'loading' | [{name, beta, version}]
   build: {}, // slug -> the branch picked on its row
+  historyOpen: false, // Recent changes on Installed
   report: null, // {status: idle | sent | failed | saved, id, error, path}
   fatal: null, // the backend's exit code once it died
 };
@@ -401,23 +402,28 @@ function browseAction(e, mine, isOff) {
   }
   // Fetched for every modlist.org mod when the catalog loads. A single
   // branch is the stable one, so the picker shows only with a real choice.
-  const b = S.branches[e.slug];
-  let build = null;
-  if (Array.isArray(b) && b.length > 1) {
-    build = h('select', {
-      class: 'build',
-      disabled: busy(),
-      onchange: (ev) => { S.build[e.slug] = ev.target.value; },
-    },
-    h('option', { value: '' }, t('stable')),
-    b.map((x) => h('option', { value: x.name, selected: S.build[e.slug] === x.name },
-      [x.name, x.version, x.beta && '(beta)'].filter(Boolean).join(' '))));
-  }
+  const build = buildPicker(e.slug, S.build[e.slug] ?? '', (v) => { S.build[e.slug] = v; });
   const install = () => {
     const branch = S.build[e.slug]; // read now: picking a build doesn't redraw
     runJob('modInstall', branch ? { slug: e.slug, branch } : { slug: e.slug }, e.slug);
   };
   return [build, btn(t('install'), e.needsLoader ? () => switchThenInstall(e, install) : install, 'pri')];
+}
+
+// The build picker for modlist.org mod [slug], showing [current] ('' is the
+// default branch), or null without a choice. Branches are fetched for every
+// modlist.org mod when the catalog loads; one branch is just the default.
+function buildPicker(slug, current, onpick) {
+  const b = S.branches[slug];
+  if (!Array.isArray(b) || b.length < 2) return null;
+  return h('select', {
+    class: 'build',
+    disabled: busy(),
+    onchange: (ev) => onpick(ev.target.value),
+  },
+  h('option', { value: '' }, t('stable')),
+  b.map((x) => h('option', { value: x.name, selected: current === x.name },
+    [x.name, x.version, x.beta && '(beta)'].filter(Boolean).join(' '))));
 }
 
 // A mod the loader can't take: once confirmed, the Loader tab's own switch
@@ -559,14 +565,16 @@ function drawInstalled() {
       h('div', { class: 'list' }, S.queue.map((o) => h('div', { class: 'dim' }, queuedText(o, off)))),
     ],
 
-    label(t('recentChanges')),
-    h('div', { class: 'list' },
-      S.history.map((x) => h('div', { class: rowClass('h:' + x.id) },
-        h('div', { class: 'grow ell' }, x.description, ' ', h('span', { class: 'dim' }, '· ' + ago(x.created))),
-        x.status === 'reverted'
-          ? h('span', { class: 'dim' }, t('undone'))
-          : slot('h:' + x.id, btn(t('undo'), () => runJob('revert', { id: x.id }, 'h:' + x.id))))),
-      S.history.length === 0 && dim(t('noChanges'))));
+    // Collapsed until opened; kept open or shut across redraws.
+    h('details', { class: 'section', open: S.historyOpen, ontoggle: (ev) => { S.historyOpen = ev.target.open; } },
+      h('summary', { class: 'label' }, t('recentChanges')),
+      h('div', { class: 'list' },
+        S.history.map((x) => h('div', { class: rowClass('h:' + x.id) },
+          h('div', { class: 'grow ell' }, x.description, ' ', h('span', { class: 'dim' }, '· ' + ago(x.created))),
+          x.status === 'reverted'
+            ? h('span', { class: 'dim' }, t('undone'))
+            : slot('h:' + x.id, btn(t('undo'), () => runJob('revert', { id: x.id }, 'h:' + x.id))))),
+        S.history.length === 0 && dim(t('noChanges')))));
   placeCard(el);
 }
 
@@ -622,6 +630,9 @@ function onRow(m) {
     h('div', { class: 'grow ell' }, modName(m.slug, m.name), ' ',
       h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version)),
     slot(key,
+      // Picking another build reinstalls the mod from it (undoable below).
+      m.slug && buildPicker(m.slug, m.branch ?? '', (v) =>
+        runJob('modInstall', v ? { slug: m.slug, branch: v } : { slug: m.slug }, key)),
       m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
       btn(t('remove'), remove)));
 }

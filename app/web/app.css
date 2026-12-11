@@ -225,6 +225,9 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
 #report-status:not(:empty) { margin-top: 12px; }
 #report-status input { width: auto; margin: 0 6px; }
 details { border: 1px solid var(--line); margin-bottom: -1px; }
+details.section { border: 0; margin-bottom: 0; }
+details.section > summary { padding: 0; cursor: pointer; width: max-content; }
+details.section > summary:hover { color: var(--text); }
 summary { padding: 6px 10px; }
 details pre {
   margin: 0;

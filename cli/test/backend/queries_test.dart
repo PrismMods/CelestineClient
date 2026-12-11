@@ -237,6 +237,26 @@ void main() {
     },
   );
 
+  test('installed says which branch a recorded mod follows', () async {
+    File('${env.game.path}/Mods/Foo/Info.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"Id":"Foo","Version":"1.1"}');
+    (AmmRecord()
+          ..mods['foo'] = const RecordEntry(
+            source: 'modlist.org',
+            version: '1.1',
+            paths: ['Mods/Foo'],
+            branch: 'alpha',
+          ))
+        .save(env.game.path);
+    final on = (await ask(
+      'installed',
+      facts: env.facts(loader: LoaderKind.umm),
+      catalogError: 'offline',
+    ))['data']['on'];
+    expect(on, [containsPair('branch', 'alpha')]);
+  });
+
   test('installed gives an off mod its version', () async {
     final facts = env.facts(loader: LoaderKind.umm);
     final foo = Directory('${env.game.path}/Mods/Foo')

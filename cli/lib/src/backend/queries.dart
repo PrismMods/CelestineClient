@@ -196,6 +196,8 @@ final Map<String, Query> queries = {
             },
             'version': i.version,
             'latest': ?latest[i.slug],
+            // The modlist.org branch it follows; absent for the default.
+            'branch': ?record.mods[i.slug]?.branch,
           },
       ],
       'off': [

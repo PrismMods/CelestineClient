@@ -7,8 +7,8 @@
 #   app/macos/dev.sh status
 #
 # The first deploy moves the installed copy (found by bundle id in /Applications or ~/Applications) to
-# ~/Library/Application Support/FINAL-dev/ and the test build takes its place under the same name, so the
-# Dock and Spotlight keep pointing at it; restore moves it back. Test builds run with FINAL_NO_AUTO_UPDATE=1
+# ~/Library/Application Support/FINAL-dev/ and the test build goes in beside it as FINAL.app (Spotlight finds
+# it by bundle id; a Dock icon for an old name needs re-adding); restore moves the old copy back. Test builds run with FINAL_NO_AUTO_UPDATE=1
 # (LSEnvironment), so they never offer to replace themselves with a release. Quit FINAL before each command.
 # Overrides: FINAL_DEV_APPS=<folders to look in, colon-separated>, FINAL_DEV_STATE=<backup folder>.
 set -euo pipefail
@@ -74,24 +74,32 @@ cmd_deploy() {
             mv "$dest" "$state/$(basename "$dest")"
         fi
     fi
-    if [ -d "$dest" ]; then
-        is_test_build "$dest" || die "refusing to replace $dest: it is not a test build (a release was installed over it? run restore)"
-        rm -rf "$dest"
+    # Test builds go in as FINAL.app; a test build left under the old name goes.
+    local inst; inst=$(installed)
+    if [ "$dest" != "$inst" ] && [ -d "$dest" ] && is_test_build "$dest"; then rm -rf "$dest"; fi
+    if [ -d "$inst" ]; then
+        is_test_build "$inst" || die "refusing to replace $inst: it is not a test build (a release was installed over it? run restore)"
+        rm -rf "$inst"
     fi
-    ditto "$app" "$dest"
+    ditto "$app" "$inst"
     local rev; rev=$(git -C "$root" rev-parse --short HEAD); git -C "$root" diff --quiet HEAD || rev="$rev+changes"
-    echo "installed test build $rev at $dest"
-    open "$dest"
+    echo "installed test build $rev at $inst"
+    open "$inst"
 }
+
+# Where the test build goes: FINAL.app beside the installed copy.
+installed() { echo "$(dirname "$(target)")/FINAL.app"; }
 
 cmd_restore() {
     need_closed
     [ -f "$state/path" ] || die "nothing to restore: no deploy recorded in $state"
-    local dest backup; dest=$(cat "$state/path"); backup="$state/$(basename "$dest")"
-    if [ -d "$dest" ]; then
-        is_test_build "$dest" || die "refusing to remove $dest: it is not a test build. If a release was installed over it, delete $state by hand"
-        rm -rf "$dest"
-    fi
+    local dest backup inst d; dest=$(cat "$state/path"); backup="$state/$(basename "$dest")"; inst=$(installed)
+    for d in "$inst" "$dest"; do
+        if [ -d "$d" ]; then
+            is_test_build "$d" || die "refusing to remove $d: it is not a test build. If a release was installed over it, delete $state by hand"
+            rm -rf "$d"
+        fi
+    done
     if [ -d "$backup" ]; then
         mv "$backup" "$dest"
         echo "restored $dest ($(plist "$dest" CFBundleShortVersionString))"
@@ -103,12 +111,13 @@ cmd_restore() {
 
 cmd_status() {
     local dest; dest=$(target)
+    if [ -f "$state/path" ] || [ ! -d "$dest" ]; then dest=$(installed); fi
     if [ -d "$dest" ]; then
         local kind=release; is_test_build "$dest" && kind="test build"
         echo "installed: $dest ($(plist "$dest" CFBundleShortVersionString), $kind)"
     else echo "installed: none (a deploy goes to $dest)"; fi
     if [ -f "$state/path" ]; then
-        local b; b="$state/$(basename "$dest")"
+        local b; b="$state/$(basename "$(target)")"
         if [ -d "$b" ]; then echo "backup: $b ($(plist "$b" CFBundleShortVersionString))"; else echo "backup: none (nothing was installed before)"; fi
     fi
     if running; then echo "FINAL: running"; else echo "FINAL: not running"; fi
