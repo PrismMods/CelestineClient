@@ -243,7 +243,7 @@ void main() {
         '{ "Steam" { "apps" { "977950" { } } } } } }',
       );
     expect(await install(env.ctx(), method: Method.ml), 0);
-    expect(env.sink.toString(), contains('Steam launch options set.'));
+    expect(env.sink.toString(), contains('The Steam launch options were set.'));
     expect(cfg.readAsStringSync(), contains('setup_helper.sh'));
   });
 
@@ -277,7 +277,7 @@ void main() {
     File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
         .createSync(recursive: true);
     await applyLaunchOptions(env.ctx(), ml, Method.ml);
-    expect(env.sink.toString(), contains('Close ADOFAI first.'));
+    expect(env.sink.toString(), contains('Close ADOFAI before continuing.'));
     expect(env.sink.toString(), isNot(contains('Closing Steam')));
     expect(SteamConfig.isSteamRunning(), isTrue);
   });
@@ -291,7 +291,7 @@ void main() {
       );
     SteamConfig.overrideRunning(true);
     expect(await install(env.ctx(yes: false), method: Method.ml), 0);
-    expect(env.sink.toString(), contains('set them manually'));
+    expect(env.sink.toString(), contains('Set them manually'));
     expect(cfg.readAsStringSync(), isNot(contains('setup_helper.sh')));
   });
 
@@ -476,7 +476,7 @@ void main() {
       // The fake uninstall script leaves everything.
       expect(await reinstall(env.ctx(facts: env.facts(loader: LoaderKind.umm)), method: Method.celestine), 0);
       expect((idle.existsSync(), bridge.existsSync()), (false, false));
-      expect(env.sink.toString(), contains('Cleaned up after MelonLoader.'));
+      expect(env.sink.toString(), contains('Removed the remaining files of MelonLoader.'));
       expect(Journal.list(env.game.path).first.description, 'Clean up after MelonLoader');
     });
 
