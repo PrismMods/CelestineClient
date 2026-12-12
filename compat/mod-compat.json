@@ -803,6 +803,20 @@
      "scanned": "26397875",
      "unchecked": 117,
      "url": "https://github.com/PrismMods/Sapphire/releases/download/v1.0.0-a11/Sapphire-1.0.0-a11.zip"
+    },
+    "1.0.0-a12": {
+     "checked": 1650,
+     "fits": [
+      [
+       16,
+       22
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 122,
+     "url": "https://github.com/PrismMods/Sapphire/releases/download/v1.0.0-a12/Sapphire-1.0.0-a12.zip"
     }
    }
   },
@@ -3128,6 +3142,20 @@
      "recommended": "26397875",
      "scanned": "26397875",
      "unchecked": 54,
+     "url": "https://modlist.org/api/mods/topaz/download?loader=umm&platform=macos&gameVersion=3.4.0"
+    },
+    "1.4.0": {
+     "checked": 1314,
+     "fits": [
+      [
+       18,
+       22
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 62,
      "url": "https://modlist.org/api/mods/topaz/download?loader=umm&platform=macos&gameVersion=3.4.0"
     }
    }
