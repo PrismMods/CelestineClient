@@ -2,7 +2,7 @@
 
 - `game-api.json.gz`: every game member (type, method, field) of each ADOFAI Steam build in `builds.tsv`. Built by
   hand, because it needs a Steam login. CI reads it to work out which builds each mod release fits.
-- `mod-compat.json`: written by CI (`.github/scripts/update_mods.py compat`); FINAL reads it from the `v3` branch.
+- `mod-compat.json`: written by CI (`.github/scripts/update_mods.py compat`); Celestine Client reads it from the `v3` branch.
 
 ## Refresh the index after a game update
 
