@@ -45,4 +45,13 @@ void main() {
   test('parse_garbled_throwsFormatException', () {
     expect(() => ModCompat.parse('{"builds": 3}'), throwsFormatException);
   });
+
+  test('adviceFor_overrideBuild_fits', () {
+    // Review I2: mods.json's hand-written recommendation names a build the scan didn't fit.
+    const over = CompatResult([(0, 0)], '15800211', 9, 0, []);
+    expect(adviceFor(c, over, const InstalledBuild(buildId: '15800211', branch: 'public')), isA<Fits>());
+    final a = adviceFor(c, over, alphaNow);
+    expect(a, isA<SwitchBranch>());
+    expect((a as SwitchBranch).branch, 'public');
+  });
 }
