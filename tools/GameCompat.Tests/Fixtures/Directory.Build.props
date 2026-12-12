@@ -1,0 +1,7 @@
+<Project>
+  <!-- The fixture DLLs must not depend on where the repo sits: Check_DamagedDll_* cuts them at fixed fractions,
+       and an absolute PDB path in the DLL changes its length. -->
+  <PropertyGroup>
+    <PathMap>$(MSBuildThisFileDirectory)=/fixtures/</PathMap>
+  </PropertyGroup>
+</Project>
