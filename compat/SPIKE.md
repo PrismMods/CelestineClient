@@ -1,6 +1,6 @@
 # Spike: can Steam still serve an old ADOFAI build?
 
-Status: manifest picked (read from SteamDB in the owner's Chrome); download waits for the owner's Steam login.
+Status: done 2026-12-12. Steam serves old manifests to the owner's account (QR login via DepotDownloader 3.4.0).
 
 ## What to do (owner)
 
@@ -27,6 +27,7 @@ Status: manifest picked (read from SteamDB in the owner's Chrome); download wait
 - Newest 10 manifests of 977952: 5637818361193598336 (2026-11-03), 100846539843204376 (10-30), 8644278305130766898
   (10-30), 4836958787853742163 (10-29), 3606983167934430243 (07-26), 9121693029653953250 (07-25 beta),
   4670683549777830567 (07-25 beta), 1088374790351956526 (07-23), 5756966599215381042 (07-22), 6463414331199812201 (07-22).
-- Result:
-- releaseNumber (spike) vs installed:
-- Where the version string lives:
+- Result: all 8 manifests from 22 Jul to 3 Nov 2026 downloaded (managed DLLs + globalgamemanagers, 334 MB in all).
+- releaseNumber (spike) vs installed: 3606983167934430243 (build 24397494) reads 148; the installed build 26397875 reads 150.
+  The builds differ, so per-build indexing is worth it.
+- Where the version string lives: globalgamemanagers, as the first bare x.y.z string ("3.3.1"), next to Unity's version.

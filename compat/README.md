@@ -20,3 +20,7 @@ DepotDownloader: https://github.com/SteamRE/DepotDownloader/releases (the script
 `~/GameBuilds/DepotDownloader-3.4.0/`, or set `DEPOTDOWNLOADER`).
 
 ## Checks
+
+- 2026-12-12, first index (12 builds, 3.3.0 r147 to 3.4.0 r150): Course Mod 0.3.0 as released fits none; its only
+  missing member is `GameTracker.get_addedLater()`, which is why it fails in game. A copy patched not to
+  call it fits 3.4.0 r150 and recommends 26397875.
