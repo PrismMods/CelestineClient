@@ -9,8 +9,11 @@ class AppManifest {
   static final _buildId = RegExp(r'"buildid"\s+"(\d+)"');
   static final _betaKey = RegExp(r'"BetaKey"\s+"([^"]*)"');
 
+  /// Tests point this at a file of their own.
+  static String? overridePath;
+
   static Future<InstalledBuild?> read(String gamePath) async {
-    final f = File(p.join(p.dirname(p.dirname(gamePath)), 'appmanifest_977950.acf'));
+    final f = File(overridePath ?? p.join(p.dirname(p.dirname(gamePath)), 'appmanifest_977950.acf'));
     try {
       final text = await f.readAsString();
       final id = _buildId.firstMatch(text)?.group(1); // the first is the app's; depots list their own later

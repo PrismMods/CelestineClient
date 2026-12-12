@@ -10,6 +10,22 @@ import 'package:test/test.dart';
 
 import '../helpers.dart';
 
+/// mod-compat.json for these tests: Foo 1.0 fits only public build 2; alpha build 3 is current on alpha.
+final compatJson = jsonEncode({
+  'builds': [
+    {'id': '2', 'version': '3.3.2', 'release': 140, 'branch': 'public'},
+    {'id': '3', 'version': '3.4.0', 'release': 150, 'branch': 'alpha'},
+  ],
+  'branches': {'public': '2', 'alpha': '3'},
+  'mods': {
+    'foo': {
+      'default': {
+        '1.0': {'fits': [[0, 0]], 'recommended': '2', 'checked': 4, 'unchecked': 1, 'missing': []},
+      },
+    },
+  },
+});
+
 void main() {
   late TestEnv env;
   setUp(() => env = testEnv());
@@ -171,6 +187,35 @@ void main() {
     expect(need(es['j']!), 'null/false');
   });
 
+  test('catalog query carries advice', () async {
+    final acf = File('${env.tmp.path}/appmanifest_977950.acf')
+      ..writeAsStringSync('"AppState"\n{\n\t"buildid"\t\t"3"\n\t"MountedConfig"\n\t{\n\t\t"BetaKey"\t\t"alpha"\n\t}\n}\n');
+    AppManifest.overridePath = acf.path;
+    addTearDown(() => AppManifest.overridePath = null);
+    httpClient = MockClient((req) async => http.Response(compatJson, 200));
+    final r = await ask(
+      'catalog',
+      facts: env.facts(loader: LoaderKind.umm),
+      catalog: Catalog.merge(
+        [
+          const Mod(id: 'Foo', slug: 'foo', url: 'u', version: '1.0'),
+          const Mod(id: 'Bar', slug: 'bar', url: 'u', version: '2.0'),
+        ],
+        [],
+      ),
+    );
+    final byslug = {for (final e in r['data']['entries']) e['slug']: e};
+    expect(byslug['foo']['advice'], {
+      'kind': 'switch',
+      'branch': 'public',
+      'build': '3.3.2 r140 (public)',
+      'installed': '3.4.0 r150 (alpha)',
+      'checked': 4,
+      'unchecked': 1,
+    });
+    expect(byslug['bar']['advice'], isNull, reason: 'a release nobody scanned');
+  });
+
   test('catalog lists every source and the TUF page', () async {
     final r = await ask(
       'catalog',
@@ -302,20 +347,7 @@ void main() {
       ..writeAsStringSync('{"mods":[{"id":"Foo","version":"1.0","kind":"umm"}]}');
     httpClient = MockClient((req) async {
       expect(req.url.toString(), ModCompat.url);
-      return http.Response(jsonEncode({
-        'builds': [
-          {'id': '2', 'version': '3.3.2', 'release': 140, 'branch': 'public'},
-          {'id': '3', 'version': '3.4.0', 'release': 150, 'branch': 'alpha'},
-        ],
-        'branches': {'public': '2', 'alpha': '3'},
-        'mods': {
-          'foo': {
-            'default': {
-              '1.0': {'fits': [[0, 0]], 'recommended': '2', 'checked': 4, 'unchecked': 0, 'missing': []},
-            },
-          },
-        },
-      }), 200);
+      return http.Response(compatJson, 200);
     });
     await ask(
       'installed',
