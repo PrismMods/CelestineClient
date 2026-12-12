@@ -6,7 +6,7 @@ name: mods.json
 # commit too; Celestine Client reads mods.json and compat/ from v3, so v3 gets it while it
 # has no commits of its own). Broken links are kept in one open issue that closes itself once
 # every link works again. Each new release is also scanned for the game builds
-# it fits (compat/mod-compat.json, from the hand-built compat/game-api.json.gz).
+# it fits (compat/mod-compat.json, from the hand-built compat/game-api.json.gz.enc).
 on:
   push:
     paths: ['mods.json', '.github/scripts/update_mods.py', '.github/workflows/mods.yml']
@@ -50,6 +50,16 @@ jobs:
       - name: Build GameCompat
         continue-on-error: true
         run: dotnet build -c Release tools/GameCompat
+
+      # The index stays encrypted in the repo; without the key the game check is skipped.
+      - name: Decrypt the game index
+        continue-on-error: true
+        env:
+          GAME_API_KEY: ${{ secrets.GAME_API_KEY }}
+        run: |
+          [ -n "$GAME_API_KEY" ] && [ -f compat/game-api.json.gz.enc ] || { echo '::warning::no game index key; game check skipped'; exit 0; }
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:GAME_API_KEY -in compat/game-api.json.gz.enc -out compat/game-api.json.gz \
+            || { rm -f compat/game-api.json.gz; echo '::warning::could not decrypt the game index; game check skipped'; }
 
       - name: Bump tracked mods
         run: python3 .github/scripts/update_mods.py update broken-links.md

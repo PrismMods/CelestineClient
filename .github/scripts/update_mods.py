@@ -5,7 +5,8 @@
     update_mods.py update [REPORT]   bump tracked entries, rewrite mods.json, and
                                      write broken links to REPORT (deleted if none)
     update_mods.py compat            scan new mod releases for the game builds they fit
-                                     (compat/mod-compat.json, from compat/game-api.json.gz)
+                                     (compat/mod-compat.json, from compat/game-api.json.gz,
+                                     which CI decrypts from game-api.json.gz.enc)
     update_mods.py backfill          rescan every mod release
     update_mods.py selftest          offline tests
 

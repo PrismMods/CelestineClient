@@ -1,2 +1,4 @@
 .DS_Store
 swift/Installer.zip
+# Only the encrypted copy is committed (compat/README.md).
+compat/game-api.json.gz

@@ -1,7 +1,9 @@
 # Game compatibility data
 
-- `game-api.json.gz`: every game member (type, method, field) of each ADOFAI Steam build in `builds.tsv`. Built by
-  hand, because it needs a Steam login. CI reads it to work out which builds each mod release fits.
+- `game-api.json.gz.enc`: every game member (type, method, field) of each ADOFAI Steam build in `builds.tsv`,
+  encrypted. Built by hand, because it needs a Steam login. CI decrypts it with the `GAME_API_KEY` secret to work out
+  which builds each mod release fits. The plain `game-api.json.gz` is never committed: it maps the game's code, which
+  7th Beat Games' modding rules keep out of public. The key is in your Keychain as `celestine-game-api`.
 - `mod-compat.json`: written by CI (`.github/scripts/update_mods.py compat`); Celestine Client reads it from the `v3` branch.
 
 ## Refresh the index after a game update
@@ -13,8 +15,8 @@
 
        STEAM_USER=<your steam name> compat/fetch-builds.sh compat/builds.tsv ~/GameBuilds/adofai
 
-   Builds already downloaded are skipped. It prints each build's version and release, then writes `game-api.json.gz`.
-3. Commit `builds.tsv` and `game-api.json.gz`. The next CI run rescans every mod release against the new index.
+   Builds already downloaded are skipped. It prints each build's version and release, then writes `game-api.json.gz` and its encrypted copy.
+3. Commit `builds.tsv` and `game-api.json.gz.enc`. The next CI run rescans every mod release against the new index.
 
 DepotDownloader: https://github.com/SteamRE/DepotDownloader/releases (the script looks for it in
 `~/GameBuilds/DepotDownloader-3.4.0/`, or set `DEPOTDOWNLOADER`).

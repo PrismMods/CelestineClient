@@ -46,3 +46,8 @@ while IFS=$'\t' read -r id manifest branch date; do
 done < "$tsv"
 
 dotnet "$gc" index "$index" "${GAME_API:-$here/game-api.json.gz}"
+# Only the encrypted copy is committed: the index lists the game's code, which 7th Beat Games' modding rules keep
+# out of public. CI decrypts it with the GAME_API_KEY secret; the key also lives in your Keychain.
+key=$(security find-generic-password -s celestine-game-api -w)
+GAME_API_KEY=$key openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:GAME_API_KEY \
+  -in "${GAME_API:-$here/game-api.json.gz}" -out "$here/game-api.json.gz.enc"
