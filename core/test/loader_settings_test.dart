@@ -30,6 +30,7 @@ void main() {
     });
     expect(LoaderSettings.read(game.path), {
       'animationMs': 75,
+      'loadingScreen': true,
       'detailedLoading': false,
       'openOnStart': false,
     });

@@ -11,6 +11,7 @@ class LoaderSettings {
   /// Every setting with its default, which is also Celestine's.
   static const defaults = <String, Object>{
     'animationMs': 150, // one of [speeds]
+    'loadingScreen': true,
     'detailedLoading': false,
     'openOnStart': true,
   };

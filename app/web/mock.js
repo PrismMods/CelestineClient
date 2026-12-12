@@ -43,7 +43,7 @@
     current: fresh ? null : umm ? (linux ? 'rosetta' : 'native') : celestine ? 'celestine' : 'ml',
     methods: linux ? ['celestine', 'ml', 'rosetta'] : ['celestine', 'ml', 'native', 'rosetta'],
     celestine: celestine || mode === 'idle' || mode === 'fresh',
-    loaderSettings: celestine ? { animationMs: 150, detailedLoading: false, openOnStart: true } : null,
+    loaderSettings: celestine ? { animationMs: 150, loadingScreen: true, detailedLoading: false, openOnStart: true } : null,
   };
 
   const finding = (key, args, problem = true, fix = true) => ({ key, args, problem, fix });
