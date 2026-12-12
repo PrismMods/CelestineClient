@@ -328,6 +328,7 @@ function draw() {
   drawFooter();
   drawReport();
   drawModal();
+  motion();
 
   show($('#fatal'), S.fatal != null);
   if (S.fatal != null) {
@@ -337,20 +338,6 @@ function draw() {
   }
 }
 
-// ---- Home ----
-
-function openTab(tab) {
-  S.tab = tab;
-  motion();
-  S.card = null;
-  render();
-}
-
-// What Play says, whether it can be pressed, and the line under it.
-function playState() {
-  const s = S.state;
-  const n = S.queue.length;
-  if (!s) return { text: t('play'), off: true, status: S.stateError ?? t('loading') };
 // ---- Motion ----
 
 // The motion of Celestine's in-game menu, with its lengths and distances. Every redraw rebuilds what it shows, so this
@@ -439,6 +426,19 @@ function show(el, on) {
   }
 }
 
+// ---- Home ----
+
+function openTab(tab) {
+  S.tab = tab;
+  S.card = null;
+  render();
+}
+
+// What Play says, whether it can be pressed, and the line under it.
+function playState() {
+  const s = S.state;
+  const n = S.queue.length;
+  if (!s) return { text: t('play'), off: true, status: S.stateError ?? t('loading') };
   if (!s.found) return { text: t('play'), off: true, status: '' }; // the row below says why
   if (s.gameRunning) return { text: t('playing'), off: true, status: t('playRunning') };
   if (busy() && S.job.key === 'play') {
@@ -669,6 +669,7 @@ function placeCard(scope) {
   row.parentElement.append(c);
   const room = $('main').getBoundingClientRect().bottom - row.getBoundingClientRect().bottom;
   const up = c.offsetHeight > room && row.offsetTop >= c.offsetHeight;
+  if (up) c.dataset.up = 'true';
   c.style.top = `${up ? row.offsetTop - c.offsetHeight + 1 : row.offsetTop + row.offsetHeight - 1}px`;
 }
 
@@ -682,7 +683,6 @@ function notFound(s) {
 }
 
 // What failed in the last launch; a mod turned off since is no longer a problem.
-  if (up) c.dataset.up = 'true';
 function loadProblems() {
   const off = S.installed?.off ?? [];
   const names = new Set(off.flatMap((a) => [a.name, a.slug]).filter(Boolean).map((x) => x.toLowerCase()));
@@ -1193,6 +1193,13 @@ function start() {
     if (el && !ev.target.closest('button, a, select, input')) toggleCard(el.dataset.card);
     else if (S.card) toggleCard(S.card);
   });
+  // What a foldout holds fades in as it opens.
+  document.addEventListener('click', (ev) => {
+    const d = ev.target.closest('summary')?.parentElement;
+    if (d && !still.matches) requestAnimationFrame(() => {
+      if (d.open) for (const el of [...d.children].slice(1)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: OUT });
+    });
+  });
   addEventListener('focus', refresh); // the game may have started or closed
   setInterval(drawFooter, 60000); // keeps "Catalog updated N minutes ago" true
 
@@ -1216,10 +1223,3 @@ if (new URLSearchParams(location.search).has('mock')) {
 } else {
   start();
 }
-  // What a foldout holds fades in as it opens.
-  document.addEventListener('click', (ev) => {
-    const d = ev.target.closest('summary')?.parentElement;
-    if (d && !still.matches) requestAnimationFrame(() => {
-      if (d.open) for (const el of [...d.children].slice(1)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: OUT });
-    });
-  });
