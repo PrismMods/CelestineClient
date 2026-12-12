@@ -40,6 +40,7 @@ List<Finding> examine(GameFacts f) {
   final live = Journal.list(
     f.gamePath,
   ).where((t) => t.status != TxStatus.reverted).toList();
+  final (twice, offToo) = _duplicates(f);
   return [
     if (missing.isNotEmpty)
       Finding(Msg.docFiles, {
@@ -90,6 +91,8 @@ List<Finding> examine(GameFacts f) {
       ),
     if (other.isNotEmpty)
       Finding(Msg.docOther, {'loader': name, 'names': other.join(', ')}),
+    // Which copy to keep is the user's call: Remove in Installed.
+    if (twice.isNotEmpty) Finding(Msg.docDuplicate, {'names': twice.join(', ')}),
     for (final (i, t) in live.indexed)
       if (t.status == TxStatus.open &&
           DateTime.now().difference(t.created) > _stuckAfter)
@@ -112,7 +115,40 @@ List<Finding> examine(GameFacts f) {
         problem: false,
         fix: (c) async => cleanUp(c, f, f.loader) ? 0 : 1,
       ),
+    if (offToo.isNotEmpty)
+      Finding(
+        Msg.docDuplicateOff,
+        {'names': offToo.join(', ')},
+        problem: false,
+      ),
   ];
+}
+
+/// By name or slug, as Installed lists them: mods with more than one copy in
+/// use, and mods in use that also have a turned-off copy.
+(List<String>, List<String>) _duplicates(GameFacts f) {
+  final on = ModOps.installedItems(
+    Catalog([]),
+    AmmRecord.load(f.gamePath),
+    ModStore.scanInstalled(),
+    f.gamePath,
+  );
+  Set<String> keys(String name, String? slug) => {
+    name.toLowerCase(),
+    ?slug?.toLowerCase(),
+  };
+  final seen = <String>{};
+  final twice = <String>{};
+  for (final i in on) {
+    final k = keys(i.name, i.slug);
+    if (k.any(seen.contains)) twice.add(i.name);
+    seen.addAll(k);
+  }
+  final offToo = {
+    for (final a in ModStore.scanArchived())
+      if (keys(a.name, a.slug).any(seen.contains) && !twice.contains(a.name)) a.name,
+  };
+  return (twice.toList(), offToo.toList());
 }
 
 /// `cmm doctor [--fix]`: 1 while a problem is left.

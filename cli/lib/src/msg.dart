@@ -37,7 +37,13 @@ enum Msg {
   docUmm('Unity Mod Manager is still patched into the game beside {loader}'),
   docStranded("Mods in {from}/ won't load with {loader}: {names}"),
   docOther("{loader} can't load these mods: {names}"),
+  docDuplicate(
+    '{names} is installed more than once, and every copy loads. Remove the extra one in Installed.',
+  ),
   docOpen('This change stopped halfway: {name}'),
+  docDuplicateOff(
+    '{names} has a turned-off copy beside the one in use. It does no harm.',
+  ),
   docLeftovers('{names} left files in the game folder. They do no harm.'),
   launchFailed("Couldn't open Steam. Start the game from Steam."),
   modsCanCrash(

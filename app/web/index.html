@@ -8,7 +8,14 @@
 </head>
 <body>
 <header class="bar">
-  <span class="title">Celestine Client <span class="sub">for ADOFAI</span></span>
+  <!-- data-tab: opens Home like the Home tab does. -->
+  <button class="title" data-tab="home">
+    <picture>
+      <source srcset="celestine-light.webp" media="(prefers-color-scheme: light)">
+      <img src="celestine-dark.webp" width="28" height="28" alt="">
+    </picture>
+    <span>Celestine Client <span class="sub">for ADOFAI</span></span>
+  </button>
   <nav class="tabs">
     <button data-tab="home" data-t="tabHome"></button>
     <button data-tab="browse" data-t="tabBrowse"></button>

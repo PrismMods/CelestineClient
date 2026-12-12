@@ -57,8 +57,10 @@
       finding('docUmm', { loader: 'MelonLoader' }),
       finding('docStranded', { from: 'Mods', loader: 'MelonLoader', names: 'AdofaiTweaks, BetterCalibration, CourseMod, JALib, JipperResourcePack, KeyLimiter' }),
       finding('docOther', { loader: 'MelonLoader', names: 'SampleMod' }, true, false),
+      finding('docDuplicate', { names: 'PrismLib' }, true, false),
       finding('docOpen', { name: 'Upgrade quartz' }, true, false),
       leftovers,
+      finding('docDuplicateOff', { names: 'Quartz' }, false, false),
     ],
   }[mode] ?? [];
 
