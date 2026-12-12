@@ -1,0 +1,15 @@
+{
+  "builds": [
+    { "id": "15000001", "manifest": "1111111111111111111", "version": "3.2.0", "release": 130, "branch": "public", "date": "2026-05-01" },
+    { "id": "15800211", "manifest": "2222222222222222222", "version": "3.3.2", "release": 140, "branch": "public", "date": "2026-09-15" },
+    { "id": "15900000", "manifest": "3333333333333333333", "version": "3.4.0", "release": 148, "branch": "alpha", "date": "2026-10-20" },
+    { "id": "16010530", "manifest": "4444444444444444444", "version": "3.4.0", "release": 150, "branch": "alpha", "date": "2026-11-30" }
+  ],
+  "branches": { "public": "15800211", "alpha": "16010530" },
+  "mods": {
+    "AdofaiTweaks": { "default": { "2.6.0": { "fits": [[0, 3]], "recommended": "16010530", "checked": 212, "unchecked": 1, "missing": [] } } },
+    "TUFHelper": { "default": { "3.2.0": { "fits": [[0, 1]], "recommended": "15800211", "checked": 412, "unchecked": 3, "missing": [] } } },
+    "XPerfect": { "default": { "3.0.0": { "fits": [[0, 0]], "recommended": "15000001", "checked": 88, "unchecked": 0, "missing": [] } } },
+    "Reflecty": { "default": { "1.0.0": { "fits": [], "recommended": null, "checked": 0, "unchecked": 4, "missing": [] } } }
+  }
+}

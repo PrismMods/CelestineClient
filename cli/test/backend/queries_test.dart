@@ -291,6 +291,46 @@ void main() {
     expect(ours.containsKey('latest'), isFalse);
   });
 
+  test('installed tells Celestine about a newer release', () async {
+    // Celestine loaded Foo 1.0; the catalog has 1.1. Game-build advice needs Steam's appmanifest, which this
+    // temp game has none of (core's updates_file_test covers it), so mod-compat.json is fetched but says nothing.
+    File('${env.game.path}/Mods/Foo/Info.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"Id":"Foo","Version":"1.0"}');
+    File('${env.game.path}/celestine/load-report.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"mods":[{"id":"Foo","version":"1.0","kind":"umm"}]}');
+    httpClient = MockClient((req) async {
+      expect(req.url.toString(), ModCompat.url);
+      return http.Response(jsonEncode({
+        'builds': [
+          {'id': '2', 'version': '3.3.2', 'release': 140, 'branch': 'public'},
+          {'id': '3', 'version': '3.4.0', 'release': 150, 'branch': 'alpha'},
+        ],
+        'branches': {'public': '2', 'alpha': '3'},
+        'mods': {
+          'foo': {
+            'default': {
+              '1.0': {'fits': [[0, 0]], 'recommended': '2', 'checked': 4, 'unchecked': 0, 'missing': []},
+            },
+          },
+        },
+      }), 200);
+    });
+    await ask(
+      'installed',
+      facts: env.facts(loader: LoaderKind.umm),
+      catalog: Catalog.merge(
+        [],
+        [const ModlistMod(slug: 'foo', name: 'Foo', version: '1.1')],
+      ),
+    );
+    final j = jsonDecode(File('${env.game.path}/celestine/updates.json').readAsStringSync());
+    expect(j['mods'], {
+      'Foo': {'update': '1.1'},
+    });
+  });
+
   test('installed gives an off mod its version', () async {
     final facts = env.facts(loader: LoaderKind.umm);
     final foo = Directory('${env.game.path}/Mods/Foo')

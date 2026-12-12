@@ -38,6 +38,23 @@ Future<GameFacts> _game(Ctx c) async {
   return f;
 }
 
+/// Tells Celestine's menu about newer releases and game builds; never fails the query.
+Future<void> _writeUpdates(String gamePath, List<Upgrade> ups) async {
+  try {
+    final report = UpdatesFile.reportMods(gamePath);
+    if (report.isEmpty) return; // no Celestine here, or it hasn't run yet
+    await UpdatesFile.write(
+      gamePath,
+      UpdatesFile.entries(
+        report: report,
+        latest: {for (final u in ups) u.entry.ours?.id ?? u.entry.name: u.to},
+        compat: await ModCompat.load(),
+        build: await AppManifest.read(gamePath),
+      ),
+    );
+  } catch (_) {}
+}
+
 final Map<String, Query> queries = {
   // Exactly what would be sent, already redacted.
   'reportPreview': (c, a) async {
@@ -172,17 +189,12 @@ final Map<String, Query> queries = {
     );
     // By the first path each upgrade replaces, so an unrecorded copy and the
     // recorded mod of the same slug each get their own.
-    final latest = cat == null
-        ? const <String, String>{}
-        : {
-            for (final u in ModOps.upgrades(
-              cat,
-              record,
-              disk,
-              _target(f),
-            ).upgrades)
-              u.oldPaths.first: u.to,
-          };
+    final ups = cat == null
+        ? const <Upgrade>[]
+        : ModOps.upgrades(cat, record, disk, _target(f)).upgrades;
+    final latest = {for (final u in ups) u.oldPaths.first: u.to};
+    // Offline there's no catalog: keep Celestine's last updates.json rather than clearing its dots.
+    if (cat != null) await _writeUpdates(f.gamePath, ups);
     String rel(String path) =>
         p.relative(path, from: f.gamePath).replaceAll(r'\', '/');
     return {
