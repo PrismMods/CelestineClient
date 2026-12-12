@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/CelestineClient.app.
+# Builds "build/Celestine Client.app".
 #   build.sh --amm-arm64 <final binary> [--amm-x64 <final binary>]
 # The backends ship as thin Helpers/final-arm64 and Helpers/final-x86_64 (never lipo a Dart exe:
 # it breaks the appended snapshot). Without --amm-x64 only the arm64 one ships (local development;
@@ -18,7 +18,7 @@ done
 [ -n "$arm" ] || { echo "usage: build.sh --amm-arm64 <path> [--amm-x64 <path>]" >&2; exit 2; }
 
 version=$(sed -n "s/^const appVersion = '\(.*\)';/\1/p" "$root/core/lib/src/version.dart")
-app=$root/build/CelestineClient.app
+app="$root/build/Celestine Client.app"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
