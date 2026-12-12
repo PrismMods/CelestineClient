@@ -17,7 +17,7 @@ import 'tui.dart';
 import 'update_command.dart';
 
 const _usage = '''
-Usage: final <command> [options]
+Usage: cmm <command> [options]
 
 Commands:
   install [--ml|--native|--rosetta|--umm]     Install a mod loader

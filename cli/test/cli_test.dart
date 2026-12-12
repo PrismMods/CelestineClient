@@ -6,7 +6,7 @@ import 'helpers.dart';
 
 void main() {
   test('usage says final, not amm', () {
-    expect(usageText, contains('Usage: final '));
+    expect(usageText, contains('Usage: cmm '));
     expect(RegExp(r'\bamm\b').hasMatch(usageText), isFalse);
   });
 
