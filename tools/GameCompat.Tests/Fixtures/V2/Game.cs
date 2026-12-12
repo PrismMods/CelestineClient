@@ -21,3 +21,5 @@ public class GameBase { public float baseField; }
 public class GameItem : GameBase { }
 
 public static class Releases { public const int releaseNumber = 140; }
+
+public static class GameAnon { public static object Make() => new { x = 1, y = 2 }; }

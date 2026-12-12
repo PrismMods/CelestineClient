@@ -20,9 +20,9 @@ public static class Solve
         if (recommended is null && fits.Count > 0)
         {
             var newest = idx.Builds[fits[^1][1]];
-            // On a tie (same version and release) prefer the public build.
+            // On a tie (same version and release) prefer the newest public build.
             recommended = Enumerable.Range(0, n).Where(i => fit[i]).Select(i => idx.Builds[i])
-                .FirstOrDefault(b => b.Branch == "public" && b.Version == newest.Version && b.Release == newest.Release)?.Id ?? newest.Id;
+                .LastOrDefault(b => b.Branch == "public" && b.Version == newest.Version && b.Release == newest.Release)?.Id ?? newest.Id;
         }
 
         var missing = fits.Count == 0 && use.Members.Count > 0 && n > 0

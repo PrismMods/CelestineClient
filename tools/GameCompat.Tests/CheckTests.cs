@@ -55,6 +55,18 @@ public class CheckTests
         Assert.That(Solve.For(Use("M:GameTracker::AddHit(System.Single)"), idx, null).Recommended, Is.EqualTo("2"));
     }
 
+    [Test] // real index: five public 3.4.0 r150 builds; the newest is the one Steam serves
+    public void Check_TieAmongPublicBuilds_Newest()
+    {
+        var idx = Index.Build(new[]
+        {
+            (new BuildInfo("1", "m1", "3.1.0", 2, "public", "2026-02-01"), Fixture.Dir("V2")),
+            (new BuildInfo("2", "m1", "3.1.0", 2, "public", "2026-02-02"), Fixture.Dir("V2")),
+            (new BuildInfo("3", "m2", "3.1.0", 2, "alpha", "2026-02-03"), Fixture.Dir("V2")),
+        });
+        Assert.That(Solve.For(Use("M:GameTracker::AddHit(System.Single)"), idx, null).Recommended, Is.EqualTo("2"));
+    }
+
     [Test]
     public void Check_OverrideWins() =>
         Assert.That(Solve.For(Use("M:GameController::OnlyInV1()"), Idx, "2").Recommended, Is.EqualTo("2"));
@@ -96,4 +108,8 @@ public class CheckTests
         Assert.That(use.Members, Has.None.Contains("baseField"));
         Assert.That(use.Unchecked, Is.EqualTo(1));
     }
+
+    [Test] // Course Mod on the real index: its own anonymous type shares a generated name with the game's
+    public void Check_ModsOwnTypes_Ignored() =>
+        Assert.That(Scan.Mod(Fixture.Dll("ModEdges"), Idx).Members, Has.None.Contains("AnonymousType"));
 }

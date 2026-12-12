@@ -24,7 +24,10 @@ public static class Scan
             foreach (var module in asm.Modules)
             {
                 foreach (var t in module.GetTypeReferences()) uses.Add(Signatures.Type(t));
-                foreach (var m in module.GetMemberReferences()) uses.Add(Of(m));
+                // Members of the mod's own types (a generic or compiler-generated type it instantiates) aren't game code,
+                // even when a game type has the same generated name, such as <>f__AnonymousType0`2.
+                foreach (var m in module.GetMemberReferences().Where(m => m.DeclaringType.GetElementType().Scope != module))
+                    uses.Add(Of(m));
                 foreach (var t in module.GetTypes())
                 {
                     foreach (var target in HarmonyTargets(t)) reflected.Add(target);
