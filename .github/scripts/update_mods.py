@@ -4,6 +4,9 @@
     update_mods.py check             validate mods.json (syntax + fields)
     update_mods.py update [REPORT]   bump tracked entries, rewrite mods.json, and
                                      write broken links to REPORT (deleted if none)
+    update_mods.py compat            scan new mod releases for the game builds they fit
+                                     (compat/mod-compat.json, from compat/game-api.json.gz)
+    update_mods.py backfill          rescan every mod release
     update_mods.py selftest          offline tests
 
 Tracking fields on an entry (all optional; entries without them are left alone):
@@ -14,15 +17,28 @@ Tracking fields on an entry (all optional; entries without them are left alone):
     prerelease  true to accept pre-releases (alpha-only mods)
 The script writes `url` + `version` and `urlMelon` + `versionMelon`. `urlV2`
 pins and non-GitHub links are never rewritten, only checked.
+
+    game        {"recommended": "<steam build id>"}: overrides the computed
+                recommended game build for every release of the entry
 """
+import gzip
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
+import zipfile
 import urllib.error
 import urllib.request
 
-MODS_JSON = os.path.join(os.path.dirname(__file__), "..", "..", "mods.json")
+ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
+MODS_JSON = os.path.join(ROOT, "mods.json")
+GAME_API = os.path.join(ROOT, "compat", "game-api.json.gz")
+MOD_COMPAT = os.path.join(ROOT, "compat", "mod-compat.json")
+GAMECOMPAT = os.path.join(ROOT, "tools", "GameCompat", "bin", "Release", "net8.0", "GameCompat.dll")
+# mod-compat.json variant -> (url field, version field). urlV2 has no version, so it isn't scanned.
+VARIANTS = {"default": ("url", "version"), "melon": ("urlMelon", "versionMelon")}
 
 # (url field, repo field, asset field, version field)
 TRACKS = [
@@ -66,6 +82,9 @@ def validate(data):
                 errors.append(f"{where}: {key} must be a string")
             elif key in BOOL_FIELDS and not isinstance(value, bool):
                 errors.append(f"{where}: {key} must be true/false")
+            elif key == "game":
+                if not (isinstance(value, dict) and set(value) == {"recommended"} and isinstance(value["recommended"], str)):
+                    errors.append(f'{where}: game must be {{"recommended": "<build id>"}}')
             elif key not in STR_FIELDS | BOOL_FIELDS:
                 errors.append(f"{where}: unknown field {key}")
         for _, repo_key, asset_key, _ in TRACKS:
@@ -159,6 +178,76 @@ def update(data, fetch=fetch_releases, check=probe):
     return changed, problems
 
 
+def compat(data, results, api, scan):
+    """Scans each (mod, variant, version) missing from results; results is mod-compat.json, changed in place.
+    A new game index (other builds) makes every old result stale, so it starts over. Returns (changed, problems)."""
+    changed, problems = False, []
+    if results.get("builds") != api["builds"] or results.get("branches") != api["branches"]:
+        results.clear()
+        results.update(builds=api["builds"], branches=api["branches"], mods={})
+        changed = True
+    for m in data["mods"]:
+        rec = (m.get("game") or {}).get("recommended")
+        for variant, (url_key, ver_key) in VARIANTS.items():
+            url, version = m.get(url_key), m.get(ver_key)
+            if not (url and version) or version in results["mods"].get(m["id"], {}).get(variant, {}):
+                continue
+            try:
+                result = scan(url, rec)
+            except Exception as e:
+                problems.append(f"{m['id']} `{url_key}`: couldn't check game builds: {e}")
+                continue
+            results["mods"].setdefault(m["id"], {}).setdefault(variant, {})[version] = result
+            changed = True
+    return changed, problems
+
+
+def fetch_asset(url, into):
+    """Downloads a release asset into the empty dir `into`: a zip is unpacked, anything else is saved as a .dll.
+    Only read by GameCompat with Cecil, never loaded or run."""
+    if not url.startswith("https://"):
+        raise ValueError(f"not https: {url}")
+    req = urllib.request.Request(url, headers={"User-Agent": "mods-json-bot"})
+    path = os.path.join(into, "asset")
+    with urllib.request.urlopen(req, timeout=120) as r, open(path, "wb") as f:
+        f.write(r.read())
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            z.extractall(into)  # strips absolute paths and ".." parts
+        os.remove(path)
+    else:
+        os.rename(path, path + ".dll")
+
+
+def scan_release(url, recommended):
+    """Runs `GameCompat check` on one release; returns its mod-compat.json result."""
+    with tempfile.TemporaryDirectory() as d:
+        fetch_asset(url, d)
+        cmd = ["dotnet", GAMECOMPAT, "check", GAME_API, d] + (["--recommended", recommended] if recommended else [])
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if p.returncode != 0:
+            raise RuntimeError((p.stderr or p.stdout).strip() or f"exit {p.returncode}")
+        return json.loads(p.stdout)
+
+
+def run_compat(data, fresh=False):
+    """compat over mods.json against the committed game index; writes mod-compat.json if it changed.
+    Without an index yet (it is built by hand), does nothing. Returns problems."""
+    if not os.path.exists(GAME_API):
+        return []
+    with gzip.open(GAME_API, "rt", encoding="utf-8") as f:
+        index = json.load(f)
+    api = {"builds": index["builds"], "branches": index["branches"]}
+    results = {} if fresh or not os.path.exists(MOD_COMPAT) else load(MOD_COMPAT)
+    changed, problems = compat(data, results, api, scan_release)
+    if changed:
+        with open(MOD_COMPAT, "w", encoding="utf-8") as f:
+            json.dump(results, f, indent=1, ensure_ascii=False, sort_keys=True)
+            f.write("\n")
+    print("mod-compat.json updated" if changed else "mod-compat.json already current")
+    return problems
+
+
 def load(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
@@ -183,6 +272,10 @@ def main(argv):
     if cmd == "check":
         print(f"mods.json ok ({len(data['mods'])} mods)")
         return 0
+    if cmd in ("compat", "backfill"):
+        for p in run_compat(data, fresh=cmd == "backfill"):
+            print(f"problem: {p}")
+        return 0
     if cmd != "update":
         print(__doc__)
         return 2
@@ -193,6 +286,7 @@ def main(argv):
             json.dump(data, f, indent=2, ensure_ascii=False)
             f.write("\n")
     print("mods.json updated" if changed else "mods.json already current")
+    problems += run_compat(data)
     report = argv[2] if len(argv) > 2 else None
     for p in problems:
         print(f"problem: {p}")
@@ -243,6 +337,47 @@ def selftest():
     assert any(p.startswith("B `url`: new release 9 not usable") for p in problems)
     assert any(p.startswith("C `url`: HTTP 404") for p in problems)
     assert update(data, fetch=fetch, check=bad.get)[0] is False  # second run is a no-op
+
+    # validate accepts a hand-written game override
+    assert validate({"mods": [{"id": "A", "slug": "a", "url": "u", "game": {"recommended": "15800211"}}]}) == []
+    assert any("game" in e for e in validate({"mods": [{"id": "A", "slug": "a", "url": "u", "game": "x"}]}))
+
+    api = {"builds": [{"id": "1"}, {"id": "2"}], "branches": {"public": "2"}}
+    res = lambda rec=None: {"fits": [[0, 1]], "recommended": rec or "2", "checked": 5, "unchecked": 0, "missing": []}
+    mods = {"mods": [
+        {"id": "TUFHelper", "url": "https://dl/3.3.0/T.zip", "version": "3.3.0"},
+        {"id": "Over", "url": "https://dl/1/O.zip", "version": "1", "game": {"recommended": "15800211"},
+         "urlMelon": "https://dl/1/OM.zip", "versionMelon": "1"},
+        {"id": "Bad", "url": "https://dl/1/B.zip", "version": "1"},
+        {"id": "NoVersion", "url": "https://elsewhere/x.zip"},
+    ]}
+    calls = []
+
+    def scan(url, recommended):
+        calls.append((url, recommended))
+        if "B.zip" in url:
+            raise RuntimeError("no .NET assembly among: B.zip")
+        return res(recommended)
+
+    # test_compat_scans_new_versions_only: 3.2.0 kept, 3.3.0 scanned; NoVersion skipped
+    results = {"builds": api["builds"], "branches": api["branches"],
+               "mods": {"TUFHelper": {"default": {"3.2.0": res()}}}}
+    changed, problems = compat(mods, results, api, scan)
+    assert changed and ("https://dl/3.3.0/T.zip", None) in calls
+    assert set(results["mods"]["TUFHelper"]["default"]) == {"3.2.0", "3.3.0"}
+    assert not any("NoVersion" in u for u, _ in calls)
+    # test_override_passed_through, for every variant
+    assert ("https://dl/1/O.zip", "15800211") in calls and ("https://dl/1/OM.zip", "15800211") in calls
+    assert results["mods"]["Over"]["melon"]["1"]["recommended"] == "15800211"
+    # test_scan_bad_asset_is_skipped (Review Focus 4): others still scanned, failure reported
+    assert "Bad" not in results["mods"]
+    assert problems == ["Bad `url`: couldn't check game builds: no .NET assembly among: B.zip"]
+    # nothing new: no scans; a new game index invalidates every result
+    calls.clear()
+    assert compat(mods, results, api, scan)[0] is False and calls == [("https://dl/1/B.zip", None)]
+    calls.clear()
+    compat(mods, results, {"builds": api["builds"] + [{"id": "3"}], "branches": {"public": "3"}}, scan)
+    assert len(calls) == 4 and results["branches"] == {"public": "3"}
 
 
 if __name__ == "__main__":

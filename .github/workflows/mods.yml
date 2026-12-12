@@ -4,7 +4,8 @@ name: mods.json
 # GitHub repo to their newest release and commits straight to v2 (the apps
 # read mods.json from v2; apps before 2.1.0 read it from main, so main gets the
 # commit too). Broken links are kept in one open issue that closes itself once
-# every link works again.
+# every link works again. Each new release is also scanned for the game builds
+# it fits (compat/mod-compat.json, from the hand-built compat/game-api.json.gz).
 on:
   push:
     paths: ['mods.json', '.github/scripts/update_mods.py', '.github/workflows/mods.yml']
@@ -39,6 +40,13 @@ jobs:
         with:
           ref: v2
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build GameCompat
+        run: dotnet build -c Release tools/GameCompat
+
       - name: Bump tracked mods
         run: python3 .github/scripts/update_mods.py update broken-links.md
         env:
@@ -46,10 +54,12 @@ jobs:
 
       - name: Commit
         run: |
-          git diff --quiet -- mods.json && exit 0
+          git add mods.json
+          git add compat/mod-compat.json 2>/dev/null || true  # absent until the game index exists
+          git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'mods.json: bump to latest releases' -- mods.json
+          git commit -m 'mods.json: bump to latest releases'
           git push origin HEAD:v2
           # A GITHUB_TOKEN push starts no workflows, so mirror main here.
           git push origin HEAD:main
