@@ -24,3 +24,8 @@ DepotDownloader: https://github.com/SteamRE/DepotDownloader/releases (the script
 - 2026-12-12, first index (12 builds, 3.3.0 r147 to 3.4.0 r150): Course Mod 0.3.0 as released fits none; its only
   missing member is `GameTracker.get_addedLater()`, which is why it fails in game. A copy patched not to
   call it fits 3.4.0 r150 and recommends 26397875.
+- 2026-12-12, AdofaiTweaks 2.9.3 fits 3.4.0 r150 only: 3.3.1 r148 lacks `one game member`, which 3.4.0 added.
+  Its release notes say "up to date with v3.4.0".
+- 2026-12-12, JipperResourcePack 1.6.0.1 shows as fitting none, which is wrong: it ships one
+  `VersionSafe.R<release>.dll` per game release and the scan reads them all together. With only R149 it fits 3.4.0 r150.
+  FINAL shows no advice for it. An override (`"game": {"recommended": "<buildid>"}` in mods.json) would give it one.

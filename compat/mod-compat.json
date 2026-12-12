@@ -1,0 +1,332 @@
+{
+ "branches": {
+  "beta": "26397875",
+  "older": "24397494",
+  "public": "26397875"
+ },
+ "builds": [
+  {
+   "branch": "public",
+   "date": "2026-07-22",
+   "id": "24341297",
+   "manifest": "6463414331199812201",
+   "release": 147,
+   "version": "3.3.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-07-22",
+   "id": "24341549",
+   "manifest": "6463414331199812201",
+   "release": 147,
+   "version": "3.3.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-07-22",
+   "id": "24341764",
+   "manifest": "6463414331199812201",
+   "release": 147,
+   "version": "3.3.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-07-22",
+   "id": "24341909",
+   "manifest": "6463414331199812201",
+   "release": 147,
+   "version": "3.3.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-07-22",
+   "id": "24343609",
+   "manifest": "5756966599215381042",
+   "release": 147,
+   "version": "3.3.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-07-23",
+   "id": "24345264",
+   "manifest": "1088374790351956526",
+   "release": 147,
+   "version": "3.3.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-07-26",
+   "id": "24397494",
+   "manifest": "3606983167934430243",
+   "release": 148,
+   "version": "3.3.1"
+  },
+  {
+   "branch": "public",
+   "date": "2026-10-29",
+   "id": "26300775",
+   "manifest": "4836958787853742163",
+   "release": 150,
+   "version": "3.4.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-10-29",
+   "id": "26303019",
+   "manifest": "4836958787853742163",
+   "release": 150,
+   "version": "3.4.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-10-30",
+   "id": "26311090",
+   "manifest": "8644278305130766898",
+   "release": 150,
+   "version": "3.4.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-11-01",
+   "id": "26328570",
+   "manifest": "100846539843204376",
+   "release": 150,
+   "version": "3.4.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-11-03",
+   "id": "26397875",
+   "manifest": "5637818361193598336",
+   "release": 150,
+   "version": "3.4.0"
+  }
+ ],
+ "mods": {
+  "AdofaiTweaks": {
+   "default": {
+    "2.9.3": {
+     "checked": 475,
+     "fits": [
+      [
+       7,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 21,
+     "url": "https://github.com/PizzaLovers007/AdofaiTweaks/releases/download/v2.9.3/AdofaiTweaks-2.9.3.zip"
+    }
+   }
+  },
+  "BetterCalibration": {
+   "default": {
+    "1.2.2.0": {
+     "checked": 172,
+     "fits": [
+      [
+       0,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 1,
+     "url": "https://github.com/Jongye0l/BetterCalibration/releases/download/v1.2.2.0/BetterCalibration.zip"
+    }
+   }
+  },
+  "EnhancedEffectRemover": {
+   "default": {
+    "1.7.0": {
+     "checked": 66,
+     "fits": [
+      [
+       0,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 0,
+     "url": "https://github.com/WsbiMango/EnhancedEffectRemover/releases/download/1.7.0/EnhancedEffectRemover_1.7.0.zip"
+    }
+   },
+   "melon": {
+    "2.0.5": {
+     "checked": 366,
+     "fits": [
+      [
+       6,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 23,
+     "url": "https://github.com/KkitutLab/EnhancedEffectRemover/releases/download/2.0.5/EnhancedEffectRemover_ML.zip"
+    }
+   }
+  },
+  "JipperResourcePack": {
+   "default": {
+    "1.6.0.1": {
+     "checked": 405,
+     "fits": [],
+     "missing": [],
+     "recommended": null,
+     "scanned": null,
+     "unchecked": 1,
+     "url": "https://github.com/sbrothers7/JipperResourcePack/releases/download/v1.6.0.1/JipperResourcePack.zip"
+    }
+   }
+  },
+  "KeyLimiter": {
+   "default": {
+    "1.0.0": {
+     "checked": 92,
+     "fits": [
+      [
+       0,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 0,
+     "url": "https://github.com/HaNyan7/KeyLimiter/releases/download/v1.0.0/KeyLimiter-v1.0.0.zip"
+    }
+   }
+  },
+  "KeyboardChatterBlocker": {
+   "default": {
+    "0.1.3": {
+     "checked": 75,
+     "fits": [
+      [
+       7,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 0,
+     "url": "https://github.com/fangshenghan/KeyboardChatterBlocker/releases/download/0.1.3/KeyboardChatterBlocker.v0.1.3.zip"
+    }
+   }
+  },
+  "Quartz": {
+   "default": {
+    "2.1.1": {
+     "checked": 586,
+     "fits": [
+      [
+       0,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 34,
+     "url": "https://github.com/PrismMods/Quartz/releases/download/v2.1.1/QuartzUmm.zip"
+    }
+   },
+   "melon": {
+    "2.1.1": {
+     "checked": 586,
+     "fits": [
+      [
+       0,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 36,
+     "url": "https://github.com/PrismMods/Quartz/releases/download/v2.1.1/Quartz.zip"
+    }
+   }
+  },
+  "Sapphire": {
+   "default": {
+    "1.0.0-a11": {
+     "checked": 1735,
+     "fits": [
+      [
+       6,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 33,
+     "url": "https://github.com/PrismMods/Sapphire/releases/download/v1.0.0-a11/Sapphire-1.0.0-a11.zip"
+    }
+   }
+  },
+  "TUFHelper": {
+   "default": {
+    "3.2.0": {
+     "checked": 668,
+     "fits": [
+      [
+       0,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 15,
+     "url": "https://github.com/coyami-ke/TUFHelper/releases/download/v3.2.0/TUFHelper_3.2.0.OSX.zip"
+    }
+   }
+  },
+  "TogetherBootstrap": {
+   "default": {
+    "1.5.5": {
+     "checked": 39,
+     "fits": [
+      [
+       0,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 2,
+     "url": "https://github.com/fangshenghan/TogetherBootstrap-Mod/releases/download/v1.5.5/TogetherBootstrap.v1.5.5.zip"
+    }
+   }
+  },
+  "XPerfect": {
+   "default": {
+    "3.0.0": {
+     "checked": 171,
+     "fits": [
+      [
+       7,
+       11
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 1,
+     "url": "https://github.com/8100print/XPerfect/releases/download/3.0.0/XPerfect.zip"
+    }
+   }
+  }
+ }
+}
