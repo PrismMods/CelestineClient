@@ -88,6 +88,10 @@ const STRINGS = {
     cardCategories: 'Categories',
     cardNeeds: 'Needs',
     cardSources: 'Listed on',
+    compatRecommended: 'Recommended game: {build}',
+    compatSwitch: "Doesn't fit your game, {installed}. Switch the game to the {branch} branch.",
+    compatWait: 'Made for {build}. Wait for a mod update.',
+    compatChecked: "Checked {checked} uses of game code; {unchecked} couldn't be checked.",
     projectPage: 'Project page',
     tufPage: 'TUF page',
 
@@ -267,6 +271,10 @@ const STRINGS = {
     cardCategories: '카테고리',
     cardNeeds: '필요',
     cardSources: '등록된 곳',
+    compatRecommended: '권장 게임 버전: {build}',
+    compatSwitch: '지금 게임 버전 {installed}에서는 맞지 않습니다. 게임을 {branch} 브랜치로 바꾸세요.',
+    compatWait: '{build}용으로 만들어졌습니다. 모드 업데이트를 기다리세요.',
+    compatChecked: '게임 코드 사용 {checked}곳 확인, {unchecked}곳은 확인하지 못했습니다.',
     projectPage: '프로젝트 페이지',
     tufPage: 'TUF 페이지',
 

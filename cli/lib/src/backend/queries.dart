@@ -38,6 +38,41 @@ Future<GameFacts> _game(Ctx c) async {
   return f;
 }
 
+/// Per catalog slug, what its newest mods.json release means for the installed game build. Empty without a Steam
+/// appmanifest or mod-compat.json; a release nobody scanned has none.
+Future<Map<String, Map<String, Object?>>> _advice(GameFacts f, Catalog cat) async {
+  if (!f.found) return const {};
+  final build = await AppManifest.read(f.gamePath);
+  if (build == null) return const {};
+  final c = await ModCompat.load();
+  if (c == null) return const {};
+  String? label(String? id) => c.builds.where((b) => b.id == id).map(buildLabel).firstOrNull;
+  final out = <String, Map<String, Object?>>{};
+  for (final e in cat.entries) {
+    final m = e.ours;
+    if (m == null) continue;
+    final melon = f.loader == LoaderKind.melonLoader && m.versionMelon != null;
+    final r = c.result(m.id, melon ? 'melon' : 'default', (melon ? m.versionMelon : m.version) ?? '');
+    if (r == null) continue;
+    out[e.slug] = {
+      ...switch (adviceFor(c, r, build)) {
+        Fits() => {'kind': 'fits', 'build': label(r.recommended)},
+        SwitchBranch(:final branch, build: final b) => {
+            'kind': 'switch',
+            'branch': branch,
+            'build': buildLabel(b),
+            'installed': label(build.buildId),
+          },
+        WaitForUpdate(build: final b) => {'kind': 'wait', 'build': buildLabel(b)},
+        NoAdvice() => {'kind': 'none'},
+      },
+      'checked': r.checked,
+      'unchecked': r.unchecked,
+    };
+  }
+  return out;
+}
+
 /// Tells Celestine's menu about newer releases and game builds; never fails the query.
 Future<void> _writeUpdates(String gamePath, List<Upgrade> ups) async {
   try {
@@ -144,6 +179,7 @@ final Map<String, Query> queries = {
         : null;
     String? need(CatalogEntry e, ModTarget? t) =>
         t == null ? null : ModOps.neededLoader(e, t);
+    final advice = await _advice(f, cat);
     return {
       'entries': [
         for (final e in cat.entries)
@@ -166,6 +202,7 @@ final Map<String, Query> queries = {
             'needsLoader': need(e, now),
             'loaderFixable':
                 need(e, now) != null && ml != null && need(e, ml) == null,
+            'advice': advice[e.slug],
           },
       ],
       'warnings': cat.warnings,

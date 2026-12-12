@@ -29,6 +29,14 @@ void main() {
     }
   });
 
+  test('the game-build advice strings exist in en and ko', () {
+    for (final MapEntry(key: lang, value: block) in blocks().entries) {
+      for (final k in ['compatRecommended', 'compatSwitch', 'compatWait', 'compatChecked']) {
+        expect(keys(block), contains(k), reason: '$k missing in $lang');
+      }
+    }
+  });
+
   test('en and ko have the same keys', () {
     final b = blocks();
     expect(keys(b['ko']!), keys(b['en']!));

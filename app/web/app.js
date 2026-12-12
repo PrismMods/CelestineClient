@@ -367,6 +367,14 @@ function drawBrowse() {
   placeCard(list);
 }
 
+// What the newest release means for the installed game build (mod-compat.json): switch and wait are warnings.
+const adviceText = (a) => a && ({
+  fits: a.build && t('compatRecommended', { build: a.build }),
+  switch: t('compatSwitch', { installed: a.installed, branch: a.branch }),
+  wait: t('compatWait', { build: a.build }),
+}[a.kind]);
+const adviceWarns = (a) => a?.kind === 'switch' || a?.kind === 'wait';
+
 // Name, version and one line of details; the rest is on the mod's card,
 // which a click on the row (not its buttons), Enter or Space opens.
 function browseRow(e, mine, isOff) {
@@ -387,7 +395,8 @@ function browseRow(e, mine, isOff) {
   },
   h('div', { class: 'grow' },
     h('div', { class: 'ell' }, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),
-    meta && dim(meta, 'ell small')),
+    meta && dim(meta, 'ell small'),
+    adviceWarns(e.advice) && h('div', { class: 'bad ell small' }, adviceText(e.advice))),
   slot(e.slug, browseAction(e, mine, isOff)));
 }
 
@@ -470,6 +479,8 @@ function card(e) {
       kv(t('cardCategories'), e.categories.map(catName).join(', ')),
       kv(t('cardNeeds'), e.needs.join(', ')),
       kv(t('cardSources'), e.sources.join(' · '))),
+    adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? 'bad' : '' }, adviceText(e.advice)),
+    e.advice && e.advice.kind !== 'none' && dim(t('compatChecked', { checked: e.advice.checked, unchecked: e.advice.unchecked }), 'small'),
     links.length > 0 && h('div', { class: 'row' }, links));
 }
 
