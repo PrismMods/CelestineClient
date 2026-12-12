@@ -63,7 +63,12 @@ Map<String, Object?>? _advice(
           'installed': label(build.buildId),
         },
       UpdateGame(build: final b) => {'kind': 'update', 'build': buildLabel(b), 'installed': label(build.buildId)},
-      WaitForUpdate(build: final b) => {'kind': 'wait', 'build': buildLabel(b)},
+      // Builds are oldest first; a mod for a newer game won't come back to this one.
+      WaitForUpdate(build: final b) => {
+          'kind': 'wait',
+          'build': buildLabel(b),
+          if (c.builds.indexOf(b) > c.builds.indexWhere((x) => x.id == build.buildId)) 'newer': true,
+        },
       // It uses game code that none of the scanned builds has, so nothing to switch to either.
       NoAdvice() => {'kind': 'misfit'},
     },
