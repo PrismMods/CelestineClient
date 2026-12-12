@@ -123,6 +123,10 @@ select.build { width: 150px; text-overflow: ellipsis; }
 }
 .tabs button:hover:not(.on), .lang button:hover:not(.on) { color: var(--text); }
 .tabs button.on { color: var(--text); font-weight: 500; border-bottom-color: var(--acc); }
+.badge {
+  display: inline-block; min-width: 16px; height: 16px; padding: 0 4px; margin-left: 6px; border-radius: 8px;
+  background: var(--bad); color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center;
+}
 .lang { margin-right: 14px; color: var(--dim); white-space: nowrap; }
 .lang button { background: none; border: 0; padding: 0 2px; color: var(--dim); }
 .lang button.on { color: var(--text); }

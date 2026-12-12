@@ -310,6 +310,9 @@ function draw() {
   for (const b of document.querySelectorAll('[data-tab]')) {
     b.classList.toggle('on', b.dataset.tab === S.tab);
     b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false');
+    // data-t above just reset the text, so the badge never doubles up.
+    const bad = b.dataset.tab === 'loader' && S.doctor?.filter((x) => x.problem).length;
+    if (bad) b.append(h('span', { class: 'badge', title: tn('nProblems', bad) }, String(bad)));
   }
   for (const b of document.querySelectorAll('[data-lang]')) b.classList.toggle('on', b.dataset.lang === lang);
   for (const id of ['home', 'browse', 'installed', 'loader']) $('#' + id).hidden = S.tab !== id;
