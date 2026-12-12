@@ -7,8 +7,9 @@ public static class Solve
     public static CompatResult For(ModUse use, GameIndex idx, string? overrideRecommended)
     {
         var n = idx.Builds.Count;
+        var on = idx.Builds.Select(b => use.On(b.Release)).ToArray();
         // Nothing checked means nothing known: no fit, never "fits everything".
-        var fit = Enumerable.Range(0, n).Select(i => use.Members.Count > 0 && use.Members.All(m => idx.Has(m, i))).ToArray();
+        var fit = Enumerable.Range(0, n).Select(i => on[i].Members.Count > 0 && on[i].Members.All(m => idx.Has(m, i))).ToArray();
 
         var fits = new List<int[]>();
         for (var i = 0; i < n; i++)
@@ -25,9 +26,12 @@ public static class Solve
                 .LastOrDefault(b => b.Branch == "public" && b.Version == newest.Version && b.Release == newest.Release)?.Id ?? newest.Id;
         }
 
-        var missing = fits.Count == 0 && use.Members.Count > 0 && n > 0
-            ? use.Members.Where(m => !idx.Has(m, n - 1)).OrderBy(m => m, StringComparer.Ordinal).Take(20).ToList()
+        // Counts and missing members are the recommended build's, or the newest one's when none is recommended.
+        var at = Enumerable.Range(0, n).Where(i => idx.Builds[i].Id == recommended).DefaultIfEmpty(n - 1).First();
+        var counted = n > 0 ? on[at] : use;
+        var missing = fits.Count == 0 && n > 0
+            ? on[n - 1].Members.Where(m => !idx.Has(m, n - 1)).OrderBy(m => m, StringComparer.Ordinal).Take(20).ToList()
             : new List<string>();
-        return new CompatResult(fits, recommended, use.Members.Count, use.Unchecked, missing);
+        return new CompatResult(fits, recommended, counted.Members.Count, counted.Unchecked, missing);
     }
 }
