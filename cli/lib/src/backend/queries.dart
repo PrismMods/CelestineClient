@@ -278,7 +278,13 @@ final Map<String, Query> queries = {
         for (final a in ModStore.scanArchived())
           {
             'key': a.key,
-            'name': a.name,
+            // As for on-mods: the catalog's, else the folder's DisplayName.
+            // The archive itself only knows the slug or the folder's name.
+            'name':
+                (a.slug == null
+                    ? ModStore.infoField(a.items.first.$2, 'DisplayName')
+                    : cat?.find(a.slug!)?.name) ??
+                a.name,
             'slug': a.slug,
             // As for on-mods: the record's, else the folder's Info.json.
             'version':

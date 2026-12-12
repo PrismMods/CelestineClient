@@ -469,6 +469,40 @@ void main() {
     );
   });
 
+  test('a mod keeps its name when it is turned off', () async {
+    final tweaks = Directory('${env.game.path}/Mods/AdofaiTweaks')
+      ..createSync(recursive: true);
+    File(
+      '${tweaks.path}/Info.json',
+    ).writeAsStringSync('{"Id":"AdofaiTweaks","DisplayName":"ADOFAI Tweaks"}');
+    File('${env.game.path}/Mods/Quartz.dll').createSync(recursive: true);
+    final record = AmmRecord();
+    record.mods['quartz'] = const RecordEntry(
+      source: 'modlist.org',
+      version: '3.0.1',
+      paths: ['Mods/Quartz.dll'],
+    );
+    record.save(env.game.path);
+    final catalog = Catalog.merge(
+      [],
+      [const ModlistMod(slug: 'quartz', name: 'Quartz', version: '3.0.1')],
+    );
+    Future<List> names(String list) async => [
+      for (final m in (await ask(
+        'installed',
+        facts: env.facts(loader: LoaderKind.umm),
+        catalog: catalog,
+      ))['data'][list])
+        m['name'],
+    ];
+    expect(await names('on'), ['ADOFAI Tweaks', 'Quartz']);
+    for (final ref in ['quartz', 'Mods/AdofaiTweaks']) {
+      ModOps.remove(ref, record, env.game.path, keep: true);
+    }
+    expect(await names('on'), isEmpty);
+    expect(await names('off'), unorderedEquals(['ADOFAI Tweaks', 'Quartz']));
+  });
+
   test('history and pending are empty lists for a fresh game', () async {
     expect((await ask('history'))['data'], isEmpty);
     expect((await ask('pending'))['data'], isEmpty);
