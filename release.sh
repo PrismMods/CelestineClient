@@ -8,7 +8,7 @@
 #   ./release.sh --no-wait   # don't wait for the builds
 #
 # Sets appVersion, commits and pushes that to v3, creates a draft release with notes drafted from the commits since the
-# last release, then pushes the tag. The tag starts the "Release FINAL"
+# last release, then pushes the tag. The tag starts the "Release Celestine Client"
 # workflow, which builds the app and amm and uploads them to the draft.
 # Write the "What's new" section and publish the draft on GitHub when ready.
 set -euo pipefail
@@ -83,11 +83,11 @@ cat >"$NOTES" <<EOF
 ${CHANGES:-- (no commits)}
 
 ### Installation | 설치 방법
-[![Downloads](https://img.shields.io/github/downloads/sbrothers7/FINAL/total?style=flat-square&logo=github&label=Downloads&color=2ea44f)]()
+[![Downloads](https://img.shields.io/github/downloads/sbrothers7/CelestineClient/total?style=flat-square&logo=github&label=Downloads&color=2ea44f)]()
 
 - macOS: \`Installer-macos.zip\`
 - Linux (x64): \`Installer-linux.tar.gz\`
-- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/install.sh | bash\`, or \`final update\`
+- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/install.sh | bash\`, or \`cmm update\`
 
 Unzip Installer-macos.zip, then open the resulting app
 Installer-macos.zip을 압축 해제 후 설치기 앱을 실행해주세요

@@ -1,4 +1,4 @@
-# FINAL report Worker
+# Celestine Client report Worker
 
 Receives the app's "Report a problem" upload (`POST /report`, a gzip of
 `{meta, logs}`), checks it, and posts an embed plus the JSON as an attachment

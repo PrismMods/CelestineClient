@@ -68,7 +68,7 @@ void main() {
     expect(lines[0], 'Alpha      1.2  Mods     mods.json');
     expect(lines[1], 'Beta       2.0  Mods     -');
     expect(lines[2], 'Gamma.dll  -    UMMMods  -');
-    expect(lines[3], '1 archived (restore with `final restore <name>`)');
+    expect(lines[3], '1 archived (restore with `cmm restore <name>`)');
   });
 
   test('list with no mods says so', () async {
@@ -180,7 +180,7 @@ void main() {
     expect(await modinstall(yesCtx(c), ['main', 'nope']), 1);
     expect(
       env.sink.toString(),
-      contains('Unknown mod(s): nope. Try `final search`.'),
+      contains('Unknown mod(s): nope. Try `cmm search`.'),
     );
     expect(Directory('$game/UMMMods/main').existsSync(), isFalse);
   });
@@ -191,7 +191,7 @@ void main() {
     expect(await modinstall(yesCtx(c, f: f), ['main']), 1);
     expect(
       env.sink.toString(),
-      contains('No mod loader installed. Run `final install` first.'),
+      contains('No mod loader installed. Run `cmm install` first.'),
     );
   });
 

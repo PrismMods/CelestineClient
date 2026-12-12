@@ -1,5 +1,5 @@
 'use strict';
-// FINAL's window. It shows what the backend reports and sends what the user
+// Celestine Client's window. It shows what the backend reports and sends what the user
 // asks for; every decision about files, loaders and mods is the backend's.
 // Backend and catalog text is untrusted: it only ever reaches the page as
 // text nodes, through h().
@@ -644,7 +644,7 @@ function onRow(m) {
       h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version)),
     slot(key,
       // Picking another build reinstalls the mod from it (undoable below);
-      // only a mod FINAL installed, or an unrecorded copy would stay beside it.
+      // only a mod Celestine Client installed, or an unrecorded copy would stay beside it.
       m.slug && m.recorded && buildPicker(m.slug, m.branch ?? '', (v) =>
         runJob('modInstall', v ? { slug: m.slug, branch: v } : { slug: m.slug }, key)),
       m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),

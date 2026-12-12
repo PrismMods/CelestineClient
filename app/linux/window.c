@@ -1,5 +1,5 @@
-// FINAL's Linux window: a GtkWindow around a WebKitWebView, and the `final backend`
-// process whose JSON lines it relays without reading them. Mirrors app/macos/FINAL.swift.
+// Celestine Client's Linux window: a GtkWindow around a WebKitWebView, and the `cmm backend`
+// process whose JSON lines it relays without reading them. Mirrors app/macos/CelestineClient.swift.
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
 #include <signal.h>
@@ -146,7 +146,7 @@ int main(int argc, char **argv) {
   queued = g_ptr_array_new();
 
   window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-  gtk_window_set_title(GTK_WINDOW(window), "FINAL");
+  gtk_window_set_title(GTK_WINDOW(window), "Celestine Client");
   gtk_window_set_default_size(GTK_WINDOW(window), 1000, 720);
   gtk_window_set_position(GTK_WINDOW(window), GTK_WIN_POS_CENTER);
   gtk_window_set_icon_from_file(GTK_WINDOW(window), icon, NULL);

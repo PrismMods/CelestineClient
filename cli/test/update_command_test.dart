@@ -81,7 +81,7 @@ void main() {
     expect(await update(env.ctx()), 0);
     expect(bin.readAsStringSync(), runs);
     expect(bin.statSync().mode & 0x40, isNot(0), reason: 'owner can run it');
-    expect(env.sink.toString(), contains('final $appVersion → 99.0.0'));
+    expect(env.sink.toString(), contains('cmm $appVersion → 99.0.0'));
     expect(leftovers(bin.parent.path), isEmpty);
   });
 
@@ -89,14 +89,14 @@ void main() {
     release('v$appVersion', {ammAsset()!: utf8.encode(runs)});
     expect(await update(env.ctx()), 0);
     expect(bin.readAsStringSync(), 'old');
-    expect(env.sink.toString(), contains('final $appVersion is up to date.'));
+    expect(env.sink.toString(), contains('cmm $appVersion is up to date.'));
   });
 
   test('update keeps amm when the download does not run', () async {
     release('v99.0.0', {ammAsset()!: utf8.encode('not a program')});
     expect(await update(env.ctx()), 1);
     expect(bin.readAsStringSync(), 'old');
-    expect(env.sink.toString(), contains("✗ Couldn't update final"));
+    expect(env.sink.toString(), contains("✗ Couldn't update cmm"));
     expect(leftovers(bin.parent.path), isEmpty);
   });
 
@@ -120,7 +120,7 @@ void main() {
     );
     expect(await update(env.ctx()), 1);
     expect(bin.readAsStringSync(), 'old');
-    expect(env.sink.toString(), contains('lists no checksum for final'));
+    expect(env.sink.toString(), contains('lists no checksum for cmm'));
   });
 
   test('update skips amm when not run from an amm binary', () async {
@@ -415,7 +415,7 @@ void main() {
   /// This platform's GUI asset: a v99.0.0 GUI holding a `new` marker.
   List<int> guiAsset() {
     final src = '${env.tmp.path}/src';
-    final name = Platform.isMacOS ? 'FINAL.app' : 'adofai-mod-installer';
+    final name = Platform.isMacOS ? 'CelestineClient.app' : 'adofai-mod-installer';
     gui('$src/$name', '99.0.0', 'new');
     final out = '${env.tmp.path}/gui.asset';
     Process.runSync(
@@ -439,42 +439,43 @@ void main() {
   String reopened(String app) =>
       Platform.isMacOS ? 'open $app' : '$app/adofai_mod_installer';
 
-  /// The copy the GUI runs from, outside the places `final update` looks.
+  /// The copy the GUI runs from, outside the places `cmm update` looks.
   String running() =>
-      '${env.tmp.path}/run/FINAL${Platform.isMacOS ? '.app' : ''}';
+      '${env.tmp.path}/run/CelestineClient${Platform.isMacOS ? '.app' : ''}';
 
   /// The backend inside the GUI at [app].
   String backendIn(String app) =>
       Platform.isMacOS ? '$app/Contents/Helpers/final-arm64' : '$app/final';
 
-  test(
-    'an app still named adofai_mod_installer.app becomes FINAL.app',
-    () async {
-      final apps = '${env.tmp.path}/Apps';
-      final oldName = '$apps/adofai_mod_installer.app';
-      gui(oldName, '1.0.0', 'old');
-      release('v99.0.0', {guiName: guiAsset()});
-      final started = spawns();
-      expect(
-        await update(env.ctx(), guiOnly: true, relaunch: true, app: oldName),
-        0,
-      );
-      expect(Directory(oldName).existsSync(), isFalse);
-      expect(marked('$apps/FINAL.app', 'new'), isTrue);
-      expect(started, ['open $apps/FINAL.app']);
-    },
-    skip: notMac,
-  );
+  for (final old in ['adofai_mod_installer.app', 'FINAL.app']) {
+    test(
+      'an app still named $old becomes CelestineClient.app',
+      () async {
+        final apps = '${env.tmp.path}/Apps';
+        final oldName = '$apps/$old';
+        gui(oldName, '1.0.0', 'old');
+        release('v99.0.0', {guiName: guiAsset()});
+        final started = spawns();
+        expect(
+          await update(env.ctx(), guiOnly: true, relaunch: true, app: oldName),
+          0,
+        );
+        expect(Directory(oldName).existsSync(), isFalse);
+        expect(marked('$apps/CelestineClient.app', 'new'), isTrue);
+        expect(started, ['open $apps/CelestineClient.app']);
+      },
+      skip: notMac,
+    );
+  }
 
   test(
-    'a renamed app keeps its name, and so does the old name beside a FINAL.app',
+    'a renamed app keeps its name, and so does an old name beside a CelestineClient.app',
     () async {
       final apps = '${env.tmp.path}/Apps';
-      Directory('$apps/FINAL.app').createSync(recursive: true);
-      expect(
-        guiDestination('$apps/adofai_mod_installer.app'),
-        '$apps/adofai_mod_installer.app',
-      );
+      Directory('$apps/CelestineClient.app').createSync(recursive: true);
+      for (final old in ['adofai_mod_installer.app', 'FINAL.app']) {
+        expect(guiDestination('$apps/$old'), '$apps/$old');
+      }
       expect(guiDestination('$apps/My GUI.app'), '$apps/My GUI.app');
     },
     skip: notMac,
@@ -483,8 +484,8 @@ void main() {
   test('--app swaps only that copy and reopens it', () async {
     final run = running();
     final other = Platform.isMacOS
-        ? '${env.tmp.path}/Apps/FINAL.app'
-        : '${env.tmp.path}/opt/FINAL';
+        ? '${env.tmp.path}/Apps/CelestineClient.app'
+        : '${env.tmp.path}/opt/CelestineClient';
     if (!Platform.isMacOS) menuEntry(other);
     gui(run, '1.0.0', 'old');
     gui(other, '1.0.0', 'old');
@@ -628,7 +629,7 @@ void main() {
     expect(await startGuiUpdate(env.ctx(), shellPid: '123'), 1);
     expect(quitAfterJob, isFalse);
     expect(started, isEmpty);
-    expect(env.sink.toString(), contains('final update'));
+    expect(env.sink.toString(), contains('cmm update'));
   });
 
   test('the update job does not quit when the copy fails', () async {
@@ -700,9 +701,9 @@ void main() {
 }
 
 void moveThenUpdate() {
-  test('update right after the move writes final, not a new amm', () async {
+  test('update right after the move writes cmm, not a new final', () async {
     final env = testEnv();
-    final amm = File('${env.tmp.path}/bin/amm')
+    final amm = File('${env.tmp.path}/bin/final')
       ..createSync(recursive: true)
       ..writeAsStringSync('old');
     final exe = ammExecutable, apps = appFolders;
@@ -712,7 +713,7 @@ void moveThenUpdate() {
       ammExecutable = exe;
       appFolders = apps;
     });
-    expect(moveToFinal((_) {}), isTrue);
+    expect(moveToCmm((_) {}), isTrue);
     final bytes = utf8.encode(runs);
     httpClient = MockClient((req) async {
       if (req.url.host == 'api.github.com') {
@@ -733,7 +734,7 @@ void moveThenUpdate() {
       return http.Response.bytes(bytes, 200);
     });
     expect(await update(env.ctx()), 0);
-    expect(File('${env.tmp.path}/bin/final').readAsStringSync(), runs);
-    expect(File('${env.tmp.path}/bin/amm').existsSync(), isFalse);
+    expect(File('${env.tmp.path}/bin/cmm').readAsStringSync(), runs);
+    expect(File('${env.tmp.path}/bin/final').existsSync(), isFalse);
   });
 }

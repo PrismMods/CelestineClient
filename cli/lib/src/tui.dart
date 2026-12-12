@@ -245,7 +245,7 @@ String _loaderLabel(LoaderKind k) => switch (k) {
   LoaderKind.none => 'no loader',
 };
 
-/// The full-screen menu over the same commands as `final`.
+/// The full-screen menu over the same commands as `cmm`.
 Future<int> runTui(Ctx c) async {
   // hasTerminal is also true for /dev/null, so probe the real thing.
   var tty = stdin.hasTerminal;
@@ -257,7 +257,7 @@ Future<int> runTui(Ctx c) async {
     }
   }
   if (!tty) {
-    c.out.line('finaltui needs a terminal.');
+    c.out.line('cmmtui needs a terminal.');
     return 1;
   }
   if (await autoUpdate(c)) return relaunch(const ['tui']);

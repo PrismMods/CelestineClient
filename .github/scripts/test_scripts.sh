@@ -129,7 +129,7 @@ for ext in .original_ .bak; do
 done
 
 # CLI release: asset names must be the bare binaries, and install.sh must
-# install final plus the finaltui and finalgui symlinks and add it to PATH once (curl stubbed,
+# install cmm plus the cmmtui and cmmgui symlinks and add it to PATH once (curl stubbed,
 # nothing downloaded, HOME sandboxed).
 bash -n "$ROOT/cli/install.sh"
 targets="$(sed -n '/^  cli:/,$p' "$ROOT/.github/workflows/release-gui.yml" | grep -o 'target: [a-z0-9-]*' | sed 's/target: /amm-/' | sort | tr '\n' ' ')"
@@ -139,6 +139,7 @@ for t in $targets; do
     case "$t" in *.zip) fail "$t is a zip" ;; esac
 done
 mkdir "$TMP/bin2" "$TMP/inst" "$TMP/home"
+touch "$TMP/inst/final"; ln -s final "$TMP/inst/finaltui"; ln -s final "$TMP/inst/finalgui" # an install from before the rename
 printf '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done\nprintf "#!/bin/sh\\necho stub\\n" > "$out"\n' > "$TMP/bin2/curl"
 printf '#!/bin/sh\n[ "$1" = -s ] && echo Linux || echo x86_64\n' > "$TMP/bin2/uname"
 chmod +x "$TMP/bin2/curl" "$TMP/bin2/uname"
@@ -146,12 +147,13 @@ for _ in 1 2; do
     PATH="$TMP/bin2:$PATH" HOME="$TMP/home" SHELL=/bin/bash AMM_INSTALL_DIR="$TMP/inst" \
         bash "$ROOT/cli/install.sh" >/dev/null
 done
-[ -x "$TMP/inst/final" ] || fail "final not installed"
-[ -L "$TMP/inst/finaltui" ] && [ -L "$TMP/inst/finalgui" ] || fail "finaltui or finalgui link"
+[ -x "$TMP/inst/cmm" ] || fail "cmm not installed"
+[ ! -e "$TMP/inst/final" ] && [ ! -L "$TMP/inst/finaltui" ] && [ ! -L "$TMP/inst/finalgui" ] || fail "install left the old final names"
+[ -L "$TMP/inst/cmmtui" ] && [ -L "$TMP/inst/cmmgui" ] || fail "cmmtui or cmmgui link"
 [ "$(grep -cxF "export PATH=\"$TMP/inst:\$PATH\"" "$TMP/home/.bashrc")" = 1 ] || fail "PATH line in .bashrc"
 
 # uninstall.sh undoes install.sh and leaves the rest of the profile alone.
-# PATH is cut down so it can't find (and remove) a real final.
+# PATH is cut down so it can't find (and remove) a real cmm.
 bash -n "$ROOT/cli/uninstall.sh"
 UH="$TMP/uhome"; UI="$TMP/uinst"
 mkdir -p "$UH/.config/amm" "$UI"
@@ -161,8 +163,9 @@ echo '{}' > "$UH/.config/amm/config.json"
 SANDBOX_PATH="$TMP/bin2:/usr/bin:/bin"
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" SHELL=/bin/bash AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/install.sh" >/dev/null
 grep -q "$UI" "$UH/.bashrc" || fail "install didn't add PATH"
+touch "$UI/final"; ln -s final "$UI/finaltui" # old names left by an update from before the rename
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/uninstall.sh" --keep-config >/dev/null
-[ ! -e "$UI/final" ] && [ ! -L "$UI/finaltui" ] && [ ! -L "$UI/finalgui" ] || fail "uninstall left final, finaltui or finalgui"
+for n in cmm cmmtui cmmgui final finaltui; do [ ! -e "$UI/$n" ] && [ ! -L "$UI/$n" ] || fail "uninstall left $n"; done
 cmp -s "$UH/.bashrc" "$TMP/bashrc.orig" || { diff "$TMP/bashrc.orig" "$UH/.bashrc" >&2; fail "uninstall changed .bashrc beyond the installer's lines"; }
 [ -f "$UH/.config/amm/config.json" ] || fail "--keep-config removed the settings"
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/uninstall.sh" >/dev/null || fail "second uninstall failed"

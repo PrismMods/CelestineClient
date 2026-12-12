@@ -307,8 +307,8 @@
         };
         break;
       case 'update':
-        progress('Downloading FINAL 3.0.1');
-        log('info', 'FINAL will restart to finish the update.');
+        progress('Downloading Celestine Client 3.0.1');
+        log('info', 'Celestine Client will restart to finish the update.');
         break;
       case 'reportSend':
         // The first send fails, so both outcomes can be seen.

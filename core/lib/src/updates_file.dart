@@ -15,7 +15,7 @@ class ReportMod {
   int get hashCode => Object.hash(id, version, kind);
 }
 
-/// `<game>/celestine/updates.json`: what FINAL tells Celestine's menu (update dots, game-build advice).
+/// `<game>/celestine/updates.json`: what Celestine Client tells Celestine's menu (update dots, game-build advice).
 class UpdatesFile {
   static String _dir(String gamePath) => p.join(gamePath, 'celestine');
 

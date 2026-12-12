@@ -23,12 +23,12 @@ Installs MelonLoader + the UMMBridge plugin (UMM mods load via UMMBridge). Melon
 The scripts auto-detect the game across all Steam libraries (via the registry + `libraryfolders.vdf`). MelonLoader mods go in `Mods/`, UMM mods in `UMMMods/`. Launch via Steam and press **Ctrl+F10**.
 
 > [!Note]
-> macOS and Linux (x64) have the GUI app and `final`. `finaltui` opens the terminal UI and `finalgui` opens the app. Linux offers MelonLoader (recommended) or UMM via UMM's own installer under mono (needs `mono` and `expect`). Windows ships the MelonLoader script only.
+> macOS and Linux (x64) have the GUI app and `cmm`. `cmmtui` opens the terminal UI and `cmmgui` opens the app. Linux offers MelonLoader (recommended) or UMM via UMM's own installer under mono (needs `mono` and `expect`). Windows ships the MelonLoader script only.
 
 ## Build from Source
 
 ```bash
-# macOS: build/FINAL.app (universal when both backends are given)
+# macOS: build/CelestineClient.app (universal when both backends are given)
 app/macos/build.sh --amm-arm64 <path> [--amm-x64 <path>]
 
 # Linux x64: build/Installer-linux.tar.gz (needs libgtk-3-dev libwebkit2gtk-4.1-dev)
@@ -38,7 +38,7 @@ app/linux/build.sh --amm <path>
 cd cli && dart compile exe bin/amm.dart -o <out>
 ```
 
-To try a build as your installed app (macOS, Apple Silicon): `app/macos/dev.sh test` runs the unit tests, builds, smoke-tests, and installs it in place of the FINAL in Applications (the old copy is kept); `app/macos/dev.sh restore` puts the old copy back.
+To try a build as your installed app (macOS, Apple Silicon): `app/macos/dev.sh test` runs the unit tests, builds, smoke-tests, and installs it in place of the Celestine Client in Applications (the old copy is kept); `app/macos/dev.sh restore` puts the old copy back.
 
 ## Version-specific Notes
 

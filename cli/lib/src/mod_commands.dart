@@ -5,7 +5,7 @@ import 'context.dart';
 import 'loader_commands.dart' show gameFound;
 import 'pending_commands.dart';
 
-/// `final default [ml|native|rosetta]`.
+/// `cmm default [ml|native|rosetta]`.
 Future<int> setDefault(Ctx c, String? value) async {
   if (value != null) {
     final m = Method.parse(value);
@@ -24,7 +24,7 @@ Future<int> setDefault(Ctx c, String? value) async {
   return 0;
 }
 
-/// `final list`: installed mods; reads the disk only.
+/// `cmm list`: installed mods; reads the disk only.
 Future<int> list(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -52,7 +52,7 @@ Future<int> list(Ctx c) async {
   }
   final archived = ModStore.scanArchived().length;
   if (archived > 0) {
-    c.out.line('$archived archived (restore with `final restore <name>`)');
+    c.out.line('$archived archived (restore with `cmm restore <name>`)');
   }
   return 0;
 }
@@ -72,7 +72,7 @@ List<String> _table(List<List<String>> rows) {
   ];
 }
 
-/// `final search [<query>]`: the one command here that uses the network. An
+/// `cmm search [<query>]`: the one command here that uses the network. An
 /// empty query lists every mod.
 Future<int> search(Ctx c, String query) async {
   final cat = await c.catalog();
@@ -94,7 +94,7 @@ Future<int> search(Ctx c, String query) async {
   return 0;
 }
 
-/// [entries] as aligned lines under a header line, as `final search` prints them.
+/// [entries] as aligned lines under a header line, as `cmm search` prints them.
 List<String> catalogTable(List<CatalogEntry> entries) => _table([
   ['SLUG', 'VERSION', 'GAME', 'LOADERS', 'SOURCE', 'NAME'],
   for (final e in entries) _searchRow(e),
@@ -120,7 +120,7 @@ List<String> _searchRow(CatalogEntry e) {
 }
 
 /// The mod's name and summary, flagged when it needs a particular loader or
-/// can't be installed by final.
+/// can't be installed by cmm.
 String describe(CatalogEntry e) =>
     '${e.name}${e.summary.isEmpty ? '' : ' — ${e.summary}'}'
     '${e.jalib ? '  [JALib: MelonLoader on macOS only]' : ''}'
@@ -143,7 +143,7 @@ Future<GameFacts?> _readyGame(Ctx c) async {
   if (f.loader == LoaderKind.none) {
     c.out.log(
       LogLevel.error,
-      'No mod loader installed. Run `final install` first.',
+      'No mod loader installed. Run `cmm install` first.',
     );
     return null;
   }
@@ -196,7 +196,7 @@ Future<ModlistBranch?> _branch(Ctx c, String slug, String? want) async {
   return b;
 }
 
-/// `final install --mod <slug>... [--beta|--branch <name>]` (`final mi`). The
+/// `cmm install --mod <slug>... [--beta|--branch <name>]` (`cmm mi`). The
 /// branch applies to the mods asked for, not to their dependencies.
 Future<int> modinstall(
   Ctx c,
@@ -216,7 +216,7 @@ Future<int> modinstall(
   final plan = ModOps.plan(cat, slugs, record);
   if (plan.missing.isNotEmpty) {
     c.out.line(
-      'Unknown mod(s): ${plan.missing.join(', ')}. Try `final search`.',
+      'Unknown mod(s): ${plan.missing.join(', ')}. Try `cmm search`.',
     );
     return 1;
   }
@@ -253,13 +253,13 @@ Future<int> modinstall(
   return failed ? 1 : 0;
 }
 
-/// `final mr <name>... [--keep]`.
+/// `cmm mr <name>... [--keep]`.
 Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   final list = slugs.join(', ');
   final question = keep
-      ? 'Archive ${slugs.length} mod(s): $list? `final restore <name>` brings one back.'
+      ? 'Archive ${slugs.length} mod(s): $list? `cmm restore <name>` brings one back.'
       : 'Delete ${slugs.length} mod(s): $list?';
   if (!c.out.confirm(question, yes: c.yes)) return 1;
   final op = PendingOp('remove', slugs, keep: keep);
@@ -286,7 +286,7 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   return failed ? 1 : 0;
 }
 
-/// `final restore <name>`: turns an archived mod back on. [which] is the
+/// `cmm restore <name>`: turns an archived mod back on. [which] is the
 /// archive key, or the mod's name.
 Future<int> restore(Ctx c, String which) async {
   final f = await c.facts();
@@ -317,7 +317,7 @@ Future<int> restore(Ctx c, String which) async {
   return 0;
 }
 
-/// `final upgrade [<name>...]`; no names means everything.
+/// `cmm upgrade [<name>...]`; no names means everything.
 Future<int> upgrade(Ctx c, List<String> slugs) async {
   final f = await _readyGame(c);
   if (f == null) return 1;

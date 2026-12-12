@@ -41,7 +41,7 @@ String previewText(Report r) =>
     '${const JsonEncoder.withIndent('  ').convert(r.meta)}\n'
     '${[for (final e in r.logs.entries) '${e.key}: ${e.value.isEmpty ? 0 : e.value.split('\n').length} lines'].join('\n')}';
 
-/// `final report`: shows what would be sent, asks, sends, prints the ID.
+/// `cmm report`: shows what would be sent, asks, sends, prints the ID.
 Future<int> report(Ctx c, {String note = '', String discord = ''}) async {
   if (reportUrl.isEmpty) {
     c.out.log(LogLevel.error, failureText(ReportFailure.notSetUp));
@@ -118,7 +118,7 @@ Future<int> reportSave(
     final downloads = p.join(home, 'Downloads');
     final dir = Directory(downloads).existsSync() ? downloads : home;
     final out = p.absolute(
-      path ?? p.join(dir, 'final-report-${_stamp(DateTime.now())}.json.gz'),
+      path ?? p.join(dir, 'cmm-report-${_stamp(DateTime.now())}.json.gz'),
     );
     File(out).writeAsBytesSync(bytes);
     c.out.log(LogLevel.ok, 'Report saved to $out');

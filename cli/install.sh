@@ -1,41 +1,41 @@
 #!/bin/bash
 #
-# install.sh — install the final CLI (and the finaltui and finalgui aliases).
+# install.sh — install cmm, the Celestine mod manager CLI (and the cmmtui and cmmgui aliases).
 #
-#   curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/install.sh | bash
 #
 # Downloads the latest release binary for this OS/CPU into ~/.local/bin
 # (override with AMM_INSTALL_DIR) and puts that folder on PATH via the
-# zsh/bash profile. No sudo. Rerun it, or run `final update`, to update.
+# zsh/bash profile. No sudo. Rerun it, or run `cmm update`, to update.
 set -euo pipefail
 
 case "$(uname -s)" in
     Darwin) os=darwin ;;
     Linux) os=linux ;;
-    *) echo "error: final supports macOS and Linux only." >&2; exit 1 ;;
+    *) echo "error: cmm supports macOS and Linux only." >&2; exit 1 ;;
 esac
 
 if [ "$os" = darwin ]; then
     if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then arch=arm64; else arch=x64; fi
 else
     if [ "$(uname -m)" = x86_64 ]; then arch=x64; else
-        echo "error: final on Linux is x64 only for now." >&2; exit 1
+        echo "error: cmm on Linux is x64 only for now." >&2; exit 1
     fi
 fi
 
 dir="${AMM_INSTALL_DIR:-$HOME/.local/bin}"
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
-curl -fL "https://github.com/sbrothers7/FINAL/releases/latest/download/amm-$os-$arch" -o "$tmp"
+curl -fL "https://github.com/sbrothers7/CelestineClient/releases/latest/download/amm-$os-$arch" -o "$tmp"
 chmod +x "$tmp"
 mkdir -p "$dir"
-mv "$tmp" "$dir/final"
-ln -sf final "$dir/finaltui"
-ln -sf final "$dir/finalgui"
-# The old names, from before the rename.
-rm -f "$dir/amm" "$dir/ammtui"
+mv "$tmp" "$dir/cmm"
+ln -sf cmm "$dir/cmmtui"
+ln -sf cmm "$dir/cmmgui"
+# The old names, from before the renames.
+rm -f "$dir/amm" "$dir/ammtui" "$dir/final" "$dir/finaltui" "$dir/finalgui"
 
-echo "Installed final to $dir"
+echo "Installed cmm to $dir"
 case ":$PATH:" in
     *":$dir:"*) exit 0 ;;
 esac
@@ -49,4 +49,4 @@ case "${SHELL##*/}" in
     *) echo "Add this to your shell profile: $line"; exit 0 ;;
 esac
 grep -qsxF "$line" "$rc" || printf '\n# Added by the amm installer\n%s\n' "$line" >> "$rc"
-echo "Added $dir to PATH in $rc. Open a new terminal to use final."
+echo "Added $dir to PATH in $rc. Open a new terminal to use cmm."

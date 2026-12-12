@@ -91,7 +91,7 @@ void main() {
     final c = env.ctx().copyWith(out: _Rec(events));
     expect(await jobs['reportSave']!(c, {}), 0);
     final files = Directory('$home/Downloads').listSync();
-    expect(files.single.path, matches(r'final-report-\d{8}-\d{6}\.json\.gz$'));
+    expect(files.single.path, matches(r'cmm-report-\d{8}-\d{6}\.json\.gz$'));
     expect(events.single, contains(files.single.path));
     final j = jsonDecode(
       utf8.decode(

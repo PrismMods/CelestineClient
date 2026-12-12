@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'net.dart';
 import 'version.dart';
 
-/// One Steam build of the game, as FINAL's game index labels it.
+/// One Steam build of the game, as the game index labels it.
 class Build {
   final String id, version, branch;
   final int release;

@@ -29,7 +29,7 @@ void main() {
     httpClient = MockClient((req) async {
       expect(
         req.url.toString(),
-        'https://api.github.com/repos/sbrothers7/FINAL/releases/latest',
+        'https://api.github.com/repos/sbrothers7/CelestineClient/releases/latest',
       );
       return http.Response(
         jsonEncode({

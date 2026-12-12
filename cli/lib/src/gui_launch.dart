@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:amm_core/amm_core.dart';
 import 'package:path/path.dart' as p;
 
 import 'context.dart';
@@ -18,7 +19,7 @@ Future<int> _run(String exe, List<String> args, {bool detached = false}) async {
   return (await Process.run(exe, args)).exitCode;
 }
 
-/// `finalgui`: opens the FINAL app. macOS asks Launch Services for the bundle
+/// `cmmgui`: opens the Celestine Client app. macOS asks Launch Services for the bundle
 /// id; Linux runs the launcher the menu entry's `Path=` points at.
 Future<int> launchGui(Ctx c, {ProcessRunner? run}) async {
   run ??= _run;
@@ -30,39 +31,44 @@ Future<int> launchGui(Ctx c, {ProcessRunner? run}) async {
   }
   if (!ok) {
     c.out.line(
-      'The FINAL app is not installed. '
-      'Download it from https://github.com/sbrothers7/FINAL/releases/latest',
+      'The Celestine Client app is not installed. '
+      'Download it from https://github.com/$repoSlug/releases/latest',
     );
     return 1;
   }
   return 0;
 }
 
-/// What [moveFromAmm] did.
+/// What [moveToCmmName] did.
 class MoveResult {
   final String exe;
   const MoveResult(this.exe);
 }
 
-/// One-time move of an old install: a binary named `amm` becomes `final`, with
-/// `finaltui` and `finalgui` links beside it and the old `ammtui` link gone.
-/// Null when [exePath] isn't named `amm`, `final` is already there, or
-/// something failed ([onError] hears why); then nothing is left half done and
-/// `amm` keeps working. The rename comes last, so a failure never costs the
+/// The command's names before `cmm`, and their links.
+const _oldNames = {'amm', 'final'};
+const _oldLinks = ['ammtui', 'finaltui', 'finalgui'];
+
+/// One-time move of an old install: a binary named `amm` or `cmm` becomes
+/// `cmm`, with `cmmtui` and `cmmgui` links beside it and the old links gone.
+/// Null when [exePath] has no old name, `cmm` is already there, or something
+/// failed ([onError] hears why); then nothing is left half done and the old
+/// name keeps working. The rename comes last, so a failure never costs the
 /// user their command.
-MoveResult? moveFromAmm(String exePath, {void Function(String)? onError}) {
-  if (p.basename(exePath) != 'amm') return null;
-  final dir = p.dirname(exePath), to = p.join(dir, 'final');
+MoveResult? moveToCmmName(String exePath, {void Function(String)? onError}) {
+  final old = p.basename(exePath);
+  if (!_oldNames.contains(old)) return null;
+  final dir = p.dirname(exePath), to = p.join(dir, 'cmm');
   if (FileSystemEntity.typeSync(to, followLinks: false) !=
       FileSystemEntityType.notFound) {
     return null;
   }
   final made = <Link>[];
   try {
-    for (final n in ['finaltui', 'finalgui']) {
+    for (final n in ['cmmtui', 'cmmgui']) {
       final l = Link(p.join(dir, n));
       if (l.existsSync()) l.deleteSync();
-      l.createSync('final');
+      l.createSync('cmm');
       made.add(l);
     }
     File(exePath).renameSync(to);
@@ -73,24 +79,26 @@ MoveResult? moveFromAmm(String exePath, {void Function(String)? onError}) {
       } on FileSystemException catch (_) {}
     }
     onError?.call(
-      "Couldn't rename amm to final: ${e.osError?.message ?? e.message}; "
-      'still running as amm.',
+      "Couldn't rename $old to cmm: ${e.osError?.message ?? e.message}; "
+      'still running as $old.',
     );
     return null;
   }
-  try {
-    final old = Link(p.join(dir, 'ammtui'));
-    if (old.existsSync()) old.deleteSync();
-  } on FileSystemException catch (_) {}
+  for (final n in _oldLinks) {
+    try {
+      final l = Link(p.join(dir, n));
+      if (l.existsSync()) l.deleteSync();
+    } on FileSystemException catch (_) {}
+  }
   return MoveResult(to);
 }
 
-/// Runs [moveFromAmm] on this binary and, when it moved, makes the rest of
+/// Runs [moveToCmmName] on this binary and, when it moved, makes the rest of
 /// the process (update, relaunch) use the new path. True when it moved.
-bool moveToFinal(void Function(String) say) {
-  final r = moveFromAmm(ammExecutable(), onError: say);
+bool moveToCmm(void Function(String) say) {
+  final r = moveToCmmName(ammExecutable(), onError: say);
   if (r == null) return false;
   ammExecutable = () => r.exe;
-  say('amm is now `final`. Also: `finaltui`, `finalgui`.');
+  say('This command is now `cmm` (Celestine mod manager). Also: `cmmtui`, `cmmgui`.');
   return true;
 }

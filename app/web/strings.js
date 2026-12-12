@@ -43,7 +43,7 @@ const STRINGS = {
     justNow: 'just now',
     gameNotFound: 'ADOFAI not found',
     lookedIn: 'Looked in {path}',
-    backendStopped: "FINAL's backend stopped (code {code})",
+    backendStopped: "Celestine Client's backend stopped (code {code})",
     quit: 'Quit',
 
     // Browse
@@ -228,7 +228,7 @@ const STRINGS = {
     justNow: '방금',
     gameNotFound: 'ADOFAI를 찾을 수 없습니다',
     lookedIn: '찾아본 위치: {path}',
-    backendStopped: 'FINAL의 백엔드가 멈췄습니다 (코드 {code})',
+    backendStopped: 'Celestine Client의 백엔드가 멈췄습니다 (코드 {code})',
     quit: '종료',
 
     searchMods: '모드 검색',

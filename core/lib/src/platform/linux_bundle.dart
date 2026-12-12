@@ -8,7 +8,7 @@ class LinuxBundle {
   static const appId = 'com.sbrothers.adofai_mod_installer';
   static const _libWebKit = 'libwebkit2gtk-4.1.so.0';
 
-  /// Writes the menu entry (`Path=` is how `final update` finds the app).
+  /// Writes the menu entry (`Path=` is how `cmm update` finds the app).
   static void writeDesktopEntry(String appDir, {Map<String, String>? env}) {
     env ??= Platform.environment;
     final data =
@@ -18,7 +18,7 @@ class LinuxBundle {
     File(p.join(dir.path, '$appId.desktop')).writeAsStringSync(
       '[Desktop Entry]\n'
       'Type=Application\n'
-      'Name=FINAL\n'
+      'Name=Celestine Client\n'
       'Comment=ADOFAI mod manager\n'
       'Exec="${p.join(appDir, 'adofai_mod_installer')}"\n'
       'Path=$appDir\n'
@@ -31,7 +31,7 @@ class LinuxBundle {
   /// Removes the old Flutter `lib/` and `data/` (but not the `version.json`
   /// stub old updaters read), only when Flutter's `lib/libapp.so` and
   /// `data/flutter_assets/` are there and the new `final-window` sits beside
-  /// them. Every FINAL tarball ships the stub, so it alone proves nothing.
+  /// them. Every release tarball ships the stub, so it alone proves nothing.
   static void cleanFlutterLeftovers(String appDir) {
     final assets = Directory(p.join(appDir, 'data', 'flutter_assets'));
     if (!File(p.join(appDir, 'lib', 'libapp.so')).existsSync() ||

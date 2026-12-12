@@ -39,7 +39,7 @@ bool gameFound(Ctx c, GameFacts f) {
   return f.found;
 }
 
-/// `final install [--ml|--native|--rosetta] [--dry-run]`. With a loader
+/// `cmm install [--ml|--native|--rosetta] [--dry-run]`. With a loader
 /// present it only prints the status.
 Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
   final f = await c.facts();
@@ -68,7 +68,7 @@ Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
   }
 }
 
-/// `final reinstall [--ml|--native|--rosetta] [--dry-run]`: the same loader
+/// `cmm reinstall [--ml|--native|--rosetta] [--dry-run]`: the same loader
 /// again, or a switch to another one.
 Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
   final f = await c.facts();
@@ -99,7 +99,7 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
     if (dryRun) {
       c.out.line(
         'Would uninstall ${current.name}; you then verify game files in Steam '
-        'and run `final install --${target.name}`. Nothing changed (--dry-run).',
+        'and run `cmm install --${target.name}`. Nothing changed (--dry-run).',
       );
       return 0;
     }
@@ -146,7 +146,7 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
   }
 }
 
-/// `final uninstall`: removes the loader, leaves the mods where they are.
+/// `cmm uninstall`: removes the loader, leaves the mods where they are.
 Future<int> uninstall(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -164,7 +164,7 @@ Future<int> uninstall(Ctx c) async {
   return _uninstallCurrent(c, f, current);
 }
 
-/// `final status`: reads the disk only.
+/// `cmm status`: reads the disk only.
 Future<int> status(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -172,7 +172,7 @@ Future<int> status(Ctx c) async {
   return 0;
 }
 
-/// `final failed`: mods the last launch's loader logs say failed to load.
+/// `cmm failed`: mods the last launch's loader logs say failed to load.
 Future<int> failed(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -194,7 +194,7 @@ Future<int> failed(Ctx c) async {
   return 0;
 }
 
-/// What `final status` prints, and `final install` when a loader is already there.
+/// What `cmm status` prints, and `cmm install` when a loader is already there.
 void printStatus(Ctx c, GameFacts f, Method current) {
   final missing = missingLoaderFiles(f);
   final launch = SteamConfig.launchOptionsSet();

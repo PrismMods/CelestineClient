@@ -46,8 +46,8 @@ Commands:
 --umm is the classic UMM patch, another name for --rosetta. Only an Apple
 Silicon Mac runs it under Rosetta.
 
-final updates itself and the GUI once a day before a command; turn that off
-with `final auto-update off` or FINAL_NO_AUTO_UPDATE=1.
+cmm updates itself and the GUI once a day before a command; turn that off
+with `cmm auto-update off` or FINAL_NO_AUTO_UPDATE=1.
 
 Global flags: -y/--yes (skip confirmations), -h/--help''';
 
@@ -214,7 +214,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       'upgrade' => upgrade(c, cmd.rest),
       'history' => history(c),
       'revert' when cmd.rest.length != 1 => Future.value(
-        usageError('revert needs one change number from `final history`.'),
+        usageError('revert needs one change number from `cmm history`.'),
       ),
       'revert' => revert(c, cmd.rest.single),
       'failed' => failed(c),

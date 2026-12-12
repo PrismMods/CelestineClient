@@ -1,6 +1,6 @@
-# FINAL
+# Celestine Client
 
-FINAL Is Not A mod Loader. A small native app (about 16 MB on macOS, 8 MB on Linux) that installs a mod loader and your mods for ADOFAI.
+A small native app (about 16 MB on macOS, 8 MB on Linux) that installs a mod loader and your mods for ADOFAI.
 
 English | [한국어](README.kr.md)
 
@@ -11,43 +11,43 @@ A lightweight mod manager for [Unity Mod Manager](https://www.nexusmods.com/site
 
 ## Auto-installer Download
 
-https://github.com/sbrothers7/FINAL/releases/latest
+https://github.com/sbrothers7/CelestineClient/releases/latest
 
-- macOS: `Installer-macos.zip` (`FINAL.app`)
+- macOS: `Installer-macos.zip` (`CelestineClient.app`)
 - Linux (x64): `Installer-linux.tar.gz`. Unpack it anywhere and run `adofai-mod-installer/adofai_mod_installer`; the first launch adds it to your app menu. Needs GTK 3 and WebKitGTK 4.1 (see Requirements).
 
 ## Command line (final)
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/install.sh | bash
 ```
 
 To remove final (add `-s -- --keep-config` after `bash` to keep its settings; mod loaders, mods and the GUI app stay):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/FINAL/v3/cli/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/uninstall.sh | bash
 ```
 
 | Command | What it does |
 |---|---|
-| `final install` | Install the default loader (or show what is installed) |
-| `final install --ml` / `--native` / `--rosetta` | Install MelonLoader / UMM native / UMM Rosetta |
-| `final install --umm` | Install UMM with the classic patch (the same as `--rosetta`; Rosetta only on an Apple Silicon Mac) |
-| `final reinstall` | Reinstall the current loader |
-| `final reinstall --<method>` | Reinstall with another method |
-| `final uninstall` | Remove the loader |
-| `final default [method]` | Show or set the default loader |
-| `final status` | Show the game, loader and mod counts |
-| `final list` / `-l` | List installed mods |
-| `final search [text]` / `-s` | Search the mod list (no text lists every mod with its versions and game versions) |
-| `final install --mod <mod>` / `mi` | Install a mod |
-| `final mr <mod>` (`--keep`) | Remove a mod (`--keep` keeps its settings) |
-| `final upgrade` | Upgrade all installed mods |
-| `final upgrade <slug>` | Upgrade one mod |
-| `final update` | Update the CLI, TUI and GUI app (in Applications, or on Linux the copy in your app menu) to the latest release |
-| `final auto-update [on\|off]` | Show or set automatic updates (on by default: final checks once a day before a command) |
+| `cmm install` | Install the default loader (or show what is installed) |
+| `cmm install --ml` / `--native` / `--rosetta` | Install MelonLoader / UMM native / UMM Rosetta |
+| `cmm install --umm` | Install UMM with the classic patch (the same as `--rosetta`; Rosetta only on an Apple Silicon Mac) |
+| `cmm reinstall` | Reinstall the current loader |
+| `cmm reinstall --<method>` | Reinstall with another method |
+| `cmm uninstall` | Remove the loader |
+| `cmm default [method]` | Show or set the default loader |
+| `cmm status` | Show the game, loader and mod counts |
+| `cmm list` / `-l` | List installed mods |
+| `cmm search [text]` / `-s` | Search the mod list (no text lists every mod with its versions and game versions) |
+| `cmm install --mod <mod>` / `mi` | Install a mod |
+| `cmm mr <mod>` (`--keep`) | Remove a mod (`--keep` keeps its settings) |
+| `cmm upgrade` | Upgrade all installed mods |
+| `cmm upgrade <slug>` | Upgrade one mod |
+| `cmm update` | Update the CLI, TUI and GUI app (in Applications, or on Linux the copy in your app menu) to the latest release |
+| `cmm auto-update [on\|off]` | Show or set automatic updates (on by default: final checks once a day before a command) |
 
-`finaltui` opens the terminal UI (press `c` there to check for updates) and `finalgui` opens the FINAL app. Add `-y` to skip confirmations. On Linux (x64), the native build supports MelonLoader (recommended) or UMM (`--umm`), which needs `mono` and `expect` (e.g. `sudo apt install mono-complete expect`).
+`cmmtui` opens the terminal UI (press `c` there to check for updates) and `cmmgui` opens the Celestine Client app. Add `-y` to skip confirmations. On Linux (x64), the native build supports MelonLoader (recommended) or UMM (`--umm`), which needs `mono` and `expect` (e.g. `sudo apt install mono-complete expect`).
 
 
 ## Report button
@@ -68,6 +68,6 @@ Before sending, it hides your home folder, your user name, and Steam IDs. You ca
 - macOS 12 or newer (Apple Silicon and Intel), with a Steam install of ADOFAI at the default path (`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)
 - Linux x64 with GTK 3 and WebKitGTK 4.1 (version 2.40 or newer): `libwebkit2gtk-4.1-0` on Debian/Ubuntu, `webkit2gtk4.1` on Fedora, `webkit2gtk-4.1` on Arch
 
-The `final` command installs any of `git`, `dotnet`, `mono`, `expect`, `wget` it needs, using [Homebrew](https://brew.sh) on macOS.
+The `cmm` command installs any of `git`, `dotnet`, `mono`, `expect`, `wget` it needs, using [Homebrew](https://brew.sh) on macOS.
 
 [More Info](INFO.md)
