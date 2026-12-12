@@ -328,7 +328,7 @@ function draw() {
     // data-t above just reset the text, so a badge never doubles up.
     const bad = b.dataset.tab === 'loader' ? S.doctor?.filter((x) => x.problem).length
       : b.dataset.tab === 'installed' && S.installed ? loadProblems().length : 0;
-    if (bad) b.append(h('span', { class: 'badge', title: tn(b.dataset.tab === 'loader' ? 'nProblems' : 'failedTitle', bad) }, String(bad)));
+    if (bad) b.append(h('span', { class: 'badge', role: 'img', 'aria-label': tn(b.dataset.tab === 'loader' ? 'nProblems' : 'failedTitle', bad) }, String(bad)));
   }
   for (const b of document.querySelectorAll('[data-lang]')) b.classList.toggle('on', b.dataset.lang === lang);
   for (const id of ['home', 'browse', 'installed', 'loader']) $('#' + id).hidden = S.tab !== id;
@@ -714,7 +714,6 @@ function switchRow(key, isOn, name, flip, ...children) {
     'aria-checked': String(isOn),
     'aria-label': name,
     'aria-disabled': busy() && 'true',
-    title: t(isOn ? 'turnOff' : 'turnOn', { name }),
     onclick: (ev) => { if (!ev.target.closest('button, a, select, [data-card]')) go(); },
     onkeydown: (ev) => {
       if (ev.target !== ev.currentTarget || (ev.key !== ' ' && ev.key !== 'Enter')) return;
@@ -851,7 +850,7 @@ function versionPicker(m, key) {
   const listed = v.some((x) => x.version === m.version);
   return h('select', {
     class: 'build',
-    title: t('changeVersion'),
+    'aria-label': t('changeVersion'),
     disabled: busy(),
     onchange: (ev) => runJob('modInstall', { slug: m.slug, version: ev.target.value }, key),
   },
