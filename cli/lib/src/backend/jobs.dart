@@ -160,10 +160,11 @@ Future<int> _modDelete(Ctx c, Map<String, Object?> a) async {
 }
 
 /// Home's Play: makes the queued changes, then starts the game through Steam
-/// so its launch options apply. A change that fails keeps the game closed, so
-/// its error is seen. A job, so it never starts the game halfway through
-/// another change.
-Future<int> _play(Ctx c, Map<String, Object?> _) async {
+/// so its launch options apply, or by itself when `steam` is false. A change
+/// that fails keeps the game closed, so its error is seen. A job, so it never
+/// starts the game halfway through another change.
+Future<int> _play(Ctx c, Map<String, Object?> a) async {
+  final steam = _optBool(a, 'steam') ?? true;
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   if (GameProcess.isRunning()) return 0;
@@ -171,8 +172,15 @@ Future<int> _play(Ctx c, Map<String, Object?> _) async {
     final code = await pending(c, 'apply');
     if (code != 0) return code;
   }
-  if (await GameProcess.launch()) return 0;
-  c.out.say(LogLevel.error, Msg.launchFailed);
+  if (steam
+      ? await GameProcess.launch()
+      : await GameProcess.launchDirect(f.gamePath, f.loader)) {
+    return 0;
+  }
+  c.out.say(
+    LogLevel.error,
+    steam ? Msg.launchFailed : Msg.launchDirectFailed,
+  );
   return 1;
 }
 

@@ -6,13 +6,32 @@
 
 const $ = (sel) => document.querySelector(sel);
 
-let lang = (() => {
-  try {
-    const saved = localStorage.getItem('lang');
-    if (saved === 'en' || saved === 'ko') return saved;
-  } catch {}
-  return /^ko\b/i.test(navigator.language) ? 'ko' : 'en';
-})();
+const TABS = ['home', 'browse', 'installed', 'loader', 'settings'];
+
+// The Settings tab's choices, kept in the page's own storage.
+const saved = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const save = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+let lang = ['en', 'ko'].find((l) => l === saved('lang')) ?? (/^ko\b/i.test(navigator.language) ? 'ko' : 'en');
+let animationMs = parseInt(saved('animationMs'), 10); // NaN until the player picks one
+let effect = ['rays', 'off'].find((x) => x === saved('effect')) ?? 'line';
+let hideWhilePlaying = saved('hideWhilePlaying') === 'on';
+const theme = ['light', 'dark'].find((x) => x === saved('theme')) ?? 'system';
+
+// How Browse and Installed can be sorted; equals go by name.
+const byName = (a, b) => (a.name ?? '').localeCompare(b.name ?? '', undefined, { sensitivity: 'base' });
+const BROWSE_SORTS = {
+  downloads: (a, b) => (b.downloads ?? -1) - (a.downloads ?? -1),
+  updated: (a, b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0),
+  name: () => 0,
+};
+const INSTALLED_SORTS = {
+  name: () => 0, // turning a mod off or on doesn't move its row
+  updates: (a, b) => !!b.mod.latest - !!a.mod.latest,
+  on: (a, b) => b.isOn - a.isOn,
+};
+const savedSort = (key, sorts) => (Object.hasOwn(sorts, saved(key) ?? '') ? saved(key) : Object.keys(sorts)[0]);
+let browseSort = savedSort('browseSort', BROWSE_SORTS);
+let installedSort = savedSort('installedSort', INSTALLED_SORTS);
 
 const S = {
   tab: 'home',
@@ -30,18 +49,23 @@ const S = {
   history: [],
   queue: [], // the `pending` query: changes waiting for the game to close
   failed: null,
-  starting: 0, // when Play asked Steam for the game, until it is seen running
-  slow: false, // Steam was asked, but the game never showed
-  job: null, // {id, op, key, lines, progress, subtitle, code}
+  starting: 0, // when Play asked for the game, until it is seen running
+  direct: false, // it was asked for without Steam
+  slow: false, // it was asked for, but never showed
+  job: null, // {id, op, key, starts (the game), lines, progress, subtitle, code}
   notice: null, // a dismissible error line
   stuck: false, // that line is about the game not quitting, so it offers Force quit
   preview: null, // the migration preview: {method, re, plan, error, move}
   then: null, // the mod install to start once a loader switch succeeds
   panel: null, // that switch's finished panel, kept while the install runs
-  confirm: null, // {text, hint, ok, danger, twoStep, armed, onOk}
+  confirm: null, // {text, hint, ok, danger, twoStep, armed, onOk, alt, onAlt}
   search: '',
   category: null,
   card: null, // the slug whose card is open
+  picked: null, // while picking several on Installed: the Set of their rows' keys
+  steps: [], // the jobs still to run after this one: runJob's arguments
+  errors: [], // what went wrong in those that ran
+  copied: 0, // the timer while the game folder's button says Copied
   branches: {}, // slug -> 'loading' | [{name, beta, version}]
   versions: {}, // slug -> 'loading' | [{tag, version, beta}], a mod's GitHub releases
   build: {}, // slug -> the branch picked on its row
@@ -104,6 +128,10 @@ function request(op, args = {}) {
   });
 }
 
+// Asks the window itself: focusGame, hide, or show after a hide; theme-light, theme-dark or theme-system, which the
+// page's prefers-color-scheme follows.
+const shell = (what) => window.webkit.messageHandlers.shell.postMessage(what);
+
 // WebKit won't follow a file:// link outside the page's folder, so the backend opens logs and folders.
 const openPath = (path) => request('openPath', { path });
 
@@ -136,6 +164,9 @@ function gotState(s) {
   const wasRunning = S.state?.gameRunning;
   S.state = s;
   if (s) closed = !s.gameRunning && (closed || !!wasRunning);
+  if (s && wasRunning === false && s.gameRunning) gameOpened();
+  if (s && wasRunning && !s.gameRunning) shell('show');
+  watchGame();
   if (closed && S.stuck) {
     S.notice = null;
     S.stuck = false;
@@ -158,6 +189,26 @@ function gotState(s) {
   }
 }
 
+// Play's game comes to the front: Steam's window can be there instead. One started elsewhere already has its place,
+// and hides this window only when nobody is using it.
+function gameOpened() {
+  if (S.starting) shell('focusGame');
+  if (hideWhilePlaying && (S.starting || !document.hasFocus())) shell('hide');
+}
+
+// While the game hides this window, the backend tells when it opens and closes: a hidden page's timers slow down.
+let asked = false;
+function watchGame() {
+  if (asked || !hideWhilePlaying || !S.state) return;
+  asked = true;
+  request('waitGame', { open: !S.state.gameRunning }).then(() => request('state')).then((r) => {
+    asked = false;
+    if (!r.ok) return;
+    gotState(r.data);
+    render();
+  });
+}
+
 function watch() {
   // Nobody is looking and nothing waits: leave the game alone.
   if (document.hidden && !S.starting && !S.state?.pendingCount) return;
@@ -178,13 +229,14 @@ function watch() {
   });
 }
 
-// Resolves once the new state is in.
+// state resolves once the new state is in; scene once all is that answers fast. The installed list waits for the catalog.
 function refresh() {
   const state = request('state').then((r) => {
     gotState(r.ok ? r.data : null);
     S.stateError = r.ok ? null : r.error;
     render();
   });
+  const scene = [state];
   for (const [op, key, fallback] of [
     ['installed', 'installed', null],
     ['history', 'history', []],
@@ -192,7 +244,7 @@ function refresh() {
     ['failed', 'failed', null],
     ['doctor', 'doctor', null],
   ]) {
-    request(op).then((r) => {
+    const got = request(op).then((r) => {
       S[key] = r.ok ? r.data : fallback;
       if (op === 'installed') S.installedError = r.ok ? null : r.error;
       if (op === 'installed' && r.ok) {
@@ -200,8 +252,9 @@ function refresh() {
       }
       render();
     });
+    if (op !== 'installed') scene.push(got);
   }
-  return state;
+  return { state, scene: Promise.all(scene) };
 }
 
 // Keeps the list it has while a new one loads.
@@ -246,15 +299,34 @@ async function runJob(op, args, key) {
   S.notice = null;
   S.stuck = false;
   // The job id is the id of the request that starts it.
-  S.job = { id: nextId, op, key, lines: [], progress: null, subtitle: '', code: null };
+  // A restart goes through Steam.
+  const restart = op === 'pendingApply' && args.restart;
+  if (restart) S.direct = false;
+  S.job = { id: nextId, op, key, starts: restart || op === 'play', lines: [], progress: null, subtitle: '', code: null };
   render();
   const r = await request(op, args);
   if (!r.ok) {
     S.job = null;
     S.then = null; // a switch that never ran must not install later
-    S.notice = r.error === 'busy' ? t('busy') : r.error;
+    nextStep(r.error === 'busy' ? t('busy') : r.error);
     render();
   }
+}
+
+// Runs [steps] (runJob's arguments) one after another; one that fails doesn't stop the rest.
+function runEach(steps) {
+  if (busy()) return;
+  S.picked = null;
+  S.steps = steps;
+  nextStep();
+}
+
+// A job ended, with [error] or well: starts the next, or after the last shows what went wrong.
+function nextStep(error) {
+  if (error) S.errors.push(error);
+  const next = S.steps.shift();
+  if (next) runJob(...next);
+  else if (S.errors.length) S.notice = [...new Set(S.errors.splice(0))].join('\n');
 }
 
 function jobEvent(m) {
@@ -265,8 +337,8 @@ function jobEvent(m) {
   else if (m.event === 'done') {
     j.code = m.code;
     j.progress = null;
-    if (j.op === 'play' && j.code === 0) S.starting = Date.now();
-    const state = refresh();
+    if (j.starts && j.code === 0) S.starting = Date.now();
+    const { state } = refresh();
     if (j.op.startsWith('loader')) {
       loadCatalog(); // which mods need another loader has changed
       const next = S.then;
@@ -287,9 +359,9 @@ function jobEvent(m) {
     }
     S.job = null;
     if (j.op.startsWith('report')) reportDone(j);
-    else if (j.code !== 0) {
-      S.notice = j.lines.filter((l) => l.level === 'error').map(lineText).join('\n') || t('failed');
-      S.stuck = j.op === 'quitGame';
+    else {
+      nextStep(j.code !== 0 && (j.lines.filter((l) => l.level === 'error').map(lineText).join('\n') || t('failed')));
+      if (j.code !== 0) S.stuck = j.op === 'quitGame';
     }
   }
 }
@@ -358,8 +430,7 @@ function draw() {
       : b.dataset.tab === 'installed' && S.installed ? loadProblems().length : 0;
     if (bad) b.append(h('span', { class: 'badge', role: 'img', 'aria-label': tn(b.dataset.tab === 'loader' ? 'nProblems' : 'failedTitle', bad) }, String(bad)));
   }
-  for (const b of document.querySelectorAll('[data-lang]')) b.classList.toggle('on', b.dataset.lang === lang);
-  for (const id of ['home', 'browse', 'installed', 'loader']) $('#' + id).hidden = S.tab !== id;
+  for (const id of TABS) $('#' + id).hidden = S.tab !== id;
 
   const n = $('#notice');
   n.hidden = !S.notice;
@@ -369,7 +440,7 @@ function draw() {
       btn(t('dismiss'), () => { S.notice = null; S.stuck = false; render(); }, 'small', true));
   }
 
-  ({ home: drawHome, browse: drawBrowse, installed: drawInstalled, loader: drawLoader })[S.tab]();
+  ({ home: drawHome, browse: drawBrowse, installed: drawInstalled, loader: drawLoader, settings: drawSettings })[S.tab]();
   drawFooter();
   drawReport();
   drawModal();
@@ -388,25 +459,72 @@ function draw() {
 // The motion of Celestine's in-game menu, with its lengths and distances. Every redraw rebuilds what it shows, so this
 // compares what is on the page with the last draw and moves only what changed; a redraw meanwhile carries a move on.
 
-const still = matchMedia('(prefers-reduced-motion: reduce)');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+// The player's own choice wins over the system's. Every length here is as at 150 ms, the setting's default.
+const motionMs = () => (animationMs >= 0 ? animationMs : reduced.matches ? 0 : 150);
+const still = () => motionMs() === 0;
+const scaled = (ms) => ms * motionMs() / 150;
 const OUT = 'cubic-bezier(.33, 1, .68, 1)';
 const REST = { opacity: 1, transform: 'none' };
 const last = {}; // key: the value the last draw showed, and the move its change started
 
 // Moves [el] when [value] isn't what the last draw showed for [key]. [frames] gets the old value; null: no move.
 function change(key, value, el, ms, frames, easing = OUT) {
+  ms = scaled(ms);
   const now = performance.now();
   const was = last[key];
-  if (!was || was.value !== value) last[key] = { value, at: now, frames: was ? frames(was.value) : null };
+  if (!was || was.value !== value) last[key] = { value, at: now, frames: was && !arriving ? frames(was.value) : null };
   const { at, frames: f } = last[key];
-  if (el && f && !still.matches && now - at < ms) el.animate(f, { duration: ms, easing }).currentTime = now - at;
+  if (el && f && !still() && now - at < ms) el.animate(f, { duration: ms, easing }).currentTime = now - at;
 }
 
-const depth = () => ['home', 'browse', 'installed', 'loader'].indexOf(S.tab)
+const depth = () => TABS.indexOf(S.tab)
   + (S.tab !== 'loader' ? 0 : S.panel || S.job?.op.startsWith('loader') ? 0.2 : S.preview ? 0.1 : 0);
+
+// Moves [el] from where the last draw had it, when something new pushed it aside; [by]: the element that says how far.
+function glide(key, el, by = el) {
+  const { offsetLeft: x, offsetTop: y } = by;
+  change(`at ${key}`, [x, y, innerWidth, innerHeight].join(' '), el, 250, (was) => {
+    const [fromX, fromY, w, h] = was.split(' ').map(Number);
+    return w === innerWidth && h === innerHeight && [{ transform: `translate(${fromX - x}px, ${fromY - y}px)` }, { transform: 'none' }];
+  });
+}
+
+const FADE = [{ opacity: 0 }, { opacity: 1 }];
+// Fades [el] in when it wasn't there at the last draw.
+function appear(key, el) {
+  if (!arriving) last[key] ??= { value: false };
+  change(key, true, el, 250, () => FADE);
+}
+
+// The first scene: kept back (app.css) until all that answers fast is in, then it rises into place, top to bottom.
+let arriving = true;
+function arrive() {
+  draw(); // where everything starts from
+  arriving = false;
+  document.body.classList.remove('arriving');
+  drawLight();
+  if (still()) return;
+  for (const el of [$('.bar'), $('.foot'), effect === 'rays' && $('#light')]) el && el.animate(FADE, { duration: scaled(300), easing: OUT });
+  [...$('#home').children].filter((el) => el.id !== 'light').forEach((el, i) => {
+    el.animate([{ opacity: 0, transform: 'translateY(14px)' }, REST],
+      { duration: scaled(380), delay: scaled(i * 45), easing: OUT, fill: 'backwards' });
+  });
+}
 
 let openCard = null;
 function motion() {
+  // What comes late, as the installed list does, fades in, and what it pushes aside glides.
+  for (const el of document.querySelectorAll('.tabs button, #report-open')) glide(el.dataset.tab ?? el.id, el);
+  for (const el of document.querySelectorAll('.badge')) appear(`badge ${el.parentElement.dataset.tab}`, el);
+  if (S.version) appear('version', $('#foot-right'));
+  if (S.tab === 'home') {
+    for (const el of $('#home').children) if (el.id !== 'light') glide(`home ${el.id || el.tagName}`, el);
+    if (effect === 'rays') glide('light', $('#light'), $('#home picture'));
+    if ($('#home-count').textContent) appear('home-count', $('#home-count'));
+    for (const el of $('#home-rows').children) appear(`row ${el.textContent}`, el);
+  }
+
   // Another page slides in from the side it lies on.
   change('page', depth(), $('#' + S.tab), 150,
     (was) => [{ opacity: 0, transform: `translateX(${depth() > was ? 12 : -12}px)` }, REST]);
@@ -426,12 +544,12 @@ function motion() {
   const card = $('.card');
   change('card', card && S.card, card, 150,
     () => card && [{ opacity: 0, transform: `translateY(${card.dataset.up ? 6 : -6}px)` }, REST]);
-  if (!card && openCard?.tab === S.tab && !still.matches) {
+  if (!card && openCard?.tab === S.tab && !still()) {
     const { el } = openCard;
     el.inert = true;
     $(`#${S.tab} .list`)?.append(el);
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: OUT, fill: 'forwards' });
-    setTimeout(() => el.remove(), 150);
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: scaled(150), easing: OUT, fill: 'forwards' });
+    setTimeout(() => el.remove(), scaled(150));
   }
   openCard = card && { el: card, tab: S.tab };
 
@@ -454,28 +572,30 @@ function show(el, on) {
     clearTimeout(closing.get(el));
     for (const a of el.getAnimations({ subtree: true })) a.cancel();
     el.hidden = el.inert = false;
-    if (still.matches) return;
-    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: OUT });
+    if (still()) return;
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: scaled(220), easing: OUT });
     // Once the dialog is filled in.
-    queueMicrotask(() => dialog()?.animate([{ transform: low }, { transform: 'none' }], { duration: 220, easing: OUT }));
+    queueMicrotask(() => dialog()?.animate([{ transform: low }, { transform: 'none' }], { duration: scaled(220), easing: OUT }));
   } else if (!el.hidden && !el.inert) {
     el.inert = true;
-    if (still.matches) { el.hidden = true; return; }
-    const end = { duration: 160, easing: OUT, fill: 'forwards' };
+    if (still()) { el.hidden = true; return; }
+    const end = { duration: scaled(160), easing: OUT, fill: 'forwards' };
     dialog()?.animate([{ transform: 'none' }, { transform: low }], end);
     el.animate([{ opacity: 1 }, { opacity: 0 }], end);
     closing.set(el, setTimeout(() => {
       el.hidden = true;
       for (const a of el.getAnimations({ subtree: true })) a.cancel();
-    }, 160));
+    }, scaled(160)));
   }
 }
 
 // ---- Home ----
 
 function openTab(tab) {
+  light.enter = tab === 'home' && S.tab !== tab;
   S.tab = tab;
   S.card = null;
+  S.picked = null;
   render();
 }
 
@@ -485,32 +605,208 @@ function playState() {
   const n = S.queue.length;
   if (!s) return { text: t('play'), off: true, status: S.stateError ?? t('loading') };
   if (!s.found) return { text: t('play'), off: true, status: '' }; // the row below says why
+  const starting = t(S.direct ? 'playStartingDirect' : 'playStarting');
   if (s.gameRunning) return { text: t('playing'), off: true, status: t('playRunning') };
   if (busy() && S.job.key === 'play') {
-    return { text: t('starting'), off: true, status: n > 0 ? tn('playApplying', n) : t('playStarting') };
+    return { text: t('starting'), off: true, status: n > 0 ? tn('playApplying', n) : starting };
   }
   if (s.steam === 'stuck') return { text: t('play'), off: true, status: '' }; // so does the doctor's row
-  if (S.starting) return { text: t('starting'), off: true, status: t('playStarting') };
+  if (S.starting) return { text: t('starting'), off: true, status: starting };
   if (busy()) return { text: t('play'), off: true, status: t('playBusy') };
-  return { text: t('play'), off: false, status: S.slow ? t('playSlow') : n > 0 ? tn('playQueued', n) : '' };
+  return { text: t('play'), off: false, status: S.slow ? t(S.direct ? 'playSlowDirect' : 'playSlow') : n > 0 ? tn('playQueued', n) : '' };
 }
 
 function play() {
   if (playState().off) return;
+  drawIn();
+  // Steam can have opened or closed since the last look.
+  request('state').then((r) => {
+    if (r.ok) gotState(r.data);
+    render();
+    const s = S.state;
+    if (playState().off) return;
+    if (!s.withoutSteam) return startGame(true);
+    ask({
+      text: t('steamClosed'),
+      hint: [t('withoutSteamLoses'), s.withoutSteam === 'noMods' && t('withoutSteamNoMods', { loader: loaderShort(s.loader) })].filter(Boolean).join(' '),
+      ok: t('openWithSteam'),
+      onOk: () => startGame(true),
+      alt: t('withoutSteam'),
+      onAlt: () => startGame(false),
+    });
+  });
+}
+
+function startGame(steam) {
+  if (playState().off) return render();
   S.slow = false;
-  runJob('play', {}, 'play');
+  S.direct = !steam;
+  runJob('play', { steam }, 'play');
 }
 
 // Writes only a change: setting the same text again can make a screen reader repeat it.
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
+// The Prism mods that are on, from red to purple, in their colours on PrismMods' site: a line along Home's bottom edge,
+// or Home's crystal as a prism, a beam coming in and leaving as a ray each. Still, but for drawIn.
+const GEMS = { quartz: '#e8a3b4', topaz: '#f0703c', sapphire: '#3a6ff0', amethyst: '#8b5cf6' };
+// parts: what drawIn moves, as [element, the clip it starts from, ms, delay]. enter: it moves once it's drawn; as the
+// client opens, only the line does.
+const light = { shown: '', parts: [], enter: effect === 'line', settling: 0 };
+
+// Degrees round the colour wheel, red at 0; a pink is a little under.
+function hue(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  return 60 * (max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d);
+}
+
+// The mods in the spectrum's order. One without a colour of its own takes the middle of the widest gap left, so it
+// changes only when another such mod comes or goes. Celestine's menu gives the same ones (PrismMod.cs).
+function spectrum(mods) {
+  const taken = Object.values(GEMS).map(hue);
+  return mods.map((m) => {
+    if (GEMS[m.prism]) return { name: m.name, color: GEMS[m.prism], at: hue(GEMS[m.prism]) };
+    taken.sort((a, b) => a - b);
+    const gaps = taken.slice(1).map((to, i) => Math.round(to - taken[i]));
+    const i = gaps.indexOf(Math.max(...gaps));
+    const at = (taken[i] + taken[i + 1]) / 2;
+    taken.push(at);
+    return { name: m.name, color: `hsl(${at} 60% 62%)`, at };
+  }).sort((a, b) => a.at - b.at);
+}
+
+// The Prism mods that are on. The installed list waits for the catalog, so until it's here they are the last run's.
+function prismMods() {
+  if (!S.installed) try { return JSON.parse(saved('prismMods')) ?? []; } catch { return []; }
+  const mods = [...new Map(S.installed.on.filter((m) => m.prism).map(({ prism, name }) => [prism, { prism, name }])).values()];
+  save('prismMods', JSON.stringify(mods));
+  return mods;
+}
+
+function drawLight() {
+  const box = $('#light');
+  if (box.hidden) return;
+  const mods = effect === 'off' ? [] : spectrum([...prismMods()].sort(byName));
+  const img = $('#home img');
+  const w = box.clientWidth;
+  const x = img.offsetLeft + 72, y = img.offsetTop + 62; // the middle of its tallest crystal
+  // The line is the same wherever the crystal is: drawn again, it would lose its motion.
+  const shown = [effect, ...(effect === 'rays' ? [w, x, y] : []), ...mods.map((m) => m.name)].join('\n');
+  if (shown !== light.shown) {
+    light.shown = shown;
+    light.parts = [];
+    box.replaceChildren();
+    if (mods.length) effect === 'rays' ? castLight(box, mods, w, x, y) : drawLine(box, mods);
+  }
+  if (arriving || !light.enter || !light.parts.length) return;
+  light.enter = false;
+  drawIn();
+}
+
+// Play pressed, or Home opened from another tab: the light comes in again.
+function drawIn() {
+  if (still()) return;
+  for (const [el, from, ms, delay] of light.parts) {
+    el.animate([{ opacity: 0, clipPath: from }, { opacity: 1, clipPath: 'inset(0)' }],
+      { duration: scaled(ms), delay: scaled(delay), easing: OUT, fill: 'backwards' });
+  }
+}
+
+// A name shows while the pointer is on its mod's part (app.css).
+function showsName(hit, name, away) {
+  hit.onpointerenter = () => slideName(name, away, true);
+  hit.onpointerleave = () => slideName(name, away, false);
+}
+
+function drawLine(box, mods) {
+  // Each colour is whole in the middle of its mod's part, and runs into the next.
+  const stops = mods.map((m, i) => `${m.color} ${(i + 0.5) / mods.length * 100}%`);
+  const background = `linear-gradient(90deg, ${stops.length > 1 ? stops : [stops, stops]})`;
+  const line = h('div', { class: 'line' }, h('i', { class: 'bloom' }), h('i'), mods.map((m) => {
+    const name = h('span', {}, m.name), part = h('div', {}, name);
+    showsName(part, name, 'translateY(6px)');
+    return part;
+  }));
+  for (const i of line.querySelectorAll('i')) i.style.background = background;
+  box.append(line);
+  light.parts.push([line, 'inset(0 50%)', 700, 0]); // outward from under Play
+}
+
+function castLight(box, mods, w, x, y) {
+  const svg = (tag, props, ...children) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
+    el.append(...children);
+    return el;
+  };
+  // Shapes glowing along x from [x1] to [x2]: [points, blur, [offset, colour, opacity]...] each, points as [x, y]. The
+  // picture is only as large as they are: a blur or a layer the window's size would be slow, and take much memory.
+  const glow = (id, x1, x2, shapes) => {
+    const ys = shapes.flatMap(([points, blur]) => points.flatMap(([, py]) => [py - blur * 3, py + blur * 3]));
+    const left = Math.max(x1 - 30, 0), top = Math.min(...ys), width = Math.min(x2 + 30, w) - left, tall = Math.max(...ys) - top;
+    return svg('svg', { viewBox: `${left} ${top} ${width} ${tall}`, width, height: tall, style: `left:${left}px;top:${top}px` },
+      ...shapes.flatMap(([points, blur, ...stops], i) => [
+        svg('linearGradient', { id: `${id}-${i}`, gradientUnits: 'userSpaceOnUse', x1, x2, y1: 0, y2: 0 },
+          ...stops.map(([offset, color, o]) => svg('stop', { offset, style: `stop-color:${color};stop-opacity:${o}` }))),
+        svg('filter', { id: `${id}-b${i}`, filterUnits: 'userSpaceOnUse', x: left, y: top, width: width + 40, height: tall },
+          svg('feGaussianBlur', { stdDeviation: blur })),
+        svg('polygon', { points: points.join(' '), fill: `url(#${id}-${i})`, filter: `url(#${id}-b${i})` }),
+      ]));
+  };
+  const add = (el, ms, delay) => {
+    box.append(el);
+    light.parts.push([el, 'inset(0 100% 0 0)', ms, delay]);
+  };
+
+  const from = y + x * 0.12; // the beam climbs a little on its way in
+  const wedge = (a, b) => [[0, from - a], [0, from + a], [x, y + b], [x, y - b]];
+  const white = 'var(--beam)';
+  const beam = glow('beam', 0, x, [
+    [wedge(9, 7), 9, [0, white, .1], [1, white, .45]],
+    [wedge(1.5, 1.5), .6, [0, white, .15], [.6, white, .9], [1, white, 1]],
+  ]);
+  add(beam, 350, 0);
+
+  // The fan opens more upward, clear of the game's name; a few rays don't grow to fill it.
+  const far = w - x;
+  const each = Math.min(far * 0.42 / mods.length, 52);
+  const top = Math.max(y - far * 0.08 - each * mods.length / 2, 6);
+  mods.forEach((m, i) => {
+    const mid = top + each * (i + 0.5);
+    const at = y + (i - (mods.length - 1) / 2) * 2; // they leave the crystal side by side
+    // It runs on past the edge, so the blur never shows its end.
+    const ray = (half, start) => [[x, at - start], [x, at + start], [w + 40, mid + half], [w + 40, mid - half]];
+    const color = m.color;
+    // A bloom, the colour itself, and a core still white where it leaves the crystal.
+    const el = glow('ray' + i, x, w, [
+      [ray(each * 0.55, 5), 9, [0, color, .6], [1, color, .22]],
+      [ray(each * 0.3, 2), 2.5, [0, color, .95], [.5, color, .7], [1, color, .3]],
+      [ray(each * 0.1, 1.5), 1, [0, white, 1], [.22, white, .7], [.6, color, .5], [1, color, 0]],
+    ]);
+    const hit = svg('polygon', { class: 'hit', points: ray(each / 2, 1).join(' ') });
+    const name = svg('text', { x: w - 18, y: mid + 4 }, m.name);
+    showsName(hit, name, 'translateX(-12px)');
+    el.append(hit, name);
+    add(el, 600, 150 + i * 60);
+  });
+}
+
+// A name fades in from [away] and back; from wherever the last such move had got to.
+function slideName(name, away, on) {
+  if (still()) return;
+  const running = name.getAnimations();
+  const from = running.length ? Number(getComputedStyle(name).opacity) : on ? 0 : 1;
+  for (const a of running) a.cancel();
+  const at = (shown) => ({ opacity: shown, transform: `translateX(${-12 * (1 - shown)}px)`, visibility: 'visible' });
+  name.animate([at(from), at(on ? 1 : 0)], { duration: scaled(180), easing: OUT });
+}
+
 function drawHome() {
   const s = S.state;
   const p = playState();
-  setText($('#home-state'), s?.found
-    ? [s.version ? `ADOFAI ${s.version}` : 'ADOFAI', loaderShort(s.loader),
-      s.loader !== 'none' && S.installed && t('nInstalled', { n: S.installed.on.length })].filter(Boolean).join(' · ')
-    : '');
+  setText($('#home-game'), s?.found ? [s.version ? `ADOFAI ${s.version}` : 'ADOFAI', loaderShort(s.loader)].filter(Boolean).join(' · ') : '');
+  setText($('#home-count'), s?.found && s.loader !== 'none' && S.installed ? ' · ' + t('nInstalled', { n: S.installed.on.length }) : '');
   setText($('#play-text'), p.text);
   $('#play').setAttribute('aria-disabled', String(p.off));
   setText($('#play-status'), p.status);
@@ -524,28 +820,15 @@ function drawHome() {
     failed > 0 && row(tn('failedTitle', failed), btn(t('show'), () => openTab('installed'), '', true)),
     ups > 0 && row(tn('homeUpdates', ups), slot('*', btn(t(ups === 1 ? 'update' : 'updateAll'), () => runJob('modUpgrade', { slugs: [] }, '*')))),
   ]);
+  drawLight(); // last: the rows above move the crystal
 }
 
 // ---- Browse ----
 
 const loaderShort = (l) => ({ melonLoader: 'MelonLoader', umm: 'UMM', celestine: 'Celestine' })[l] ?? t('noLoader');
 
-function statusLine() {
-  const s = S.state;
-  if (!s) return [];
-  if (!s.found) return [t('gameNotFound')];
-  const on = S.installed?.on ?? [];
-  const ups = on.filter((m) => m.latest).length;
-  const game = s.major ? `ADOFAI v${s.major}` : 'ADOFAI';
-  return [
-    t('loaderOn', { loader: loaderShort(s.loader), game }), ' · ',
-    t('nInstalled', { n: on.length }), ' · ',
-    h('span', { class: ups > 0 ? 'acc' : '' }, tn('nUpdates', ups)),
-  ];
-}
-
 function drawBrowse() {
-  fill($('#browse-status'), statusLine());
+  $('#browse-sort').setAttribute('aria-label', t('sortBy'));
   const chips = $('#chips');
   const list = $('#browse-list');
   if (S.catalogError) {
@@ -572,7 +855,7 @@ function drawBrowse() {
   const rows = shown
     .filter((e) => !S.category || e.categories.includes(S.category))
     .filter((e) => !q || [e.name, e.slug, e.author, e.summary].some((s) => s?.toLowerCase().includes(q)))
-    .sort((a, b) => (b.downloads ?? -1) - (a.downloads ?? -1) || a.name.localeCompare(b.name));
+    .sort((a, b) => BROWSE_SORTS[browseSort](a, b) || byName(a, b));
 
   const inst = S.installed ?? { on: [], off: [] };
   const on = new Map(inst.on.filter((m) => m.slug).map((m) => [m.slug.toLowerCase(), m]));
@@ -600,6 +883,7 @@ function browseRow(e, mine, isOff) {
   const meta = [
     e.author && t('by', { name: e.author }),
     e.downloads != null && tn('downloads', e.downloads, { n: e.downloads.toLocaleString(lang) }),
+    browseSort === 'updated' && Date.parse(e.updated) && ago(e.updated),
     e.needs.length > 0 && t('needs', { names: e.needs.join(', ') }),
   ].filter(Boolean).join(' · ');
   return h('div', {
@@ -735,15 +1019,16 @@ function loadProblems() {
   return (S.failed?.problems ?? []).filter((p) => !p.mod || !names.has(p.mod.toLowerCase()));
 }
 
-// An Installed row that is its mod's on/off switch: a click anywhere but on
-// its buttons, links and card-opening name, or Space/Enter on the row, flips
-// it. The circle only shows the state.
-function switchRow(key, isOn, name, flip, ...children) {
+// An Installed row that is its mod's on/off switch, or while picking several
+// its checkbox: a click anywhere but on its buttons, links and card-opening
+// name, or Space/Enter on the row, flips it. The mark only shows the state.
+function flipRow(role, key, isOn, name, flip, ...children) {
   const go = () => { if (!busy()) flip(); };
   return h('div', {
     class: rowClass(key),
+    'data-key': key,
     tabindex: 0,
-    role: 'switch',
+    role,
     'aria-checked': String(isOn),
     'aria-label': name,
     'aria-disabled': busy() && 'true',
@@ -753,7 +1038,68 @@ function switchRow(key, isOn, name, flip, ...children) {
       ev.preventDefault();
       go();
     },
-  }, h('span', { class: isOn ? 'dot on' : 'dot' }), children);
+  }, h('span', { class: (role === 'switch' ? 'dot' : 'tick') + (isOn ? ' on' : '') }), children);
+}
+
+const switchRow = (...args) => flipRow('switch', ...args);
+
+// A row's key: a ref is one row's own (an unrecorded copy's is its path), so
+// two rows of one slug never share a spinner, a Remove or a pick.
+const modKey = (m) => m.key ?? m.ref ?? m.slug ?? m.name;
+
+function pickRow({ mod, key, name, isOn }) {
+  return flipRow('checkbox', key, S.picked.has(key), name, () => {
+    if (!S.picked.delete(key)) S.picked.add(key);
+    render();
+  },
+  h('div', { class: 'grow ell' }, h('b', {}, name), ' ',
+    h('span', { class: 'dim' }, mod.latest ? `${mod.version ?? '?'} → ${mod.latest}` : mod.version)),
+  !isOn && h('span', { class: 'dim' }, t('offTag')));
+}
+
+// What can be done to the picked ones of [items], each button only with the mods it applies to.
+function pickBar(items) {
+  const picked = items.filter((x) => S.picked.has(x.key));
+  const off = picked.filter((x) => !x.isOn);
+  const on = picked.filter((x) => x.isOn);
+  const action = (text, list, run, cls = '') => {
+    const b = btn(text, run, `small ${cls}`);
+    b.disabled ||= list.length === 0;
+    return b;
+  };
+  const each = (list, step) => () => runEach(list.map((x) => [...step(x.mod), x.key]));
+  const ups = on.filter((x) => x.mod.latest);
+  const all = picked.length === items.length;
+  const remove = () => ask({
+    text: picked.length === 1 ? t('removeAsk', { name: picked[0].name }) : t('removeMany', { n: picked.length }),
+    hint: `${picked.map((x) => x.name).join(', ')}. ${t(off.length ? 'removeManyOff' : 'removeManyHint')}`,
+    ok: t('deletePermanently'),
+    danger: true,
+    twoStep: true,
+    onOk: each(picked, (m) => (m.key ? ['modDelete', { key: m.key }] : ['modRemove', { name: m.ref }])),
+  });
+  return h('div', { class: 'labelrow picking' },
+    label(t('nSelected', { n: picked.length })),
+    btn(t(all ? 'selectNone' : 'selectAll'), () => { S.picked = new Set(all ? [] : items.map((x) => x.key)); render(); }, 'small', true),
+    action(t('turnOnPicked'), off, each(off, (m) => ['modOn', { key: m.key }])),
+    action(t('turnOffPicked'), on, each(on, (m) => ['modOff', { name: m.ref }])),
+    action(t('update'), ups, each(ups, (m) => ['modUpgrade', { slugs: [m.slug] }])),
+    action(t('remove'), picked, remove, 'warn'),
+    btn(t('done'), () => { S.picked = null; render(); }, 'small', true));
+}
+
+function statusLine() {
+  const s = S.state;
+  if (!s) return [];
+  const on = S.installed?.on ?? [];
+  const ups = on.filter((m) => m.latest).length;
+  const version = s.version ?? s.major;
+  return [
+    version ? `ADOFAI v${version}` : 'ADOFAI', ' · ',
+    loaderShort(s.loader), ' · ',
+    t('nInstalled', { n: on.length }), ' · ',
+    h('span', { class: ups > 0 ? 'acc' : '' }, tn('nUpdates', ups)),
+  ];
 }
 
 function drawInstalled() {
@@ -772,8 +1118,13 @@ function drawInstalled() {
   const problems = loadProblems();
   const log = S.failed?.sources?.[0];
   const ups = on.filter((m) => m.latest).length;
+  const items = [...on, ...off]
+    .map((mod) => ({ mod, key: modKey(mod), name: mod.name, isOn: !mod.key }))
+    .sort((a, b) => INSTALLED_SORTS[installedSort](a, b) || byName(a, b));
+  const focused = el.contains(document.activeElement) && document.activeElement.dataset.key;
 
   fill(el,
+    h('div', { class: 'dim ell' }, statusLine()),
     problems.length > 0 && h('div', { class: 'alert' },
       h('b', {}, tn('failedTitle', problems.length)),
       // One line per problem; Show log once, beside the first one's Turn off.
@@ -782,15 +1133,20 @@ function drawInstalled() {
         i === 0 && log && btn(t('showLog'), () => openPath(log), '', true),
         p.mod && slot('fail:' + p.mod, btn(t('turnOff', { name: p.mod }), () => runJob('modOff', { name: p.mod }, 'fail:' + p.mod), 'warn'))))),
 
-    h('div', { class: 'labelrow' },
-      label(t('installedCount', { n: on.length + off.length })),
+    S.picked ? pickBar(items) : h('div', { class: 'labelrow' },
+      label(t('installedCount', { n: items.length })),
+      h('select', {
+        class: 'build',
+        'data-key': 'sort',
+        'aria-label': t('sortBy'),
+        onchange: (ev) => { save('installedSort', installedSort = ev.target.value); render(); },
+      }, [['name', t('sortName')], ['updates', t('sortUpdates')], ['on', t('sortOn')]]
+        .map(([value, text]) => h('option', { value, selected: value === installedSort }, text))),
+      items.length > 1 && btn(t('select'), () => { S.picked = new Set(); S.card = null; render(); }, 'small'),
       ups > 0 && slot('*', btn(t('updateAll'), () => runJob('modUpgrade', { slugs: [] }, '*'), 'pri small'))),
     h('div', { class: 'list' },
-      // One list by name, so turning a mod off or on doesn't move its row.
-      [...on.map((m) => [m.name, () => onRow(m)]), ...off.map((a) => [a.name, () => offRow(a)])]
-        .sort(([x], [y]) => (x ?? '').localeCompare(y ?? '', undefined, { sensitivity: 'base' }))
-        .map(([, row]) => row()),
-      on.length + off.length === 0 && dim(t('noMods'))),
+      items.map((x) => (S.picked ? pickRow(x) : x.isOn ? onRow(x.mod) : offRow(x.mod))),
+      items.length === 0 && dim(t('noMods'))),
 
     S.queue.length > 0 && [
       h('div', { class: 'labelrow' },
@@ -810,6 +1166,8 @@ function drawInstalled() {
             ? h('span', { class: 'dim' }, t('undone'))
             : slot('h:' + x.id, btn(t('undo'), () => runJob('revert', { id: x.id }, 'h:' + x.id))))),
         S.history.length === 0 && dim(t('noChanges')))));
+  // The redraw replaced the row or menu being used from the keyboard.
+  if (focused) [...el.querySelectorAll('[data-key]')].find((x) => x.dataset.key === focused)?.focus({ preventScroll: true });
   placeCard(el);
 }
 
@@ -851,9 +1209,7 @@ function queuedText(o, off) {
 }
 
 function onRow(m) {
-  // A ref is one row's own (an unrecorded copy's is its path), so two rows
-  // of one slug never share a spinner or a Remove.
-  const key = m.ref ?? m.slug ?? m.name;
+  const key = modKey(m);
   const ref = { name: m.ref }; // what the backend matches; m.name is for display
   const remove = () => ask({
     text: t('removeAsk', { name: m.name }),
@@ -1029,6 +1385,20 @@ function firstRun(s) {
   ];
 }
 
+// The button says so for a moment.
+function copyPath(path) {
+  // Through a field: a page from a file may not be allowed the clipboard itself.
+  const field = h('textarea', {}, path);
+  document.body.append(field);
+  field.select();
+  const ok = document.execCommand('copy');
+  field.remove();
+  if (!ok) navigator.clipboard?.writeText(path);
+  clearTimeout(S.copied);
+  S.copied = setTimeout(() => { S.copied = 0; render(); }, 1500);
+  render();
+}
+
 function gameBox(s) {
   const unity = { 2: 'Unity 2022', 3: 'Unity 6' }[s.major];
   const version = s.version ? `ADOFAI ${s.version}` : s.major ? `ADOFAI v${s.major}` : t('unknown');
@@ -1037,7 +1407,10 @@ function gameBox(s) {
     label(t('game')),
     h('div', { class: 'box kv' },
       h('span', { class: 'dim' }, t('version')), h('span', {}, unity ? `${version} (${unity})` : version),
-      h('span', { class: 'dim' }, t('folder')), h('span', { class: 'ell', title: s.gamePath }, s.gamePath),
+      h('span', { class: 'dim' }, t('folder')), h('span', { class: 'row' },
+        h('span', { class: 'grow ell', title: s.gamePath }, s.gamePath),
+        btn(t('openFolder'), () => openPath(s.gamePath), 'small', true),
+        btn(t(S.copied ? 'copied' : 'copyPath'), () => copyPath(s.gamePath), 'small', true)),
       h('span', { class: 'dim' }, t('mods')), h('span', {}, t('nInstalled', { n: count }))),
   ];
 }
@@ -1237,7 +1610,15 @@ function drawModal() {
     c.hint && h('p', { class: 'dim' }, c.hint),
     h('div', { class: 'row end' },
       btn(t('cancel'), close, '', true),
+      c.alt && btn(c.alt, () => { S.confirm = null; c.onAlt(); }),
       btn(c.armed ? t('clickAgain') : c.ok, ok, c.danger ? 'warn' : 'pri'))));
+}
+
+// ---- Settings ----
+
+function drawSettings() {
+  $('#set-motion').value = motionMs();
+  setText($('#motion-ms'), still() ? t('off') : t('ms', { n: motionMs() }));
 }
 
 // ---- Start ----
@@ -1246,20 +1627,39 @@ function start() {
   for (const b of document.querySelectorAll('[data-tab]')) {
     b.onclick = () => openTab(b.dataset.tab);
   }
-  for (const b of document.querySelectorAll('[data-lang]')) {
-    b.onclick = () => {
-      lang = b.dataset.lang;
-      try { localStorage.setItem('lang', lang); } catch {}
-      render();
-    };
-  }
+  $('#set-lang').value = lang;
+  $('#set-lang').onchange = (e) => { save('lang', lang = e.target.value); render(); };
+  $('#set-theme').value = theme;
+  $('#set-theme').onchange = (e) => { save('theme', e.target.value); shell('theme-' + e.target.value); };
+  shell('theme-' + theme);
+  $('#set-motion').oninput = (e) => { save('animationMs', animationMs = Number(e.target.value)); render(); };
+  reduced.onchange = render;
+  $('#set-effect').value = effect;
+  $('#set-effect').onchange = (e) => save('effect', effect = e.target.value);
+  $('#set-hide').checked = hideWhilePlaying;
+  $('#set-hide').onchange = (e) => {
+    hideWhilePlaying = e.target.checked;
+    save('hideWhilePlaying', hideWhilePlaying ? 'on' : 'off');
+    watchGame();
+  };
+  $('#browse-sort').value = browseSort;
+  $('#browse-sort').onchange = (e) => { save('browseSort', browseSort = e.target.value); render(); };
   $('#search').oninput = (e) => { S.search = e.target.value; render(); };
   $('#play').onclick = play;
+  // Drawing the rays takes too long to keep up with a resize, so it's away until the window settles.
+  addEventListener('resize', () => {
+    if (effect !== 'rays') return;
+    $('#light').hidden = true;
+    clearTimeout(light.settling);
+    light.settling = setTimeout(() => { $('#light').hidden = false; render(); }, 120);
+  });
+  document.addEventListener('visibilitychange', render);
   $('#report-open').onclick = openReport;
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (S.confirm) S.confirm = null;
     else if (S.report) S.report = null;
+    else if (S.picked) S.picked = null;
     else S.card = null;
     render();
   });
@@ -1275,14 +1675,14 @@ function start() {
   // What a foldout holds fades in as it opens.
   document.addEventListener('click', (ev) => {
     const d = ev.target.closest('summary')?.parentElement;
-    if (d && !still.matches) requestAnimationFrame(() => {
-      if (d.open) for (const el of [...d.children].slice(1)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: OUT });
+    if (d && !still()) requestAnimationFrame(() => {
+      if (d.open) for (const el of [...d.children].slice(1)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: scaled(150), easing: OUT });
     });
   });
   addEventListener('focus', refresh); // the game may have started or closed
   setInterval(drawFooter, 60000); // keeps "Catalog updated N minutes ago" true
 
-  refresh();
+  Promise.race([refresh().scene, new Promise((r) => setTimeout(r, 600))]).then(arrive);
   loadCatalog();
   request('celestineRelease').then((r) => { if (r.ok && r.data) { S.celestine = true; render(); } });
   request('checkUpdate').then((r) => {

@@ -20,8 +20,9 @@
   --inset: #161616;         /* fields */
   --chosen: #1f3354;        /* the chosen row, chip or option */
   --bad-tint: rgba(239, 106, 80, .12);
-  --track: #383838;         /* an off switch */
+  --track: #383838;         /* a slider's */
   --knob: #e6e6e6;
+  --beam: #ffffff;          /* Home's light */
   --r: 4px;                 /* controls */
   --r-box: 6px;             /* rows, boxes, cards, dialogs */
 }
@@ -47,6 +48,7 @@
     --bad-tint: rgba(201, 58, 34, .09);
     --track: #c8c8c8;
     --knob: #ffffff;
+    --beam: #2a2d33;
   }
 }
 
@@ -86,7 +88,10 @@ textarea { resize: vertical; }
 select.build { width: 150px; text-overflow: ellipsis; }
 
 :focus { outline: none; }
-:focus-visible { outline: 1px solid var(--acc); outline-offset: 1px; }
+/* One line round what has the focus: a field's own border, else a ring, apart from a control that is blue itself. */
+:focus-visible { outline: 1px solid var(--acc); }
+.pri:focus-visible, [type="checkbox"]:focus-visible { outline-offset: 2px; }
+input:not([type="checkbox"], [type="range"]):focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
 
 .row { display: flex; align-items: center; gap: 10px; }
 .grow { flex: 1; min-width: 0; }
@@ -98,6 +103,9 @@ select.build { width: 150px; text-overflow: ellipsis; }
 .acc { color: var(--acc); }
 .small { font-size: 11px; }
 .big { font-size: 15px; font-weight: 400; }
+
+/* Until the first scene is ready: see arrive(). */
+.arriving > :is(.bar, main, .foot) { opacity: 0; }
 
 /* Top bar */
 .bar {
@@ -126,15 +134,12 @@ select.build { width: 150px; text-overflow: ellipsis; }
   color: var(--dim);
   white-space: nowrap;
 }
-.tabs button:hover:not(.on), .lang button:hover:not(.on) { color: var(--text); }
+.tabs button:hover:not(.on) { color: var(--text); }
 .tabs button.on { color: var(--text); font-weight: 500; border-bottom-color: var(--acc); }
 .badge {
   display: inline-block; min-width: 16px; height: 16px; padding: 0 4px; margin-left: 6px; border-radius: 8px;
   background: var(--bad); color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center;
 }
-.lang { margin-right: 14px; color: var(--dim); white-space: nowrap; }
-.lang button { background: none; border: 0; padding: 0 2px; color: var(--dim); }
-.lang button.on { color: var(--text); }
 
 /* Buttons */
 .btn {
@@ -162,11 +167,11 @@ select.build { width: 150px; text-overflow: ellipsis; }
 .btn:disabled, select:disabled { opacity: .45; }
 
 /* Body */
-main { flex: 1; overflow: hidden auto; display: flex; flex-direction: column; }
+main { isolation: isolate; flex: 1; overflow: hidden auto; display: flex; flex-direction: column; }
 main > * { flex: none; }
 .head { padding: 10px 18px; }
 .body { padding: 6px 18px 14px; }
-#search { width: 180px; }
+#search { flex: 1; }
 #browse-list { padding: 0 18px 14px; }
 #notice { margin: 10px 18px 0; padding: 8px 12px; border-radius: var(--r-box); background: var(--bad-tint); }
 #notice > span { white-space: pre-wrap; }
@@ -177,13 +182,24 @@ main > * { flex: none; }
 .chip.on { background: var(--chosen); color: var(--text); }
 
 /* Home: the game, one large Play, and only what needs a look before playing. */
-#home { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px; text-align: center; }
+#home { position: relative; isolation: isolate; flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px; text-align: center; }
 #home picture, #home img { display: block; }
+/* The Prism mods' light: drawLight in app.js. Only a ray's .hit or a mod's part of the line takes the pointer, to show its name. */
+#light { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+#light svg { position: absolute; }
+#light text { fill: var(--text); font-size: 12px; text-anchor: end; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-opacity: .45; visibility: hidden; }
+#light .hit { fill: none; pointer-events: all; }
+#light .hit:hover + text { visibility: visible; }
+#light .line { position: absolute; inset: auto 0 0; height: 56px; display: flex; align-items: flex-end; overflow: hidden; }
+#light .line i { position: absolute; inset: auto 0 0; height: 2px; }
+#light .line .bloom { height: 8px; margin: 0 -24px; filter: blur(12px); opacity: .55; }
+#light .line div { position: relative; flex: 1; height: 24px; pointer-events: auto; }
+#light .line span { position: absolute; inset: auto 0 10px; font-size: 12px; visibility: hidden; }
+#light .line div:hover span { visibility: visible; }
 #home h1 { margin: 16px 0 0; font-size: 26px; font-weight: 300; line-height: 1.25; }
 #home p { margin: 0; }
 #home-state { margin-top: 4px !important; font-size: 13px; min-height: 1.4em; }
 #play { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 220px; min-height: 48px; margin-top: 22px; border-radius: var(--r-box); font-size: 16px; font-weight: 500; }
-#play:focus-visible { outline-width: 2px; outline-offset: 3px; }
 /* Still focusable and readable while it can't be pressed. */
 #play[aria-disabled="true"] { background: var(--raised); border-color: transparent; color: var(--text); filter: none; }
 #play[aria-disabled="true"] svg { display: none; }
@@ -193,8 +209,8 @@ main > * { flex: none; }
 
 /* Section headings: sentence case, as written in strings.js. */
 .label { font-weight: 600; color: var(--dim); margin: 14px 0 6px; }
-.labelrow { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 6px; }
-.labelrow .label { flex: 1; margin-bottom: 0; }
+.labelrow { display: flex; align-items: center; gap: 10px; margin: 10px 0 6px; }
+.labelrow .label { flex: 1; margin: 0; }
 .note { margin: 0 0 8px; }
 
 .list { position: relative; }
@@ -206,7 +222,8 @@ main > * { flex: none; }
 
 .box { background: var(--panel); border-radius: var(--r-box); padding: 12px 14px; }
 .box:not(.row):not(.kv) > * + * { margin-top: 8px; }
-.kv { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; }
+.kv { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 6px 12px; }
+.box.kv { align-items: center; }
 .alert { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-box); background: var(--bad-tint); }
 .alert > * + * { margin-top: 4px; }
 .end { justify-content: flex-end; margin-top: 12px; }
@@ -227,6 +244,19 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
 .dot { flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--dim); }
 .dot.on { background: var(--acc-fill); border-color: var(--acc-fill); }
 [aria-disabled="true"] > .dot { opacity: .45; }
+/* Picking several: a square in the dot's place, and the actions stay in view while the list scrolls. */
+.tick { flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 2px; border: 2px solid var(--dim); }
+.tick.on { background: var(--acc-fill); border-color: var(--acc-fill); }
+.labelrow.picking { position: sticky; top: 0; z-index: 1; padding: 8px 0; margin: 4px 0 0; background: var(--bg); }
+
+/* Settings: a switch looks like an Installed row's. */
+#settings label > span > span { display: block; }
+#settings [type="checkbox"] { flex: none; width: 12px; height: 12px; padding: 0; border: 2px solid var(--dim); border-radius: 50%; background: none; }
+#settings [type="checkbox"]:checked { background: var(--acc-fill); border-color: var(--acc-fill); }
+#set-motion { width: 220px; height: 18px; padding: 0; border: 0; background: none; }
+#set-motion::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--track); }
+#set-motion::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 18px; margin-top: -7px; border-radius: 1px; background: var(--acc-fill); }
+#set-motion::-webkit-slider-thumb:hover { background: var(--acc); }
 
 /* Progress */
 .prog { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }

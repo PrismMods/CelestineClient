@@ -100,6 +100,26 @@ static void on_message(WebKitUserContentManager *m, WebKitJavascriptResult *r, g
   g_output_stream_write_all(to_backend, line, strlen(line), NULL, NULL, NULL);
 }
 
+// What the page asks of the window itself. Hiding minimizes it, so it can still be reached. There is no focusGame: one
+// app can't bring another's window forward on Wayland, and a new window comes up in front anyway.
+static void on_shell(WebKitUserContentManager *m, WebKitJavascriptResult *r, gpointer u) {
+  static gboolean hid;
+  JSCValue *v = webkit_javascript_result_get_js_value(r);
+  g_autofree char *what = jsc_value_to_string(v);
+  if (!view) return;
+  if (!strcmp(what, "hide")) {
+    hid = TRUE;
+    gtk_window_iconify(GTK_WINDOW(window));
+  } else if (!strcmp(what, "show") && hid) {
+    hid = FALSE;
+    gtk_window_deiconify(GTK_WINDOW(window));
+  } else if (!strcmp(what, "theme-system")) {
+    gtk_settings_reset_property(gtk_settings_get_default(), "gtk-application-prefer-dark-theme");
+  } else if (g_str_has_prefix(what, "theme-")) {   // a theme that is itself dark ("Adwaita-dark") stays dark
+    g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", !strcmp(what, "theme-dark"), NULL);
+  }
+}
+
 // Anything outside the web dir (files, folders, steam://, https://) opens in its own app.
 static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *d, WebKitPolicyDecisionType t, gpointer u) {
   if (t != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION && t != WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION)
@@ -157,6 +177,8 @@ int main(int argc, char **argv) {
   WebKitUserContentManager *ucm = webkit_web_view_get_user_content_manager(view);
   g_signal_connect(ucm, "script-message-received::amm", G_CALLBACK(on_message), NULL);
   webkit_user_content_manager_register_script_message_handler(ucm, "amm");
+  g_signal_connect(ucm, "script-message-received::shell", G_CALLBACK(on_shell), NULL);
+  webkit_user_content_manager_register_script_message_handler(ucm, "shell");
   g_signal_connect(view, "load-changed", G_CALLBACK(on_load), NULL);
   g_signal_connect(view, "decide-policy", G_CALLBACK(on_policy), NULL);
   // The page's Quit is window.close(); WebKit allows it while the history holds one page.

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
+import 'game_state.dart';
 import 'platform/steam_config.dart';
 
 /// Whether ADOFAI is running, from the process list, and quitting or
@@ -109,6 +110,94 @@ class GameProcess {
             : const ['xdg-open', url];
     try {
       await Process.start(cmd.first, cmd.sublist(1),
+          mode: ProcessStartMode.detached);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// How to start the game in [gameRoot] itself, without Steam and with
+  /// [loader] active. Null when there is nothing to start, such as the Windows
+  /// build Steam runs through Proton. [mods] is false when the game starts but
+  /// the loader wouldn't find its mods.
+  ///
+  /// On macOS it must go through `open`: for a child process macOS asks for
+  /// Input Monitoring in this app's name. The variables are those of the
+  /// loader's launch script, which Steam runs otherwise. A game opened so starts
+  /// in `/`. MelonLoader and Celestine go to the game's folder themselves; UMM
+  /// looks for `Mods` from the working folder, so it finds none.
+  static ({List<String> cmd, bool mods})? direct(
+      String gameRoot, LoaderKind loader, {String? os}) {
+    String at(String name) => p.join(gameRoot, name);
+    switch (os ?? Platform.operatingSystem) {
+      case 'macos':
+        final app = at('ADanceOfFireAndIce.app');
+        if (!Directory(app).existsSync()) return null;
+        final env = switch (loader) {
+          LoaderKind.celestine => {
+              'DOORSTOP_ENABLED': '1',
+              'DOORSTOP_TARGET_ASSEMBLY': at('celestine/Celestine.Core.dll'),
+              'DYLD_INSERT_LIBRARIES': at('libdoorstop.dylib'),
+            },
+          LoaderKind.melonLoader => {
+              'DYLD_LIBRARY_PATH': gameRoot,
+              'DYLD_INSERT_LIBRARIES': at('MelonLoader.Bootstrap.dylib'),
+            },
+          _ => const <String, String>{},
+        };
+        return (
+          cmd: [
+            'open',
+            for (final e in env.entries) ...['--env', '${e.key}=${e.value}'],
+            app,
+          ],
+          mods: loader != LoaderKind.umm,
+        );
+      case 'windows':
+        // Each loader's own DLL beside the .exe loads it.
+        return File(at(_exe)).existsSync() ? (cmd: [at(_exe)], mods: true) : null;
+      default:
+        for (final name in const ['ADanceOfFireAndIce.x86_64', 'ADanceOfFireAndIce']) {
+          if (!File(at(name)).existsSync()) continue;
+          return (
+            cmd: [
+              ...switch (loader) {
+                LoaderKind.celestine => [at('run.sh')],
+                LoaderKind.melonLoader => [at('setup_helper.sh')],
+                _ => const <String>[],
+              },
+              at(name),
+            ],
+            mods: true,
+          );
+        }
+        return null;
+    }
+  }
+
+  /// Starts the game as [direct] says. False when it couldn't.
+  static Future<bool> launchDirect(String gameRoot, LoaderKind loader) async {
+    final cmd = direct(gameRoot, loader)?.cmd;
+    if (cmd == null) return false;
+    if (_override != null) {
+      _override = true;
+      return true;
+    }
+    // Steam's own variables, such as SteamAppId, would tell the game and its
+    // mods that Steam started it.
+    final env = Map.of(Platform.environment)
+      ..removeWhere((k, _) => k.startsWith('Steam'));
+    try {
+      if (Platform.isMacOS) {
+        final r = await Process.run(cmd.first, cmd.sublist(1),
+            environment: env, includeParentEnvironment: false);
+        return r.exitCode == 0;
+      }
+      await Process.start(cmd.first, cmd.sublist(1),
+          workingDirectory: gameRoot,
+          environment: env,
+          includeParentEnvironment: false,
           mode: ProcessStartMode.detached);
       return true;
     } catch (_) {

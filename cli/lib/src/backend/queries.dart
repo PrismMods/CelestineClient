@@ -10,6 +10,7 @@ import '../mod_commands.dart' show targetFor;
 import '../report_command.dart';
 import '../tui.dart';
 import '../update_command.dart';
+import 'protocol.dart';
 
 typedef Query = Future<Object?> Function(Ctx c, Map<String, Object?> args);
 
@@ -145,6 +146,15 @@ final Map<String, Query> queries = {
       'gameRunning': GameProcess.isRunning(),
       // 'closing' or 'stuck' once Steam was told to quit; the doctor says the rest.
       'steam': SteamConfig.exiting()?.name,
+      // Set when Steam is closed and the game can start without it, so Play
+      // asks which: 'mods', or 'noMods' when they wouldn't load that way.
+      'withoutSteam': SteamConfig.isSteamRunning()
+          ? null
+          : switch (GameProcess.direct(f.gamePath, f.loader)?.mods) {
+              true => 'mods',
+              false => 'noMods',
+              null => null,
+            },
       'pendingCount': f.found ? PendingQueue.load(f.gamePath).length : 0,
       // The Loader tab's Reinstall, Switch buttons and health line.
       'current': f.found && f.loader != LoaderKind.none
@@ -156,6 +166,17 @@ final Map<String, Query> queries = {
       // Its files are in the game folder, whether or not it is what runs.
       'celestine': f.found && CelestineLoader.present(f.gamePath),
     };
+  },
+  // Answers once the game is open, or closed when `open` is false. The page's
+  // own timers slow down while its window is hidden.
+  'waitGame': (c, args) async {
+    while (GameProcess.isRunning() != args['open'] && !inputEnded.isCompleted) {
+      await Future.any([
+        Future<void>.delayed(const Duration(seconds: 1)),
+        inputEnded.future,
+      ]);
+    }
+    return null;
   },
   // What's wrong with the installation; the page has the words for each key.
   'doctor': (c, _) async => [
@@ -214,6 +235,7 @@ final Map<String, Query> queries = {
             'tufPage': e.tuf?.page,
             'project': e.project,
             'downloads': e.downloads,
+            'updated': e.updated,
             'categories': e.categories,
             'needs': e.dependencies,
             // modlist.org lists it, so it may have beta and branch builds.
@@ -274,6 +296,8 @@ final Map<String, Query> queries = {
             }],
             // The modlist.org branch it follows; absent for the default.
             if (i.file == null) 'branch': ?record.mods[i.slug]?.branch,
+            // Its ray on Home.
+            'prism': ?i.prism,
           },
       ],
       'off': [

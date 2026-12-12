@@ -7,7 +7,8 @@
 // ?mock=closed (the game is closed and Play starts it), ?mock=stuck (Play
 // asks Steam, but the game never shows), ?mock=stayopen (the game doesn't
 // quit when asked, so Force quit is offered), ?mock=steam (Steam hung while
-// closing, seen after 5 s),
+// closing, seen after 5 s), ?mock=nosteam and ?mock=nosteamumm (Steam is
+// closed, so Play asks; UMM's mods wouldn't load without it),
 // ?mock=umm (native UMM, so PlanetTweaks asks to switch to MelonLoader),
 // ?mock=celestine (the Celestine loader, with mods left in UMMMods/),
 // ?mock=idle (MelonLoader with Celestine's files beside it, started by neither),
@@ -18,7 +19,7 @@
   const mode = new URLSearchParams(location.search).get('mock');
   const fresh = mode === 'fresh' || mode === 'arm64';
   const linux = mode === 'linux';
-  const umm = mode === 'umm' || linux;
+  const umm = mode === 'umm' || mode === 'nosteamumm' || linux;
   const celestine = mode === 'celestine';
   const kinds = { ml: ['melonLoader', 'MelonLoader'], celestine: ['celestine', 'Celestine'] };
   const kindOf = (method) => kinds[method] ?? ['umm', 'Unity Mod Manager'];
@@ -37,8 +38,9 @@
     major: 3,
     loader: fresh ? 'none' : umm ? 'umm' : celestine ? 'celestine' : 'melonLoader',
     method: 'ml',
-    gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle', 'sick', 'steam'].includes(mode),
+    gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle', 'sick', 'steam', 'nosteam', 'nosteamumm'].includes(mode),
     steam: mode === 'steam' ? 'closing' : null,
+    withoutSteam: { nosteam: 'mods', nosteamumm: 'noMods' }[mode] ?? null,
     pendingCount: 1,
     current: fresh ? null : umm ? (linux ? 'rosetta' : 'native') : celestine ? 'celestine' : 'ml',
     methods: linux ? ['celestine', 'ml', 'rosetta'] : ['celestine', 'ml', 'native', 'rosetta'],
@@ -110,6 +112,7 @@
     ],
     warnings: [],
   };
+  catalog.entries.forEach((e, i) => { if (e.sources[0] !== 'mods.json' || e.modlist) e.updated = iso(((i * 5) % 11 + 1) * 86400e3); });
 
   // What the backend's ModOps.neededLoader works out from the loader.
   const withLoader = (e) => {
@@ -123,8 +126,8 @@
   const installed = state.found && !fresh ? {
     on: [
       { slug: 'adofaitweaks', ref: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3', recorded: true },
-      { slug: 'quartz', ref: 'quartz', name: 'Quartz', version: '2.1.1', recorded: true },
-      { slug: 'sapphire', ref: 'sapphire', name: 'Sapphire', version: '1.0.0-a10', recorded: true },
+      { slug: 'quartz', ref: 'quartz', prism: 'quartz', name: 'Quartz', version: '2.1.1', recorded: true },
+      { slug: 'sapphire', ref: 'sapphire', prism: 'sapphire', name: 'Sapphire', version: '1.0.0-a10', recorded: true },
       { slug: 'xperfect', ref: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0', recorded: true },
       // Unrecorded: its ref is its path, not its display name.
       { slug: null, ref: 'UMMMods/LegacyTweaksUMM', recorded: false, name: 'LegacyTweaks', version: '0.3' },
@@ -179,6 +182,13 @@
 
   const queries = {
     state: (id) => reply(id, { ...state, pendingCount: pending.length }),
+    waitGame: (id, a) => {
+      const timer = setInterval(() => {
+        if (state.gameRunning !== a.open) return;
+        clearInterval(timer);
+        reply(id, null);
+      }, 500);
+    },
     catalog: (id) => (mode === 'offline'
       ? fail(id, "ClientException: Failed host lookup: 'raw.githubusercontent.com'")
       : reply(id, { ...catalog, entries: catalog.entries.map(withLoader) })),
@@ -326,7 +336,7 @@
         log('ok', `${x.name}: restored`);
         after = () => {
           installed.off.splice(installed.off.indexOf(x), 1);
-          installed.on.push({ slug: x.slug, ref: x.ref ?? x.slug, recorded: x.ref === x.slug, name: x.name, version: x.version });
+          installed.on.push({ ...(['facet', 'quartz', 'sapphire'].includes(x.slug) && { prism: x.slug }), slug: x.slug, ref: x.ref ?? x.slug, recorded: x.ref === x.slug, name: x.name, version: x.version });
           record(`Turn on ${x.slug ?? x.name}`);
         };
         break;
@@ -423,6 +433,7 @@
 
   window.webkit = {
     messageHandlers: {
+      shell: { postMessage: (what) => console.log(`shell: ${what}`) },
       amm: {
         postMessage(json) {
           const { id, op, args } = JSON.parse(json);

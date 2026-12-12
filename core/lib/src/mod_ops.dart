@@ -106,6 +106,28 @@ class InstalledItem {
 
   const InstalledItem(
       {required this.name, this.slug, this.version, this.entry, this.file});
+
+  static const _prismMods = {'quartz', 'topaz', 'sapphire', 'amethyst', 'camdisplay', 'facet'};
+
+  /// Which of PrismMods' mods this is, lower-cased; null for anyone else's.
+  /// Known by name, so a copy installed by hand or offline counts, else by a
+  /// repo of theirs: their authors aren't all "PrismMods". PrismLib is a
+  /// library, not a mod.
+  String? get prism {
+    final f = file;
+    final names = [
+      slug,
+      if (f != null && f.isDirectory) ModStore.infoField(f.path, 'Id'),
+      if (f != null) p.basenameWithoutExtension(f.path),
+    ].nonNulls.map((n) => n.toLowerCase());
+    final known = names.where(_prismMods.contains).firstOrNull;
+    if (known != null) return known;
+    final theirs = [
+      'https://github.com/${entry?.ours?.repo}',
+      entry?.project,
+    ].nonNulls.any((u) => u.toLowerCase().startsWith('https://github.com/prismmods/'));
+    return theirs && slug != 'prismlib' ? slug : null;
+  }
 }
 
 /// Install, remove and upgrade mods; the logic behind `amm install --mod`,

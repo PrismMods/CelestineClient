@@ -53,6 +53,7 @@ enum Msg {
   ),
   docLeftovers('{names} left files in the game folder. They do no harm.'),
   launchFailed("Couldn't open Steam. Start the game from Steam."),
+  launchDirectFailed("Couldn't start ADOFAI without Steam. Open Steam, then try again."),
   modsCanCrash(
     'Mods and mod loaders can crash the game or make it unstable. After the '
     'game updates, uninstall the loader, then install it again once your mods '

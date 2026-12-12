@@ -154,6 +154,25 @@ void main() {
     expect(r['data'], containsPair('gameRunning', false));
   });
 
+  test('state offers to play without Steam only while Steam is closed', () async {
+    Future<Object?> offer(LoaderKind loader) async =>
+        (await ask('state', facts: env.facts(loader: loader)))['data']['withoutSteam'];
+    // Nothing to start by itself.
+    expect(await offer(LoaderKind.celestine), null);
+
+    fakeGame(env);
+    for (final l in LoaderKind.values) {
+      final lost = l == LoaderKind.umm && Platform.isMacOS;
+      expect(await offer(l), lost ? 'noMods' : 'mods', reason: l.name);
+    }
+    SteamConfig.overrideRunning(true);
+    expect(await offer(LoaderKind.celestine), null);
+    hangSteam(env);
+    final r = await ask('state', facts: env.facts(loader: LoaderKind.celestine));
+    expect(r['data'], containsPair('steam', 'stuck'));
+    expect(r['data'], containsPair('withoutSteam', null));
+  });
+
   test('state gives the Loader tab its method and choices', () async {
     final none = (await ask('state'))['data'];
     expect(none['current'], null);
@@ -173,13 +192,17 @@ void main() {
           const Mod(id: 'Good', slug: 'good', url: 'u'),
           const Mod(id: 'Bad', slug: 'bad', url: 'u', jalib: true),
         ],
-        [const ModlistMod(slug: 'good', name: 'Good', version: '1.0')],
+        [const ModlistMod(slug: 'good', name: 'Good', version: '1.0', updated: '2026-12-01T00:00:00Z')],
         [],
       ),
     );
     expect(
       {for (final e in r['data']['entries']) e['slug']: e['modlist']},
       {'good': true, 'bad': false},
+    );
+    expect(
+      {for (final e in r['data']['entries']) e['slug']: e['updated']},
+      {'good': '2026-12-01T00:00:00Z', 'bad': null},
     );
   });
 
