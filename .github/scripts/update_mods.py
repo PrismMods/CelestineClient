@@ -5,6 +5,7 @@
     update_mods.py update [REPORT]   bump tracked entries, rewrite mods.json, and
                                      write broken links to REPORT (deleted if none)
     update_mods.py compat            scan new mod releases for the game builds they fit
+                                     (mods.json's, then modlist.org's and TUF's)
                                      (compat/mod-compat.json, from compat/game-api.json.gz,
                                      which CI decrypts from game-api.json.gz.enc)
     update_mods.py backfill          rescan every mod release
@@ -73,7 +74,7 @@ def validate(data):
         slug = m.get("slug")
         if not isinstance(slug, str) or not slug:
             errors.append(f"{where}: missing slug")
-        elif not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", slug):
+        elif not SLUG.fullmatch(slug):
             errors.append(f"{where}: bad slug {slug!r}")
         elif slug in seen_slugs:
             errors.append(f"{where}: duplicate slug")
@@ -180,12 +181,94 @@ def update(data, fetch=fetch_releases, check=probe):
     return changed, problems
 
 
+MODLIST = "https://modlist.org/api/mods"
+TUF = "https://api.tuforums.com/v2/mods"
+SLUG = re.compile(r"[a-z0-9][a-z0-9._-]*")  # as the client checks them
+
+
+def get_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "mods-json-bot"})
+    if url.startswith("https://api.github.com/") and os.environ.get("GITHUB_TOKEN"):
+        req.add_header("Authorization", f"Bearer {os.environ['GITHUB_TOKEN']}")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def site_mods(listed, game, get=get_json):
+    """The mods of modlist.org and TUF that mods.json doesn't list, most downloaded first, as mods.json entries whose
+    id is their slug. As Celestine Client merges them (catalog.dart): modlist.org wins, then a TUF mod is the same one
+    when its slug or name is. modlist.org gives the file for `game`, a game
+    version, as a mod may have one per version. Returns (mods, notes)."""
+    found, notes = [], []
+    taken = {x.lower() for m in listed for x in (m["slug"], m["id"])}
+    # The plugins that load UMM mods; the client hides them too.
+    taken |= {"ummcompat", "ummcompatrevival"}
+
+    def add(slug, name, downloads, links):
+        names = {slug.lower(), name.lower()}
+        if SLUG.fullmatch(slug) and not names & taken:
+            found.append((downloads or 0, dict(links, id=slug, slug=slug)))
+        taken.update(names)
+
+    try:
+        page, pages = 1, 1
+        while page <= pages:
+            body = get(f"{MODLIST}?game=adofai&limit=50&page={page}")
+            pages, page = body["pagination"]["totalPages"], page + 1
+            for m in body["mods"]:
+                latest, links = m.get("latestVersion") or {}, {}
+                for f in latest.get("files") or []:
+                    loader = f.get("loader") or "umm"
+                    url = f"{MODLIST}/{m['slug']}/download?loader={loader}&platform=macos&gameVersion={game}"
+                    melon = loader == "melonloader"
+                    links["urlMelon" if melon else "url"] = url
+                    links["versionMelon" if melon else "version"] = latest.get("version")
+                add(m["slug"], m["name"], m.get("downloads"), links)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        notes.append(f"couldn't list modlist.org: {e}")
+    try:
+        offset, more = 0, True
+        while more:
+            body = get(f"{TUF}?offset={offset}&limit=100")
+            offset, more = offset + 100, bool(body.get("hasMore") and body["mods"])
+            for m in body["mods"]:
+                if m.get("deprecatedAfter") is None:
+                    add(m["slug"], m["name"], m.get("downloadCount"),
+                        {"url": m.get("downloadUrl"), "version": m.get("version")})
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        notes.append(f"couldn't list tuforums.com: {e}")
+    return [m for _, m in sorted(found, key=lambda x: -x[0])], notes
+
+
+def site_file(url, get=get_json):
+    """The file behind a site's link: a GitHub release page's zip, as the client picks it; else the link itself."""
+    page = re.match(r"https://github\.com/([^/]+)/([^/]+)/releases/tag/([^/?#]+)", url)
+    if not page:
+        return url
+    owner, repo, tag = page.groups()
+    assets = {a["name"]: a["browser_download_url"]
+              for a in get(f"https://api.github.com/repos/{owner}/{repo}/releases/tags/{tag}")["assets"]}
+    zips = [n for n in assets if n.lower().endswith(".zip")]
+    mac = [n for n in zips if "mac" in n.lower() or "osx" in n.lower()]
+    if not zips:
+        raise ValueError("the release has no .zip")
+    return assets[(mac or zips)[0]]
+
+
 def compat(data, results, api, scan):
     """Scans each (mod, variant, version) missing from results; results is mod-compat.json, changed in place.
     Each result keeps its download url, so a new game index (other builds) rescans every stored release, old ones
-    too. An entry's "game": {"recommended"} override is applied to all its results on every run.
+    too. An entry's "game": {"recommended"} override is applied to all its results on every run. A result is also
+    kept under the id and version the mod's own Info.json gives ("onDisk"), which is what an installed copy shows.
     Returns (changed, problems)."""
-    changed, problems, todo = False, [], {}
+    changed, problems, todo, scans = False, [], {}, {}
+
+    def versions_of(mod_id, variant):
+        # The client looks ids up in lower case, so one that differs only by case is the same entry.
+        mods = results["mods"]
+        key = next((k for k in mods if k.lower() == mod_id.lower()), mod_id)
+        return mods.setdefault(key, {}).setdefault(variant, {})
+
     if results.get("builds") != api["builds"] or results.get("branches") != api["branches"]:
         for mod_id, variants in results.get("mods", {}).items():
             for variant, versions in variants.items():
@@ -200,15 +283,21 @@ def compat(data, results, api, scan):
             if m.get(url_key) and m.get(ver_key):
                 todo[(m["id"], variant, m[ver_key])] = m[url_key]
     for (mod_id, variant, version), url in todo.items():
-        if version in results["mods"].get(mod_id, {}).get(variant, {}):
+        known = next((v for k, v in results["mods"].items() if k.lower() == mod_id.lower()), {})
+        if version in known.get(variant, {}):
             continue
         try:
-            result = scan(url)
+            if url not in scans:
+                scans[url] = scan(url)
+            result = dict(scans[url])
         except Exception as e:
             problems.append(f"{mod_id} `{VARIANTS[variant][0]}`: couldn't check game builds: {e}")
             continue
+        on_disk = result.pop("onDisk", None)
         result.update(url=url, scanned=result["recommended"])
-        results["mods"].setdefault(mod_id, {}).setdefault(variant, {})[version] = result
+        versions_of(mod_id, variant)[version] = result
+        if on_disk:
+            versions_of(on_disk[0], variant).setdefault(on_disk[1], dict(result))
         changed = True
     overrides = {m["id"]: (m.get("game") or {}).get("recommended") for m in data["mods"]}
     for mod_id, variants in results["mods"].items():
@@ -264,17 +353,31 @@ def fetch_asset(url, into):
         os.rename(path, path + ".dll")
 
 
+def on_disk(folder):
+    """The (id, version) of the one UMM mod in `folder`, from its Info.json; None for none, several or a bad one."""
+    infos = [os.path.join(at, f) for at, _, files in os.walk(folder) for f in files if f.lower() == "info.json"]
+    if len(infos) != 1:
+        return None
+    try:
+        with open(infos[0], encoding="utf-8-sig") as f:
+            info = {k.lower(): v for k, v in json.load(f).items()}
+    except (ValueError, AttributeError, OSError):
+        return None
+    found = (info.get("id"), info.get("version"))
+    return found if all(isinstance(x, str) and 0 < len(x) <= 100 for x in found) else None
+
+
 def scan_release(url):
-    """Runs `GameCompat check` on one release; returns its mod-compat.json result."""
+    """Runs `GameCompat check` on one release; returns its mod-compat.json result, with onDisk for compat()."""
     with tempfile.TemporaryDirectory() as d:
-        fetch_asset(url, d)
+        fetch_asset(site_file(url), d)
         cmd = ["dotnet", GAMECOMPAT, "check", GAME_API, d]
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         if p.returncode != 0:
             raise RuntimeError((p.stderr or p.stdout).strip() or f"exit {p.returncode}")
         if p.stderr.strip():
             print(f"note: {url}: {p.stderr.strip()}")
-        return json.loads(p.stdout)
+        return dict(json.loads(p.stdout), onDisk=on_disk(d))
 
 
 def run_compat(data, fresh=False):
@@ -288,7 +391,13 @@ def run_compat(data, fresh=False):
         index = json.load(f)
     api = {"builds": index["builds"], "branches": index["branches"]}
     results = {} if fresh or not os.path.exists(MOD_COMPAT) else load(MOD_COMPAT)
-    changed, problems = compat(data, results, api, scan_release)
+    sites, notes = site_mods(data["mods"], api["builds"][-1]["version"])
+    changed, problems = compat({"mods": data["mods"] + sites}, results, api, scan_release)
+    # Other people's broken links and odd files are nobody's to fix here: only printed.
+    theirs = tuple(f"{m['id']} `" for m in sites)
+    for n in notes + [p for p in problems if p.startswith(theirs)]:
+        print(f"note: {n}")
+    problems = [p for p in problems if not p.startswith(theirs)]
     if changed:
         with open(MOD_COMPAT, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=1, ensure_ascii=False, sort_keys=True)
@@ -468,6 +577,43 @@ def selftest():
     compat(mods, results, {"builds": api["builds"] + [{"id": "3"}], "branches": {"public": "3"}}, scan)
     assert "https://dl/3.2.0/T.zip" in calls and len(calls) == 5 and results["branches"] == {"public": "3"}
     assert set(results["mods"]["TUFHelper"]["default"]) == {"3.2.0", "3.3.0"}
+
+    # The mod sites: most downloaded first, one entry per mod, mods.json's own left out; one site down is a note.
+    pages = {
+        f"{MODLIST}?game=adofai&limit=50&page=1": {"pagination": {"totalPages": 1}, "mods": [
+            {"slug": "over", "name": "Overlayer", "downloads": 5, "latestVersion": {"version": "2", "files": [
+                {"loader": "melonloader"}, {"loader": "umm"}]}},
+            {"slug": "a", "name": "Ours", "downloads": 9, "latestVersion": None}]},
+        f"{TUF}?offset=0&limit=100": {"hasMore": False, "mods": [
+            {"slug": "big", "name": "Big", "version": "1", "downloadUrl": "https://x/b.zip", "downloadCount": 7},
+            {"slug": "overlayer-tuf", "name": "Overlayer", "version": "1", "downloadUrl": "https://x/o.zip"},
+            {"slug": "../up", "name": "Bad", "version": "1", "downloadUrl": "https://x/u.zip"},
+            {"slug": "gone", "name": "Gone", "version": "1", "downloadUrl": "https://x/g.zip", "deprecatedAfter": "1"}]}}
+    sites, notes = site_mods([{"id": "A", "slug": "a"}], "3.4.0", pages.__getitem__)
+    assert [m["id"] for m in sites] == ["big", "over"] and notes == []
+    assert sites[1]["version"] == sites[1]["versionMelon"] == "2" and sites[1]["urlMelon"].endswith(
+        "/over/download?loader=melonloader&platform=macos&gameVersion=3.4.0")
+    del pages[f"{TUF}?offset=0&limit=100"]
+    sites_up, notes = site_mods([], "3.4.0", pages.__getitem__)
+    assert [m["id"] for m in sites_up] == ["a", "over"] and len(notes) == 1
+    release = {"assets": [{"name": n, "browser_download_url": f"https://github.com/o/r/{n}"}
+                          for n in ("a.dll", "Win.zip", "Mac.zip")]}
+    assert site_file("https://github.com/o/r/releases/tag/v1", lambda url: release).endswith("Mac.zip")
+    assert site_file("https://x/b.zip") == "https://x/b.zip"
+
+    # A result is also kept under what the mod's Info.json says, without touching one already there.
+    with tempfile.TemporaryDirectory() as d:
+        os.mkdir(os.path.join(d, "Mod"))
+        with open(os.path.join(d, "Mod", "Info.json"), "w", encoding="utf-8-sig") as f:
+            f.write('{"Id": "BigMod", "Version": "1.0.0"}')
+        assert on_disk(d) == ("BigMod", "1.0.0")
+        with open(os.path.join(d, "info.json"), "w") as f:
+            f.write("{}")
+        assert on_disk(d) is None
+    results = {"builds": api["builds"], "branches": api["branches"], "mods": {}}
+    compat({"mods": sites[:1]}, results, api, lambda url: dict(res(), onDisk=("BigMod", "1.0.0")))
+    assert set(results["mods"]) == {"big", "BigMod"} and "onDisk" not in results["mods"]["big"]["default"]["1"]
+    assert results["mods"]["BigMod"]["default"]["1.0.0"]["url"] == "https://x/b.zip"
 
 
 if __name__ == "__main__":

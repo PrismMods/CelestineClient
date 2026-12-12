@@ -5,6 +5,9 @@
   which builds each mod release fits. The plain `game-api.json.gz` is never committed: it maps the game's code, which
   7th Beat Games' modding rules keep out of public. The key is in your Keychain as `celestine-game-api`.
 - `mod-compat.json`: written by CI (`.github/scripts/update_mods.py compat`); Celestine Client reads it from the `v3` branch.
+  It covers every mod in mods.json under its id, and every other mod on modlist.org and tuforums.com under its site
+  slug. Each result is also kept under the id and version in the mod's own `Info.json`, which is how the client finds an
+  installed copy. A mod whose link isn't a mod file (a web page, a repo) is skipped and has no entry.
 
 ## Refresh the index after a game update
 
