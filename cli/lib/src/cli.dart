@@ -37,6 +37,7 @@ Commands:
   history                                     List undoable mod changes
   revert <number>                             Undo a change (and later ones)
   pending [apply [--wait|--restart] | clear]  Changes queued while the game ran
+  quit                                        Quit the game
   doctor [--fix]                              Check the installation; --fix repairs it
   failed                                      Mods that failed in the last launch
   report [--note <text>] [--discord <name>]   Send your logs to the developer
@@ -100,6 +101,7 @@ ArgParser _parser() {
     ..addCommand('history', cmd())
     ..addCommand('revert', cmd())
     ..addCommand('pending', cmd(['wait', 'restart']))
+    ..addCommand('quit', cmd())
     ..addCommand('failed', cmd())
     ..addCommand('doctor', cmd(['fix']))
     ..addCommand(
@@ -220,6 +222,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
         usageError('revert needs one change number from `cmm history`.'),
       ),
       'revert' => revert(c, cmd.rest.single),
+      'quit' => quitGame(c),
       'failed' => failed(c),
       'doctor' => doctor(c, fix: cmd['fix'] as bool),
       'report' => report(

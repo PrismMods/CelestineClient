@@ -28,8 +28,10 @@ const STRINGS = {
     cleanedUp: 'Cleaned up after {names}.',
     cleanUpFailed: "Couldn't clean up after {names}.",
     closeGame: 'Close ADOFAI first.',
+    gameStillOpen: 'ADOFAI is still open. It may be asking to save a level: check the game.',
 
     // What the doctor finds
+    docSteamStuck: "Steam got stuck while closing, so the game can't start until Steam is restarted",
     docFiles: '{loader} is missing files: {files}',
     docScript: "{file} isn't allowed to run, so the game won't open",
     docArm64: "{loader} can't run: the game lost its Apple Silicon part. Verify the game files in Steam.",
@@ -169,6 +171,8 @@ const STRINGS = {
     checkupClean: 'No problems found.',
     fix: 'Fix',
     cleanUp: 'Clean up',
+    restartSteam: 'Restart Steam',
+    restartSteamConfirm: 'Steam will be forced to close, then open again. Downloads and other Steam games in progress will be interrupted.',
     steamRestarts: "This changes the game's launch options. If Steam is open, it closes and opens again.",
     reinstall: 'Reinstall',
     uninstall: 'Uninstall',
@@ -210,7 +214,11 @@ const STRINGS = {
     verifySteam: 'Verify in Steam',
 
     // Footer
+    gameOpen: 'Game is running',
     gameRunning: 'Game is running · changes will apply when it closes',
+    quitGame: 'Quit game',
+    forceQuit: 'Force quit',
+    forceQuitConfirm: 'ADOFAI will close at once. Unsaved work, such as a level in the editor, will be lost.',
     applyNow: 'Apply changes now',
     applyConfirm: 'ADOFAI will close, your changes will be applied, and it will start again.',
     catalogUpdated: 'Catalog updated {ago}',
@@ -265,8 +273,10 @@ const STRINGS = {
     cleanedUp: '{names}이(가) 남긴 파일을 정리했습니다.',
     cleanUpFailed: '{names}이(가) 남긴 파일을 정리하지 못했습니다.',
     closeGame: '먼저 ADOFAI를 종료하세요.',
+    gameStillOpen: 'ADOFAI가 아직 열려 있습니다. 레벨 저장 여부를 묻고 있을 수 있으니 게임을 확인하세요.',
 
     // What the doctor finds
+    docSteamStuck: 'Steam이 종료되다가 멈췄습니다. Steam을 다시 시작해야 게임을 열 수 있습니다.',
     docFiles: '{loader}에 누락된 파일이 있습니다: {files}',
     docScript: '{file}에 실행 권한이 없어 게임이 열리지 않습니다',
     docArm64: '{loader}을(를) 실행할 수 없습니다. 게임에서 Apple Silicon용 부분이 사라졌습니다. Steam에서 게임 파일 무결성을 확인하세요.',
@@ -400,6 +410,8 @@ const STRINGS = {
     checkupClean: '문제가 없습니다.',
     fix: '해결',
     cleanUp: '정리',
+    restartSteam: 'Steam 다시 시작',
+    restartSteamConfirm: 'Steam을 강제로 종료한 뒤 다시 엽니다. 진행 중인 다운로드와 실행 중인 다른 Steam 게임이 중단됩니다.',
     steamRestarts: '게임의 실행 옵션을 변경합니다. Steam이 켜져 있으면 종료한 뒤 다시 엽니다.',
     reinstall: '재설치',
     uninstall: '제거',
@@ -440,7 +452,11 @@ const STRINGS = {
     verifyText: '게임 바이너리에 arm64 슬라이스가 없습니다. 이전 v2 Unity Mod Manager 설치로 제거된 것으로 보입니다. 네이티브 로더에는 이 슬라이스가 필요합니다.\n\n"Steam에서 검증"을 눌러 Steam 무결성 검사(속성 → 설치된 파일)를 실행하고, 완료되면 다시 확인을 누르세요.',
     verifySteam: 'Steam에서 검증',
 
+    gameOpen: '게임 실행 중',
     gameRunning: '게임 실행 중 · 게임을 종료하면 변경 사항이 적용됩니다',
+    quitGame: '게임 종료',
+    forceQuit: '강제 종료',
+    forceQuitConfirm: 'ADOFAI가 즉시 종료됩니다. 에디터에서 편집 중인 레벨처럼 저장하지 않은 작업은 사라집니다.',
     applyNow: '지금 변경 사항 적용',
     applyConfirm: 'ADOFAI가 종료되고, 변경 사항이 적용된 뒤 다시 시작됩니다.',
     catalogUpdated: '카탈로그 업데이트: {ago}',

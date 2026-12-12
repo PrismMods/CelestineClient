@@ -34,6 +34,7 @@ const S = {
   slow: false, // Steam was asked, but the game never showed
   job: null, // {id, op, key, lines, progress, subtitle, code}
   notice: null, // a dismissible error line
+  stuck: false, // that line is about the game not quitting, so it offers Force quit
   preview: null, // the migration preview: {method, re, plan, error, move}
   then: null, // the mod install to start once a loader switch succeeds
   panel: null, // that switch's finished panel, kept while the install runs
@@ -108,24 +109,32 @@ window.amm = {
   },
 };
 
-// While the game runs or is starting, re-read the state every 3 s, so Play
-// follows it. Changes queued while ADOFAI runs apply once it closes (R30):
+// While the game runs or is starting, or Steam is closing, re-read the state
+// every 3 s, so Play follows it. Changes queued while ADOFAI runs apply once it closes (R30):
 // once it is seen closed with changes still queued and no job running, apply
 // them. The "Apply now" beside the queue is the fallback.
 const START_LIMIT = 60000; // Steam may need to open and log in first
 let watching = 0;
+let closed = false; // the game was seen closing, and the queue wasn't looked at since
 function gotState(s) {
   const wasRunning = S.state?.gameRunning;
   S.state = s;
-  const queued = s?.pendingCount > 0;
-  if (wasRunning && s && !s.gameRunning && queued && !busy()) {
-    runJob('pendingApply', { restart: false }, 'apply');
+  if (s) closed = !s.gameRunning && (closed || !!wasRunning);
+  if (closed && S.stuck) {
+    S.notice = null;
+    S.stuck = false;
+  }
+  // A job can be running, such as the one that quit the game: its end reads the state again.
+  if (closed && !busy()) {
+    closed = false;
+    if (s.pendingCount > 0) runJob('pendingApply', { restart: false }, 'apply');
   }
   if (s?.gameRunning) {
     S.starting = 0;
     S.slow = false;
   }
-  if (s?.gameRunning || S.starting) {
+  if (s?.steam === 'stuck') S.starting = 0; // Home says why the game won't come
+  if (s?.gameRunning || S.starting || s?.steam) {
     watching ||= setInterval(watch, 3000);
   } else {
     clearInterval(watching);
@@ -148,7 +157,8 @@ function watch() {
     // A redraw takes the focus off a button, so only for news.
     if (JSON.stringify(was) === JSON.stringify(r.data)) return;
     render();
-    if (was?.gameRunning && !r.data.gameRunning && !busy()) refresh(); // what failed to load, say
+    // What failed to load, say, or that Steam is stuck.
+    if (((was?.gameRunning && !r.data.gameRunning) || was?.steam !== r.data.steam) && !busy()) refresh();
   });
 }
 
@@ -218,6 +228,7 @@ const busy = () => S.job != null && S.job.code == null;
 async function runJob(op, args, key) {
   if (busy()) return;
   S.notice = null;
+  S.stuck = false;
   // The job id is the id of the request that starts it.
   S.job = { id: nextId, op, key, lines: [], progress: null, subtitle: '', code: null };
   render();
@@ -262,6 +273,7 @@ function jobEvent(m) {
     if (j.op.startsWith('report')) reportDone(j);
     else if (j.code !== 0) {
       S.notice = j.lines.filter((l) => l.level === 'error').map(lineText).join('\n') || t('failed');
+      S.stuck = j.op === 'quitGame';
     }
   }
 }
@@ -335,7 +347,11 @@ function draw() {
 
   const n = $('#notice');
   n.hidden = !S.notice;
-  if (S.notice) fill(n, h('span', { class: 'grow' }, S.notice), btn(t('dismiss'), () => { S.notice = null; render(); }, 'small', true));
+  if (S.notice) {
+    fill(n, h('span', { class: 'grow' }, S.notice),
+      S.stuck && btn(t('forceQuit'), forceQuit, 'small'),
+      btn(t('dismiss'), () => { S.notice = null; S.stuck = false; render(); }, 'small', true));
+  }
 
   ({ home: drawHome, browse: drawBrowse, installed: drawInstalled, loader: drawLoader })[S.tab]();
   drawFooter();
@@ -457,6 +473,7 @@ function playState() {
   if (busy() && S.job.key === 'play') {
     return { text: t('starting'), off: true, status: n > 0 ? tn('playApplying', n) : t('playStarting') };
   }
+  if (s.steam === 'stuck') return { text: t('play'), off: true, status: '' }; // so does the doctor's row
   if (S.starting) return { text: t('starting'), off: true, status: t('playStarting') };
   if (busy()) return { text: t('play'), off: true, status: t('playBusy') };
   return { text: t('play'), off: false, status: S.slow ? t('playSlow') : n > 0 ? tn('playQueued', n) : '' };
@@ -931,6 +948,14 @@ function remedy(x) {
   const key = 'fix:' + x.key;
   const run = () => runJob('doctorFix', { key: x.key }, key);
   if (x.key === 'docArm64') return h('a', { class: 'btn', href: 'steam://validate/977950' }, t('verifySteam'));
+  if (x.key === 'docSteamStuck') {
+    return slot(key, btn(t('restartSteam'), () => ask({
+      text: t('restartSteamConfirm'),
+      ok: t('restartSteam'),
+      danger: true,
+      onOk: () => runJob('restartSteam', {}, key),
+    })));
+  }
   if (x.key === 'docFiles') {
     return btn(t('reinstall'), () => { openTab('loader'); openPreview(S.state.current); });
   }
@@ -1070,6 +1095,14 @@ function progressPanel(j) {
 
 // ---- Footer ----
 
+// Offered only once the game was asked to quit and stayed open.
+const forceQuit = () => ask({
+  text: t('forceQuitConfirm'),
+  ok: t('forceQuit'),
+  danger: true,
+  onOk: () => runJob('quitGame', { force: true }, 'quit'),
+});
+
 function drawFooter() {
   const s = S.state;
   if (s?.gameRunning) {
@@ -1078,9 +1111,10 @@ function drawFooter() {
       ok: t('applyNow'),
       onOk: () => runJob('pendingApply', { restart: true }, 'apply'),
     });
-    const b = btn(t('applyNow'), apply, 'small');
-    b.disabled ||= S.queue.length === 0;
-    fill($('#foot-left'), h('span', { class: 'ell' }, t('gameRunning')), slot('apply', b));
+    const queued = S.queue.length > 0;
+    fill($('#foot-left'), h('span', { class: 'ell' }, t(queued ? 'gameRunning' : 'gameOpen')),
+      queued && slot('apply', btn(t('applyNow'), apply, 'small')),
+      slot('quit', btn(t('quitGame'), () => runJob('quitGame', {}, 'quit'), 'small')));
   } else {
     fill($('#foot-left'), h('span', { class: 'ell' },
       S.catalogError ? t('catalogNotLoaded')

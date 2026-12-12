@@ -218,6 +218,8 @@ final Map<String, Job> jobs = {
     ),
   ),
   'play': _job(_play),
+  'restartSteam': _job((c, _) => restartSteam(c)),
+  'quitGame': _job((c, a) => quitGame(c, force: _optBool(a, 'force') ?? false)),
   'doctorFix': _job((c, a) => fixOne(c, _str(a, 'key'))),
   'pendingApply': _job(
     (c, a) => pending(c, 'apply', restart: _optBool(a, 'restart') ?? false),

@@ -143,6 +143,8 @@ final Map<String, Query> queries = {
       'loader': f.loader.name,
       'method': c.config.defaultMethod.name,
       'gameRunning': GameProcess.isRunning(),
+      // 'closing' or 'stuck' once Steam was told to quit; the doctor says the rest.
+      'steam': SteamConfig.exiting()?.name,
       'pendingCount': f.found ? PendingQueue.load(f.gamePath).length : 0,
       // The Loader tab's Reinstall, Switch buttons and health line.
       'current': f.found && f.loader != LoaderKind.none

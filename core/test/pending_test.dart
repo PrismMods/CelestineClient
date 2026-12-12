@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:amm_core/amm_core.dart';
@@ -61,6 +62,48 @@ void main() {
     expect(GameProcess.isRunning(), isFalse);
   });
 
+  group('quit', () {
+    tearDown(() => GameProcess.overrideRunning(null));
+    Future<bool> quit({bool force = false}) => GameProcess.quit(
+        force: force, timeout: const Duration(milliseconds: 10));
+
+    test('is done when the game is not running', () async {
+      GameProcess.overrideRunning(false, refuses: true);
+      expect(await quit(), isTrue);
+    });
+
+    test('closes a running game', () async {
+      GameProcess.overrideRunning(true);
+      expect(await quit(), isTrue);
+      expect(GameProcess.isRunning(), isFalse);
+    });
+
+    test('leaves a game that refuses open, until forced', () async {
+      GameProcess.overrideRunning(true, refuses: true);
+      expect(await quit(), isFalse);
+      expect(GameProcess.isRunning(), isTrue);
+      expect(await quit(force: true), isTrue);
+      expect(GameProcess.isRunning(), isFalse);
+    });
+
+    test('sees a game that closes while it waits', () async {
+      GameProcess.overrideRunning(true, refuses: true);
+      Timer(const Duration(milliseconds: 50),
+          () => GameProcess.overrideRunning(false));
+      expect(await GameProcess.quit(timeout: const Duration(seconds: 5)), isTrue);
+    });
+  });
+
+  test('applyWithRestart changes nothing when the game refuses to quit', () async {
+    addTearDown(() => GameProcess.overrideRunning(null));
+    GameProcess.overrideRunning(true, refuses: true);
+    PendingQueue.add(game.path, const PendingOp('upgrade', []));
+    final r = await PendingQueue.applyWithRestart(
+        game.path, (_) async => fail('ran'), timeout: Duration.zero);
+    expect(r, (closed: false, failed: 0, relaunched: false));
+    expect(PendingQueue.load(game.path), hasLength(1));
+  });
+
   test('a corrupt queue reads as empty', () {
     File(p.join(game.path, '.amm', 'pending.json'))
       ..createSync(recursive: true)
@@ -77,6 +120,14 @@ void main() {
     expect(GameProcess.isGameProcess('ADanceOfFireAnd'), isTrue);
     expect(GameProcess.isGameProcess('A Dance of Fire'), isTrue);
     expect(GameProcess.isGameProcess('/usr/bin/steam'), isFalse);
+    expect(
+        GameProcess.isGameProcess('/Users/x/Library/Application Support/Steam/'
+            'steamapps/common/A Dance of Fire and Ice/setup_helper.sh'),
+        isFalse);
+    expect(
+        GameProcess.isGameProcess(
+            '/Applications/Celestine Client.app/Contents/MacOS/CelestineClient'),
+        isFalse);
     expect(GameProcess.isGameProcess(''), isFalse);
   });
 }

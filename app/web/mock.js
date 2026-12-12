@@ -5,7 +5,9 @@
 // game closes after 8 s, so the queued change applies by itself),
 // ?mock=queued (the game is closed and a change is still queued),
 // ?mock=closed (the game is closed and Play starts it), ?mock=stuck (Play
-// asks Steam, but the game never shows),
+// asks Steam, but the game never shows), ?mock=stayopen (the game doesn't
+// quit when asked, so Force quit is offered), ?mock=steam (Steam hung while
+// closing, seen after 5 s),
 // ?mock=umm (native UMM, so PlanetTweaks asks to switch to MelonLoader),
 // ?mock=celestine (the Celestine loader, with mods left in UMMMods/),
 // ?mock=idle (MelonLoader with Celestine's files beside it, started by neither),
@@ -35,7 +37,8 @@
     major: 3,
     loader: fresh ? 'none' : umm ? 'umm' : celestine ? 'celestine' : 'melonLoader',
     method: 'ml',
-    gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle', 'sick'].includes(mode),
+    gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle', 'sick', 'steam'].includes(mode),
+    steam: mode === 'steam' ? 'closing' : null,
     pendingCount: 1,
     current: fresh ? null : umm ? (linux ? 'rosetta' : 'native') : celestine ? 'celestine' : 'ml',
     methods: linux ? ['celestine', 'ml', 'rosetta'] : ['celestine', 'ml', 'native', 'rosetta'],
@@ -63,6 +66,10 @@
       finding('docDuplicateOff', { names: 'Quartz' }, false, false),
     ],
   }[mode] ?? [];
+  if (mode === 'steam') setTimeout(() => {
+    state.steam = 'stuck';
+    doctor = [finding('docSteamStuck', {}, true, false)];
+  }, 5000);
 
   const tuf = (slug) => ({ tufPage: `https://tuforums.com/mods/${slug}` });
   const entry = (slug, name, version, source, summary, extra = {}) => ({
@@ -360,6 +367,17 @@
           if (mode !== 'stuck') setTimeout(() => { state.gameRunning = true; }, 4000);
         };
         break;
+      case 'restartSteam':
+        after = () => { state.steam = null; doctor = []; };
+        break;
+      case 'quitGame':
+        if (mode === 'stayopen' && !a.force) {
+          log('error', 'ADOFAI is still open. It may be asking to save a level: check the game.', 'gameStillOpen');
+          code = 1;
+        } else {
+          after = () => { state.gameRunning = false; };
+        }
+        break;
       case 'pendingApply':
         steps.push({ event: 'progress', label: 'Waiting for ADOFAI to close', fraction: null });
         log('ok', 'install keyviewer');
@@ -399,7 +417,7 @@
 
   const jobs = new Set([
     'doctorFix', 'loaderInstall', 'loaderReinstall', 'loaderUninstall', 'modInstall', 'modUpgrade', 'modRemove',
-    'play', 'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply',
+    'play', 'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply', 'quitGame', 'restartSteam',
   ]);
   let running = false;
 

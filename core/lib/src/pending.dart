@@ -8,20 +8,25 @@ import 'platform/steam_config.dart';
 /// starting it.
 class GameProcess {
   static bool? _override;
+  static bool _refuses = false;
 
   static const _exe = 'A Dance of Fire and Ice.exe';
-  static const _bundleId = 'com.7thbeat.adofai';
 
   /// Fixes the answer (for tests), so [quit] and [launch] flip it instead of
-  /// touching the real game; null goes back to asking the system.
-  static void overrideRunning(bool? running) => _override = running;
+  /// touching the real game; null goes back to asking the system. With
+  /// [refuses] the game stays open until [quit] forces it.
+  static void overrideRunning(bool? running, {bool refuses = false}) {
+    _override = running;
+    _refuses = refuses;
+  }
 
   static bool isRunning() {
     if (_override case final o?) return o;
     try {
       if (Platform.isWindows) {
         final r = Process.runSync(
-            'tasklist', ['/FI', 'IMAGENAME eq $_exe', '/NH']);
+            // The default table cuts names to 25 characters, short of this one.
+            'tasklist', ['/FI', 'IMAGENAME eq $_exe', '/NH', '/FO', 'CSV']);
         return (r.stdout as String).contains(_exe);
       }
       return _pids().isNotEmpty;
@@ -42,24 +47,37 @@ class GameProcess {
   }
 
   /// Asks the game to quit the way closing its window would, so it and its
-  /// mods save their settings, and waits for it to exit. Never forces it: a
-  /// level editor with unsaved work may be asking to save. True once the
-  /// game isn't running.
-  static Future<bool> quit({Duration timeout = const Duration(seconds: 30)}) async {
+  /// mods save their settings, and waits for it to exit. It may refuse: a
+  /// level editor with unsaved work asks to save. True once the game isn't
+  /// running. [force] ends it at once, losing unsaved work: only for someone
+  /// who was told so and chose it.
+  static Future<bool> quit({
+    Duration timeout = const Duration(seconds: 30),
+    bool force = false,
+  }) async {
     if (!isRunning()) return true;
-    if (_override != null) {
-      _override = false;
-      return true;
-    }
     try {
-      if (Platform.isMacOS) {
-        await Process.run('osascript', [
-          '-e',
-          'if application id "$_bundleId" is running then '
-              'tell application id "$_bundleId" to quit',
-        ]);
+      if (_override != null) {
+        if (force || !_refuses) _override = false;
       } else if (Platform.isWindows) {
-        await Process.run('taskkill', ['/IM', _exe]);
+        await Process.run('taskkill', [if (force) '/F', '/IM', _exe]);
+      } else if (force) {
+        for (final pid in _pids()) {
+          Process.killPid(pid, ProcessSignal.sigkill);
+        }
+      } else if (Platform.isMacOS) {
+        // The same quit event as `tell application … to quit`, but to this
+        // process only, without macOS asking for permission to control the
+        // game, and without waiting for its answer.
+        for (final pid in _pids()) {
+          await Process.run('osascript', [
+            '-l',
+            'JavaScript',
+            '-e',
+            r"ObjC.import('AppKit'); $.NSRunningApplication"
+                '.runningApplicationWithProcessIdentifier($pid).terminate',
+          ]);
+        }
       } else {
         // ponytail: SIGTERM quits the native Linux build cleanly; under Proton
         // Wine may end the game without its quit handlers. No better signal.
@@ -69,11 +87,11 @@ class GameProcess {
       }
     } catch (_) {}
     final end = DateTime.now().add(timeout);
-    while (DateTime.now().isBefore(end)) {
-      if (!isRunning()) return true;
+    while (isRunning()) {
+      if (!DateTime.now().isBefore(end)) return false;
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
-    return false;
+    return true;
   }
 
   /// Starts the game through Steam, so its launch options apply. False when

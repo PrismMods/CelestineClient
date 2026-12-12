@@ -3,6 +3,7 @@ import 'package:amm_core/amm_core.dart';
 import 'context.dart';
 import 'loader_commands.dart' show gameFound;
 import 'mod_commands.dart';
+import 'msg.dart';
 
 /// When the game is running, queues [op] instead and says so; true when it
 /// did. Changing mods under a running game can be undone by the game saving
@@ -118,4 +119,24 @@ Future<int> pending(
       c.out.line('Unknown pending command "$sub". Use apply or clear.');
       return 2;
   }
+}
+
+/// `cmm quit`, and the app's Quit game. [force] is the app's Force quit, after
+/// its warning that unsaved work is lost.
+Future<int> quitGame(
+  Ctx c, {
+  bool force = false,
+  Duration timeout = const Duration(seconds: 30),
+}) async {
+  if (!GameProcess.isRunning()) {
+    c.out.line("ADOFAI isn't running.");
+    return 0;
+  }
+  c.out.line('Quitting ADOFAI…');
+  if (await GameProcess.quit(force: force, timeout: timeout)) {
+    c.out.log(LogLevel.ok, 'ADOFAI closed.');
+    return 0;
+  }
+  c.out.say(LogLevel.error, Msg.gameStillOpen);
+  return 1;
 }

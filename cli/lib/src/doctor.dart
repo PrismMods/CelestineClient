@@ -24,8 +24,8 @@ class Finding {
 /// A change this old that is still open was cut off, not under way.
 const _stuckAfter = Duration(minutes: 10);
 
-/// Checks the loader, how Steam starts it and where the mods are. Reads the
-/// disk only; worst first.
+/// Checks Steam, the loader, how Steam starts it and where the mods are.
+/// Changes nothing; worst first.
 List<Finding> examine(GameFacts f) {
   if (!f.found) return const [];
   final m = currentMethod(f);
@@ -42,6 +42,9 @@ List<Finding> examine(GameFacts f) {
   ).where((t) => t.status != TxStatus.reverted).toList();
   final (twice, offToo) = _duplicates(f);
   return [
+    // No fix here, so `--fix` never kills Steam: see [restartSteam].
+    if (SteamConfig.exiting() == SteamExit.stuck)
+      const Finding(Msg.docSteamStuck, {}),
     if (missing.isNotEmpty)
       Finding(Msg.docFiles, {
         'loader': name,
@@ -164,7 +167,7 @@ Future<int> doctor(Ctx c, {bool fix = false}) async {
 
   show();
   if (fix && found.any((x) => x.fix != null)) {
-    if (_gameRuns(c)) return 1;
+    if (gameRuns(c)) return 1;
     // One may settle another, so each is looked up again before its turn.
     for (final msg in {for (final x in found) if (x.fix != null) x.msg}) {
       final now = examine(await c.facts()).where((x) => x.msg == msg).firstOrNull;
@@ -189,11 +192,15 @@ Future<int> fixOne(Ctx c, String key) async {
   if (!gameFound(c, f)) return 1;
   final fix = examine(f).where((x) => x.msg.name == key).firstOrNull?.fix;
   if (fix == null) return 0; // gone already
-  return _gameRuns(c) ? 1 : fix(c);
+  return gameRuns(c) ? 1 : fix(c);
 }
 
-bool _gameRuns(Ctx c) {
-  if (!GameProcess.isRunning()) return false;
-  c.out.say(LogLevel.error, Msg.closeGame);
-  return true;
+/// The app's Restart Steam, after its warning: force-quits a stuck Steam and
+/// opens it again. Leaves one that closed or works again alone.
+Future<int> restartSteam(Ctx c) async {
+  if (gameRuns(c)) return 1;
+  if (SteamConfig.exiting() != SteamExit.stuck) return 0;
+  if (await SteamConfig.restartStuck()) return 0;
+  c.out.say(LogLevel.error, Msg.quitSteam);
+  return 1;
 }
