@@ -295,6 +295,12 @@ Future<int> _runLoaderScript(
 
 /// Removes [from], when there is one, then installs [to].
 Future<int> _swap(Ctx c, GameFacts f, Method? from, Method to) async {
+  final code = await _replace(c, f, from, to);
+  if (code == 0) c.out.say(LogLevel.info, Msg.modsCanCrash);
+  return code;
+}
+
+Future<int> _replace(Ctx c, GameFacts f, Method? from, Method to) async {
   if (to == Method.celestine) return _installCelestine(c, f, from);
   if (from != null) {
     final code = await _uninstallCurrent(c, f, from, next: to);
