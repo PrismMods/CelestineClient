@@ -329,7 +329,7 @@ function draw() {
   drawReport();
   drawModal();
 
-  $('#fatal').hidden = S.fatal == null;
+  show($('#fatal'), S.fatal != null);
   if (S.fatal != null) {
     fill($('#fatal'), h('div', { class: 'dialog' },
       h('p', {}, t('backendStopped', { code: S.fatal })),
@@ -341,6 +341,7 @@ function draw() {
 
 function openTab(tab) {
   S.tab = tab;
+  motion();
   S.card = null;
   render();
 }
@@ -350,6 +351,94 @@ function playState() {
   const s = S.state;
   const n = S.queue.length;
   if (!s) return { text: t('play'), off: true, status: S.stateError ?? t('loading') };
+// ---- Motion ----
+
+// The motion of Celestine's in-game menu, with its lengths and distances. Every redraw rebuilds what it shows, so this
+// compares what is on the page with the last draw and moves only what changed; a redraw meanwhile carries a move on.
+
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const OUT = 'cubic-bezier(.33, 1, .68, 1)';
+const REST = { opacity: 1, transform: 'none' };
+const last = {}; // key: the value the last draw showed, and the move its change started
+
+// Moves [el] when [value] isn't what the last draw showed for [key]. [frames] gets the old value; null: no move.
+function change(key, value, el, ms, frames, easing = OUT) {
+  const now = performance.now();
+  const was = last[key];
+  if (!was || was.value !== value) last[key] = { value, at: now, frames: was ? frames(was.value) : null };
+  const { at, frames: f } = last[key];
+  if (el && f && !still.matches && now - at < ms) el.animate(f, { duration: ms, easing }).currentTime = now - at;
+}
+
+const depth = () => ['home', 'browse', 'installed', 'loader'].indexOf(S.tab)
+  + (S.tab !== 'loader' ? 0 : S.panel || S.job?.op.startsWith('loader') ? 0.2 : S.preview ? 0.1 : 0);
+
+let openCard = null;
+function motion() {
+  // Another page slides in from the side it lies on.
+  change('page', depth(), $('#' + S.tab), 150,
+    (was) => [{ opacity: 0, transform: `translateX(${depth() > was ? 12 : -12}px)` }, REST]);
+
+  // A switch's dot fills or empties. Two copies of a mod share a name, so count them.
+  const seen = {};
+  for (const row of document.querySelectorAll('#installed [role="switch"]')) {
+    const name = row.getAttribute('aria-label');
+    const n = seen[name] = (seen[name] ?? 0) + 1;
+    const on = { backgroundColor: 'var(--acc-fill)', borderColor: 'var(--acc-fill)' };
+    const off = { backgroundColor: 'transparent', borderColor: 'var(--dim)' };
+    const isOn = row.getAttribute('aria-checked') === 'true';
+    change(`switch ${n} ${name}`, isOn, row.querySelector('.dot'), 120, () => (isOn ? [off, on] : [on, off]), 'ease-in-out');
+  }
+
+  // A card drops out of its row, and fades away.
+  const card = $('.card');
+  change('card', card && S.card, card, 150,
+    () => card && [{ opacity: 0, transform: `translateY(${card.dataset.up ? 6 : -6}px)` }, REST]);
+  if (!card && openCard?.tab === S.tab && !still.matches) {
+    const { el } = openCard;
+    el.inert = true;
+    $(`#${S.tab} .list`)?.append(el);
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: OUT, fill: 'forwards' });
+    setTimeout(() => el.remove(), 150);
+  }
+  openCard = card && { el: card, tab: S.tab };
+
+  // Progress glides to its next value instead of jumping; a new job's starts empty.
+  const f = busy() ? S.job.progress?.fraction ?? 0 : null;
+  for (const bar of document.querySelectorAll('.meter > span')) {
+    change('meter', f, bar, 250, (was) => f != null && [{ width: `${(was ?? 0) * 100}%` }, { width: `${f * 100}%` }]);
+  }
+  if (f == null) last.meter = { value: null };
+}
+
+// Shows or hides a dialog's overlay: the dialog rises a little into place, and sinks as it goes. Hidden by a timer, as
+// a covered window's moves may never finish.
+const closing = new Map(); // overlay: its timer
+function show(el, on) {
+  const dialog = () => el.querySelector('.dialog');
+  const low = `translateY(${Math.round(innerHeight * 0.04)}px)`;
+  if (on) {
+    if (!el.hidden && !el.inert) return;
+    clearTimeout(closing.get(el));
+    for (const a of el.getAnimations({ subtree: true })) a.cancel();
+    el.hidden = el.inert = false;
+    if (still.matches) return;
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: OUT });
+    // Once the dialog is filled in.
+    queueMicrotask(() => dialog()?.animate([{ transform: low }, { transform: 'none' }], { duration: 220, easing: OUT }));
+  } else if (!el.hidden && !el.inert) {
+    el.inert = true;
+    if (still.matches) { el.hidden = true; return; }
+    const end = { duration: 160, easing: OUT, fill: 'forwards' };
+    dialog()?.animate([{ transform: 'none' }, { transform: low }], end);
+    el.animate([{ opacity: 1 }, { opacity: 0 }], end);
+    closing.set(el, setTimeout(() => {
+      el.hidden = true;
+      for (const a of el.getAnimations({ subtree: true })) a.cancel();
+    }, 160));
+  }
+}
+
   if (!s.found) return { text: t('play'), off: true, status: '' }; // the row below says why
   if (s.gameRunning) return { text: t('playing'), off: true, status: t('playRunning') };
   if (busy() && S.job.key === 'play') {
@@ -593,6 +682,7 @@ function notFound(s) {
 }
 
 // What failed in the last launch; a mod turned off since is no longer a problem.
+  if (up) c.dataset.up = 'true';
 function loadProblems() {
   const off = S.installed?.off ?? [];
   const names = new Set(off.flatMap((a) => [a.name, a.slug]).filter(Boolean).map((x) => x.toLowerCase()));
@@ -1014,7 +1104,7 @@ function reportDone(j) {
 
 function drawReport() {
   const R = S.report;
-  $('#report').hidden = !R;
+  show($('#report'), !!R);
   if (!R) return;
   const close = btn(t('close'), () => { S.report = null; render(); }, '', true);
   const send = btn(t('send'), () => runJob('reportSend', reportArgs(), 'report'), 'pri');
@@ -1052,7 +1142,7 @@ function drawReport() {
 function drawModal() {
   const c = S.confirm;
   const m = $('#modal');
-  m.hidden = !c;
+  show(m, !!c);
   if (!c) return;
   const close = () => { S.confirm = null; render(); };
   const ok = () => {
@@ -1126,3 +1216,10 @@ if (new URLSearchParams(location.search).has('mock')) {
 } else {
   start();
 }
+  // What a foldout holds fades in as it opens.
+  document.addEventListener('click', (ev) => {
+    const d = ev.target.closest('summary')?.parentElement;
+    if (d && !still.matches) requestAnimationFrame(() => {
+      if (d.open) for (const el of [...d.children].slice(1)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: OUT });
+    });
+  });
