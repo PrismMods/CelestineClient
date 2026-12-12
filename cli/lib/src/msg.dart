@@ -39,7 +39,12 @@ enum Msg {
   docOther("{loader} can't load these mods: {names}"),
   docOpen('This change stopped halfway: {name}'),
   docLeftovers('{names} left files in the game folder. They do no harm.'),
-  launchFailed("Couldn't open Steam. Start the game from Steam.");
+  launchFailed("Couldn't open Steam. Start the game from Steam."),
+  modsCanCrash(
+    'Mods and mod loaders can crash the game or make it unstable. After the '
+    'game updates, uninstall the loader, then install it again once your mods '
+    'support the new version.',
+  );
 
   const Msg(this.template);
   final String template;

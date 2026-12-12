@@ -65,6 +65,12 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/u
 
 전송하기 전에 홈 폴더, 사용자 이름, Steam ID는 가려집니다. 보내기를 누르기 전에 "보낼 내용"에서 모든 내용을 확인할 수 있습니다. 전송에 실패하면 "보고서를 파일로 저장"으로 파일로 보관해 다른 방법으로 전달할 수 있습니다.
 
+## 알아 두세요
+
+- **비공식 프로젝트.** Celestine Client 프로젝트는 7th Beat Games가 만들지 않았으며, 제휴 관계도 없습니다.
+- **안정성.** 모드와 모드 로더는 게임을 튕기게 하거나 불안정하게 만들 수 있습니다. 게임이 업데이트되면 모드 로더를 제거하고, 사용하는 모드가 새 버전을 지원할 때 다시 설치하세요.
+- **AI 사용 비중 높음(Major AI use).** 이 프로젝트의 코드, 문구, 그래픽 상당 부분을 AI 도구로 작성했습니다. 방향 결정, 검토, 테스트는 사람이 합니다.
+
 ## 요구 사항
 
 - macOS 12 이상 (Apple Silicon 및 Intel), 기본 경로(`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)에 설치된 Steam 버전 ADOFAI

@@ -774,7 +774,15 @@ function drawLoader() {
   if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
   if (!s.found) return fill(el, notFound(s));
   if (S.preview) return fill(el, previewPanel(S.preview));
-  fill(el, s.loader === 'none' ? firstRun(s) : currentLoader(s), checkup(s), gameBox(s), switchLoader(s));
+  fill(el, s.loader === 'none' ? firstRun(s) : currentLoader(s), checkup(s), gameBox(s), switchLoader(s), goodToKnow());
+}
+
+// What 7th Beat Games' modding rules ask mod tools to tell players.
+function goodToKnow() {
+  return [
+    label(t('goodToKnow')),
+    h('div', { class: 'box dim' }, ['modsCanCrash', 'unofficial'].map((k) => h('div', {}, t(k)))),
+  ];
 }
 
 function currentLoader(s) {

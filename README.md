@@ -65,6 +65,12 @@ The Report button ("Report a problem") sends:
 
 Before sending, it hides your home folder, your user name, and Steam IDs. You can see everything in "What will be sent" before you press Send. If sending fails, "Save report as file" keeps it as a file you can share another way.
 
+## Good to know
+
+- **Unofficial.** Celestine Client isn't made by or affiliated with 7th Beat Games.
+- **Stability.** Mods and mod loaders can crash the game or make it unstable. After the game updates, uninstall your mod loader, then install it again once your mods support the new version.
+- **Major AI use.** AI tools wrote much of this project's code, text and graphics. People direct, review and test the work.
+
 ## Requirements
 
 - macOS 12 or newer (Apple Silicon and Intel), with a Steam install of ADOFAI at the default path (`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)

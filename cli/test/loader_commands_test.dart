@@ -99,6 +99,7 @@ void main() {
     expect(await install(c), 0);
     expect(env.calls, [inst(Method.native)]);
     expect(record().method, Method.native);
+    expect(env.sink.toString(), contains(Msg.modsCanCrash.template));
   });
 
   test('install ml offers to move UMM mods and updates record paths', () async {
@@ -281,6 +282,7 @@ void main() {
     env.scriptExit = 1;
     expect(await install(env.ctx(), method: Method.ml), 1);
     expect(env.sink.toString(), contains('Install failed.'));
+    expect(env.sink.toString(), isNot(contains(Msg.modsCanCrash.template)));
     expect(File('${env.game.path}/.amm/installed.json').existsSync(), isFalse);
   });
 
