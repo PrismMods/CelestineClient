@@ -533,8 +533,8 @@ Future<void> applyLaunchOptions(Ctx c, GameFacts f, Method m) async {
   }
 }
 
-/// Launch options (ml, Celestine), the offer to move mods between `Mods/` and
-/// `UMMMods/`, and the record update.
+/// Launch options (ml, Celestine), moving mods between `Mods/` and `UMMMods/`,
+/// and the record update.
 Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
   await applyLaunchOptions(c, f, m);
   final mv = offerMove(c, f, m);
@@ -546,8 +546,9 @@ Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
     ..save(f.gamePath);
 }
 
-/// Offers to move the mods [m] doesn't see to the folder it reads, the same
-/// list the plan showed; clashes stay put rather than overwrite.
+/// Moves the mods [m] doesn't see to the folder it reads, the same list the
+/// plan showed; clashes stay put rather than overwrite. MelonLoader runs no UMM
+/// mod from `Mods/`, so it doesn't ask; the others do.
 ModMove offerMove(Ctx c, GameFacts f, Method m) {
   final mv = ModMove.forLoader(f.gamePath, m);
   for (final n in mv.clashes) {
@@ -557,10 +558,10 @@ ModMove offerMove(Ctx c, GameFacts f, Method m) {
     );
   }
   if (mv.names.isEmpty) return mv;
-  final question = m == Method.ml
-      ? 'Move ${mv.names.length} UMM mod(s) from Mods/ to UMMMods/ so UMMBridge loads them?'
-      : 'Move ${mv.names.length} mod(s) from UMMMods/ back to Mods/?';
-  if (!(c.moveMods ?? c.out.confirm(question, yes: c.yes))) return mv;
+  final question = 'Move ${mv.names.length} mod(s) from UMMMods/ back to Mods/?';
+  if (m != Method.ml && !(c.moveMods ?? c.out.confirm(question, yes: c.yes))) {
+    return mv;
+  }
   // Loaded first: loading drops mods whose files are gone.
   final record = AmmRecord.load(f.gamePath);
   final moved = ModStore.moveMods(

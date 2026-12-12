@@ -422,7 +422,7 @@ final Map<String, Query> queries = {
     return {
       'steps': plan.steps,
       'warnings': plan.warnings,
-      if (plan.mods.names.isNotEmpty)
+      if (plan.mods.names.isNotEmpty && to != Method.ml)
         'moveChoice': {
           'from': plan.mods.from,
           'to': plan.mods.to,

@@ -162,6 +162,7 @@ void main() {
       ..writeAsStringSync('{}');
     Directory('$g/UMMMods/B').createSync(recursive: true);
     File('$g/Mods/.DS_Store').createSync();
+    File('$g/Mods/M.dll').createSync();
     final f = env.facts(loader: LoaderKind.umm);
     expect(
       await reinstall(env.ctx(facts: f), method: Method.ml, dryRun: true),
@@ -172,7 +173,8 @@ void main() {
     expect(s, contains('1. Uninstall Unity Mod Manager (native)'));
     expect(s, contains('2. Install MelonLoader (ml)'));
     expect(s, contains('"$g/setup_helper.sh" %command%'));
-    expect(s, contains('4. Offer to move 1 mod(s) from Mods/ to UMMMods/: A'));
+    expect(s, contains('4. Move UMM mods from Mods/ to UMMMods/: A'));
+    expect(s, contains('5. Keep MelonLoader mods in Mods/: M.dll'));
     expect(s, contains('Left in Mods/, since UMMMods/ has them too: B'));
     expect(s, contains('Nothing changed (--dry-run).'));
     expect(Directory('$g/Mods/A').existsSync(), isTrue);

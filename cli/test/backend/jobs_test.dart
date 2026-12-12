@@ -237,14 +237,14 @@ void main() {
     expect(keys, isNot(contains('launchOptionsManual')));
   });
 
-  test('moveMods false leaves UMM mods in Mods/', () async {
-    File('$game/Mods/A/Info.json')
+  test('moveMods false leaves UMM mods in UMMMods/', () async {
+    File('$game/UMMMods/A/Info.json')
       ..createSync(recursive: true)
       ..writeAsStringSync(jsonEncode({'DisplayName': 'A'}));
-    final o = await run('loaderReinstall', {'method': 'ml', 'moveMods': false});
+    final o = await run('loaderReinstall', {'method': 'native', 'moveMods': false});
     expect(o.last, containsPair('code', 0));
-    expect(Directory('$game/Mods/A').existsSync(), isTrue);
-    expect(Directory('$game/UMMMods/A').existsSync(), isFalse);
+    expect(Directory('$game/UMMMods/A').existsSync(), isTrue);
+    expect(Directory('$game/Mods/A').existsSync(), isFalse);
   });
 
   test('doctorFix repairs the one finding it names', () async {
@@ -259,12 +259,15 @@ void main() {
     expect(Directory('$game/MelonLoader').existsSync(), isTrue);
   });
 
-  test('moveMods true moves them', () async {
+  test('installing MelonLoader moves UMM mods without asking, and keeps MelonLoader ones', () async {
     File('$game/Mods/A/Info.json')
       ..createSync(recursive: true)
       ..writeAsStringSync(jsonEncode({'DisplayName': 'A'}));
-    await run('loaderReinstall', {'method': 'ml', 'moveMods': true});
+    File('$game/Mods/M.dll').createSync();
+    await run('loaderReinstall', {'method': 'ml'});
     expect(Directory('$game/UMMMods/A').existsSync(), isTrue);
+    expect(Directory('$game/Mods/A').existsSync(), isFalse);
+    expect(File('$game/Mods/M.dll').existsSync(), isTrue);
   });
 
   test('a missing or mistyped argument logs an error and is not 0', () async {
