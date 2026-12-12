@@ -122,12 +122,14 @@ Advice adviceFor(ModCompat c, CompatResult r, InstalledBuild b) {
   if (r.recommended == null) return const NoAdvice();
   final now = c.builds.indexWhere((x) => x.id == b.buildId);
   if (now < 0) return const NoAdvice(); // the game updated after the last index run
-  if (r.fitsBuild(now)) return const Fits();
+  // The recommended build fits by definition: a hand-written one in mods.json may name a build the scan didn't fit.
+  bool fits(int i) => r.fitsBuild(i) || c.builds[i].id == r.recommended;
+  if (fits(now)) return const Fits();
   // Public first: it's the branch every player can switch to.
   final names = c.branches.keys.toList()..sort((a, b) => a == 'public' ? -1 : b == 'public' ? 1 : a.compareTo(b));
   for (final name in names) {
     final i = c.builds.indexWhere((x) => x.id == c.branches[name]);
-    if (name != b.branch && i >= 0 && r.fitsBuild(i)) return SwitchBranch(name, c.builds[i]);
+    if (name != b.branch && i >= 0 && fits(i)) return SwitchBranch(name, c.builds[i]);
   }
   final rec = c.builds.where((x) => x.id == r.recommended);
   return rec.isEmpty ? const NoAdvice() : WaitForUpdate(rec.first);
