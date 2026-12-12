@@ -142,13 +142,19 @@ class TufClient {
     return null;
   }
 
-  /// The `.zip` among a release's file [names] to install on [platform]:
-  /// the first naming it (mac/osx, or linux), else the first zip.
-  static String? pickZip(Iterable<String> names, String platform) {
-    final zips = [
+  /// The `.zip` among a release's file [names] to install on [platform]: of
+  /// those marked for the installed major game version (`v2` or `v3`), or of
+  /// all when none is, the first naming the platform (mac/osx, or linux),
+  /// else the first.
+  static String? pickZip(Iterable<String> names, String platform, {required bool isV2}) {
+    var zips = [
       for (final n in names)
         if (n.toLowerCase().endsWith('.zip')) n
     ];
+    // Not `v3.1`, which is the mod's own version.
+    final mark = RegExp('(?<![a-z0-9])v${isV2 ? 2 : 3}(?!\\.?[0-9])', caseSensitive: false);
+    final marked = zips.where(mark.hasMatch).toList();
+    if (marked.isNotEmpty) zips = marked;
     final words = platform == 'macos' ? const ['mac', 'osx'] : [platform];
     return zips
             .where((n) => words.any(n.toLowerCase().contains))
