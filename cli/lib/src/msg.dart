@@ -23,6 +23,13 @@ enum Msg {
   cleanedUp('Cleaned up after {names}.'),
   cleanUpFailed("Couldn't clean up after {names}."),
   closeGame('Close ADOFAI first.'),
+  gameStillOpen(
+    'ADOFAI is still open. It may be asking to save a level: check the game.',
+  ),
+  docSteamStuck(
+    "Steam got stuck while closing, so the game can't start until Steam is "
+    'restarted',
+  ),
   docFiles('{loader} is missing files: {files}'),
   docScript("{file} isn't allowed to run, so the game won't open"),
   docArm64(

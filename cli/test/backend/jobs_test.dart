@@ -381,6 +381,18 @@ void main() {
       expect(ModStore.scanArchived(), hasLength(1));
     });
 
+    test('quitGame quits, and forces only when asked to', () async {
+      GameProcess.overrideRunning(true);
+      expect((await run('quitGame', {})).last['code'], 0);
+      expect(GameProcess.isRunning(), isFalse);
+
+      GameProcess.overrideRunning(true, refuses: true);
+      expect((await run('quitGame', {'force': 'yes'})).last['code'], 2);
+      expect(GameProcess.isRunning(), isTrue);
+      expect((await run('quitGame', {'force': true})).last['code'], 0);
+      expect(GameProcess.isRunning(), isFalse);
+    });
+
     group('play', () {
       test('starts the game', () async {
         expect((await run('play', {})).last['code'], 0);

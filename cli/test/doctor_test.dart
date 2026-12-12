@@ -171,4 +171,22 @@ void main() {
     expect(found()[Msg.docDuplicate], {'names': 'PrismLib'});
     expect(examine(facts()).firstWhere((x) => x.msg == Msg.docDuplicate).problem, isTrue);
   });
+
+  test('a stuck Steam is found, and only restartSteam restarts it', () async {
+    final c = env.ctx(facts: env.facts(loader: LoaderKind.umm));
+    hangSteam(env);
+    expect(await doctor(c, fix: true), 1);
+    expect(env.sink.toString(), contains('Steam got stuck while closing'));
+    expect(await fixOne(c, Msg.docSteamStuck.name), 0);
+    expect(SteamConfig.exiting(), SteamExit.stuck);
+
+    GameProcess.overrideRunning(true);
+    expect(await restartSteam(c), 1);
+    GameProcess.overrideRunning(false);
+    expect(SteamConfig.exiting(), SteamExit.stuck);
+
+    expect(await restartSteam(c), 0);
+    expect(SteamConfig.exiting(), isNull);
+    expect(await restartSteam(c), 0); // nothing left to do
+  });
 }

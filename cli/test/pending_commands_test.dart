@@ -106,6 +106,30 @@ void main() {
     expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isFalse);
   });
 
+  group('quit', () {
+    test('says so when the game is not running', () async {
+      expect(await quitGame(ctx()), 0);
+      expect(env.sink.toString(), contains("ADOFAI isn't running"));
+    });
+
+    test('closes the game and leaves the queue for later', () async {
+      GameProcess.overrideRunning(true);
+      await remove(ctx(), ['foo']);
+      expect(await quitGame(ctx()), 0);
+      expect(GameProcess.isRunning(), isFalse);
+      expect(PendingQueue.load(game), hasLength(1));
+    });
+
+    test('a game that refuses stays open until forced', () async {
+      GameProcess.overrideRunning(true, refuses: true);
+      expect(await quitGame(ctx(), timeout: Duration.zero), 1);
+      expect(env.sink.toString(), contains('ADOFAI is still open'));
+      expect(GameProcess.isRunning(), isTrue);
+      expect(await quitGame(ctx(), force: true), 0);
+      expect(GameProcess.isRunning(), isFalse);
+    });
+  });
+
   test('clear empties the queue', () async {
     PendingQueue.add(game, const PendingOp('upgrade', []));
     expect(await pending(ctx(), 'clear'), 0);

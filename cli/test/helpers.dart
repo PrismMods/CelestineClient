@@ -79,6 +79,21 @@ class TestEnv {
   );
 }
 
+/// Makes Steam look hung: told to quit and logged off long ago, yet running.
+void hangSteam(TestEnv env) {
+  final past = DateTime(2026, 12, 1, 12, 5);
+  for (final (name, text) in [
+    ('console_log', '[2026-12-01 12:00:00] ExecuteSteamURL: "steam://exit"'),
+    ('connection_log', '[2026-12-01 12:00:02] [Logged Off, 0, 0] [U:1:1] x'),
+  ]) {
+    File('${env.tmp.path}/steam/logs/$name.txt')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('$text\n')
+      ..setLastModifiedSync(past);
+  }
+  SteamConfig.overrideRunning(true, started: DateTime(2026, 12));
+}
+
 TestEnv testEnv() {
   final env = TestEnv._(Directory.systemTemp.createTempSync('amm_cli'));
   GamePaths.overrideGamePath(env.game.path);

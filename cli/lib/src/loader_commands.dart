@@ -40,6 +40,13 @@ bool gameFound(Ctx c, GameFacts f) {
   return f.found;
 }
 
+/// Says to close the game first; true while it runs.
+bool gameRuns(Ctx c) {
+  if (!GameProcess.isRunning()) return false;
+  c.out.say(LogLevel.error, Msg.closeGame);
+  return true;
+}
+
 /// [f]'s load problems, from the loader that runs: Celestine writes its own
 /// report, the others only logs.
 LoadReport loadReport(GameFacts f) => f.loader == LoaderKind.celestine
@@ -295,6 +302,7 @@ Future<int> _runLoaderScript(
 
 /// Removes [from], when there is one, then installs [to].
 Future<int> _swap(Ctx c, GameFacts f, Method? from, Method to) async {
+  if (gameRuns(c)) return 1;
   final code = await _replace(c, f, from, to);
   if (code == 0) c.out.say(LogLevel.info, Msg.modsCanCrash);
   return code;
@@ -427,6 +435,7 @@ Future<int> _uninstallCurrent(
   Method current, {
   Method? next,
 }) async {
+  if (gameRuns(c)) return 1;
   if (current == Method.celestine) {
     try {
       CelestineLoader.uninstall(f.gamePath);
@@ -467,6 +476,7 @@ Future<SteamLaunchOptionsOutcome?> _editLaunchOptions(
 ) async {
   final running = SteamConfig.isSteamRunning();
   if (running) {
+    if (gameRuns(c)) return null;
     if (!c.out.confirm(
       'Steam has to close to save the launch options. Close and reopen it now?',
       yes: c.yes,

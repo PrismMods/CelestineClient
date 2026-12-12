@@ -265,6 +265,23 @@ void main() {
     },
   );
 
+  test('loader changes wait for the game to close, and so does Steam', () async {
+    SteamConfig.overrideRunning(true);
+    GameProcess.overrideRunning(true);
+    final ml = env.facts(loader: LoaderKind.melonLoader);
+    expect(await install(env.ctx(), method: Method.ml), 1);
+    expect(await reinstall(env.ctx(facts: ml)), 1);
+    expect(await reinstall(env.ctx(facts: ml), method: Method.native), 1);
+    expect(await uninstall(env.ctx(facts: ml)), 1);
+    expect(env.calls, isEmpty);
+    File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+        .createSync(recursive: true);
+    await applyLaunchOptions(env.ctx(), ml, Method.ml);
+    expect(env.sink.toString(), contains('Close ADOFAI first.'));
+    expect(env.sink.toString(), isNot(contains('Closing Steam')));
+    expect(SteamConfig.isSteamRunning(), isTrue);
+  });
+
   test('install ml leaves the config alone when Steam may not close', () async {
     final cfg = File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
       ..createSync(recursive: true)
