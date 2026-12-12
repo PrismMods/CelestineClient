@@ -1011,6 +1011,7 @@ function loaderSettings(s) {
     label(t('loaderSettings')),
     h('div', { class: 'list' },
       toggle('openOnStart', 'openOnStart', 'openOnStartNote'),
+      toggle('loadingScreen', 'loadingScreen', 'loadingScreenNote'),
       toggle('detailedLoading', 'detailedLoading', 'detailedLoadingNote'),
       h('div', { class: 'row' },
         h('label', { class: 'grow', for: 'animation-speed' }, t('animationSpeed'), dim(t('animationSpeedNote'))),
