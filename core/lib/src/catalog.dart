@@ -57,6 +57,9 @@ class CatalogEntry {
   String? get author => theirs?.author ?? tufOnly?.author;
   int? get downloads => theirs?.downloads ?? tufOnly?.downloads;
 
+  /// When its latest version came out, ISO 8601; null when no site says.
+  String? get updated => theirs?.updated ?? tuf?.updated;
+
   /// modlist.org's categories, else TUF's tags.
   List<String> get categories => switch (theirs?.categories ?? const []) {
         final c when c.isNotEmpty => c,

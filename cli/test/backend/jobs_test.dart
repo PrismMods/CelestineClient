@@ -415,6 +415,21 @@ void main() {
         expect(GameProcess.isRunning(), isFalse);
       });
 
+      test('starts the game without Steam, queued changes first', () async {
+        // No game to open itself, though Steam would have started it.
+        final gone = await run('play', {'steam': false});
+        expect(gone.last['code'], 1);
+        expect(gone.toString(), contains('launchDirectFailed'));
+        expect(GameProcess.isRunning(), isFalse);
+
+        fakeGame(env);
+        PendingQueue.add(game, const PendingOp('mr', ['foo', '--keep']));
+        expect((await run('play', {'steam': false})).last['code'], 0);
+        expect(PendingQueue.load(game), isEmpty);
+        expect(GameProcess.isRunning(), isTrue);
+        expect(SteamConfig.isSteamRunning(), isFalse);
+      });
+
       test('leaves a running game and its queue alone', () async {
         GameProcess.overrideRunning(true);
         await run('modOff', {'slug': 'foo'});

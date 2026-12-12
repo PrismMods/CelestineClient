@@ -6,7 +6,7 @@
 <title>Celestine Client</title>
 <link rel="stylesheet" href="app.css">
 </head>
-<body>
+<body class="arriving">
 <header class="bar">
   <!-- data-tab: opens Home like the Home tab does. -->
   <button class="title" data-tab="home">
@@ -21,8 +21,8 @@
     <button data-tab="browse" data-t="tabBrowse"></button>
     <button data-tab="installed" data-t="tabInstalled"></button>
     <button data-tab="loader" data-t="tabLoader"></button>
+    <button data-tab="settings" data-t="tabSettings"></button>
   </nav>
-  <span class="lang"><button data-lang="en">EN</button> / <button data-lang="ko">KR</button></span>
   <button class="btn" id="report-open" data-t="report"></button>
 </header>
 
@@ -30,12 +30,13 @@
   <div id="notice" class="row" hidden></div>
   <!-- Static, so a redraw never takes the focus off Play or repeats its status to a screen reader. -->
   <section id="home" aria-labelledby="home-title">
+    <div id="light" aria-hidden="true"></div>
     <picture>
       <source srcset="celestine-light.webp" media="(prefers-color-scheme: light)">
       <img src="celestine-dark.webp" width="144" height="144" alt="">
     </picture>
     <h1 id="home-title" data-t="gameName"></h1>
-    <p id="home-state" class="dim"></p>
+    <p id="home-state" class="dim"><span id="home-game"></span><span id="home-count"></span></p>
     <button id="play" class="btn pri" aria-describedby="play-status">
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 1.6v12.8c0 .5.5.8.9.5l10-6.4c.4-.2.4-.8 0-1l-10-6.4c-.4-.3-.9 0-.9.5z" fill="currentColor"/></svg>
       <span id="play-text"></span>
@@ -45,14 +46,35 @@
   </section>
   <section id="browse" hidden>
     <div class="row head">
-      <span id="browse-status" class="dim grow ell"></span>
       <input id="search" type="text" autocomplete="off" spellcheck="false" data-tp="searchMods">
+      <select id="browse-sort" class="build">
+        <option value="downloads" data-t="sortDownloads"></option>
+        <option value="updated" data-t="sortUpdated"></option>
+        <option value="name" data-t="sortName"></option>
+      </select>
     </div>
     <div id="chips" class="chips"></div>
     <div id="browse-list"></div>
   </section>
   <section id="installed" class="body" hidden></section>
   <section id="loader" class="body" hidden></section>
+  <!-- Static, so a redraw never takes the focus off a setting. -->
+  <section id="settings" class="body" hidden>
+    <div class="label" data-t="interface"></div>
+    <div class="box kv">
+      <label for="set-lang" class="dim" data-t="language"></label>
+      <select id="set-lang" class="build"><option value="en">English</option><option value="ko">한국어</option></select>
+      <label for="set-theme" class="dim" data-t="theme"></label>
+      <select id="set-theme" class="build"><option value="system" data-t="themeSystem"></option><option value="light" data-t="themeLight"></option><option value="dark" data-t="themeDark"></option></select>
+      <label for="set-motion" class="dim" data-t="animation"></label>
+      <span class="row"><input id="set-motion" type="range" min="0" max="400" step="50"><span id="motion-ms"></span></span>
+      <label for="set-effect" class="dim" data-t="effect"></label>
+      <select id="set-effect" class="build"><option value="line" data-t="effectLine"></option><option value="rays" data-t="effectRays"></option><option value="off" data-t="off"></option></select>
+    </div>
+    <div class="label" data-t="game"></div>
+    <label class="box row"><input id="set-hide" type="checkbox" role="switch">
+      <span><span data-t="hideClient"></span><span class="dim" data-t="hideClientHint"></span></span></label>
+  </section>
 </main>
 
 <footer class="foot">

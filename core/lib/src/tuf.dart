@@ -15,6 +15,9 @@ class TufMod {
   final int downloads;
   final bool deprecated;
 
+  /// When its latest version was posted, ISO 8601.
+  final String? updated;
+
   /// Its tags' names, lower-cased like modlist.org's categories.
   final List<String> categories;
 
@@ -28,6 +31,7 @@ class TufMod {
     this.author,
     this.downloads = 0,
     this.deprecated = false,
+    this.updated,
     this.categories = const [],
   });
 
@@ -44,6 +48,7 @@ class TufMod {
         author: j['creatorUsername'] as String?,
         downloads: (j['downloadCount'] as num?)?.toInt() ?? 0,
         deprecated: j['deprecatedAfter'] != null,
+        updated: j['sourceUploadedAt'] as String?,
         categories: [
           for (final t in (j['tags'] as List?) ?? const [])
             if (t case {'name': final String n} when n.trim().isNotEmpty)

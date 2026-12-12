@@ -16,6 +16,7 @@ class ModlistMod {
   final List<String> categories;
   final String? logo; // absolute URL
   final String? sourceUrl; // the project's page, e.g. its GitHub repo
+  final String? updated; // when latestVersion came out, ISO 8601
 
   const ModlistMod({
     required this.slug,
@@ -30,6 +31,7 @@ class ModlistMod {
     this.categories = const [],
     this.logo,
     this.sourceUrl,
+    this.updated,
   });
 
   factory ModlistMod.fromJson(Map<String, dynamic> j) {
@@ -66,6 +68,7 @@ class ModlistMod {
         _ => null,
       },
       sourceUrl: j['sourceUrl'] as String?,
+      updated: latest?['createdAt'] as String?,
     );
   }
 }

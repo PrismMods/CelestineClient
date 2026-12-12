@@ -130,4 +130,59 @@ void main() {
         isFalse);
     expect(GameProcess.isGameProcess(''), isFalse);
   });
+
+  group('without Steam', () {
+    List<String>? cmd(String os, LoaderKind loader) =>
+        GameProcess.direct(game.path, loader, os: os)?.cmd;
+    String at(String name) => '${game.path}/$name';
+
+    test('macOS opens the app with what the loader needs', () {
+      expect(cmd('macos', LoaderKind.none), isNull);
+      final app = at('ADanceOfFireAndIce.app');
+      Directory(app).createSync();
+      expect(cmd('macos', LoaderKind.celestine), [
+        'open',
+        '--env',
+        'DOORSTOP_ENABLED=1',
+        '--env',
+        'DOORSTOP_TARGET_ASSEMBLY=${at('celestine/Celestine.Core.dll')}',
+        '--env',
+        'DYLD_INSERT_LIBRARIES=${at('libdoorstop.dylib')}',
+        app,
+      ]);
+      expect(cmd('macos', LoaderKind.melonLoader), [
+        'open',
+        '--env',
+        'DYLD_LIBRARY_PATH=${game.path}',
+        '--env',
+        'DYLD_INSERT_LIBRARIES=${at('MelonLoader.Bootstrap.dylib')}',
+        app,
+      ]);
+      expect(cmd('macos', LoaderKind.umm), ['open', app]);
+      expect(cmd('macos', LoaderKind.none), ['open', app]);
+      expect({
+        for (final l in LoaderKind.values)
+          if (!GameProcess.direct(game.path, l, os: 'macos')!.mods) l,
+      }, {LoaderKind.umm});
+    });
+
+    test("Linux runs the game through the loader's script", () {
+      // The Windows build, which only Steam can run.
+      File(at('A Dance of Fire and Ice.exe')).createSync();
+      expect(cmd('linux', LoaderKind.celestine), isNull);
+      final exe = at('ADanceOfFireAndIce');
+      File(exe).createSync();
+      expect(cmd('linux', LoaderKind.celestine), [at('run.sh'), exe]);
+      expect(cmd('linux', LoaderKind.melonLoader), [at('setup_helper.sh'), exe]);
+      expect(cmd('linux', LoaderKind.umm), [exe]);
+      expect(cmd('linux', LoaderKind.none), [exe]);
+    });
+
+    test('Windows runs the .exe', () {
+      expect(cmd('windows', LoaderKind.celestine), isNull);
+      final exe = at('A Dance of Fire and Ice.exe');
+      File(exe).createSync();
+      expect(cmd('windows', LoaderKind.celestine), [exe]);
+    }, skip: Platform.isWindows ? 'paths are joined with /' : false);
+  });
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:amm_core/amm_core.dart';
 
 const protocolVersion = 1;
@@ -21,3 +23,6 @@ Map<String, Object?> hello() =>
 
 /// A job sets this to end the backend once `serve` has sent its `done`.
 bool quitAfterJob = false;
+
+/// Completes when the page is gone, so a query that waits can end.
+Completer<void> inputEnded = Completer();

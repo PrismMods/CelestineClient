@@ -15,6 +15,7 @@ const quartz = {
   'categories': ['utility', 'gameplay'],
   'latestVersion': {
     'version': '2.1.1',
+    'createdAt': '2026-12-01T11:02:18.528Z',
     'files': [
       {'index': 0, 'loader': 'melonloader', 'platform': null, 'gameVersion': null},
       {'index': 1, 'loader': 'umm', 'platform': null, 'gameVersion': null},
@@ -35,8 +36,9 @@ void main() {
     expect(m.loaders, {'melonloader', 'umm'});
   });
 
-  test('fromJson reads author, downloads and categories', () {
+  test('fromJson reads author, downloads, categories and the date', () {
     final m = ModlistMod.fromJson(quartz);
+    expect(m.updated, '2026-12-01T11:02:18.528Z');
     expect(m.author, 'koren.cs');
     expect(m.downloads, 317);
     expect(m.categories, ['utility', 'gameplay']);
@@ -64,6 +66,7 @@ void main() {
     final m = ModlistMod.fromJson({'slug': 's', 'name': 'S', 'latestVersion': null});
     expect(m.summary, '');
     expect(m.version, isNull);
+    expect(m.updated, isNull);
     expect(m.dependencies, isEmpty);
     expect(m.loaders, isEmpty);
     expect(m.gameVersions, isEmpty);

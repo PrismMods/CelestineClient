@@ -79,6 +79,11 @@ class TestEnv {
   );
 }
 
+/// Puts a game in the folder that can be started without Steam here.
+void fakeGame(TestEnv env) => Platform.isMacOS
+    ? Directory('${env.game.path}/ADanceOfFireAndIce.app').createSync()
+    : File('${env.game.path}/ADanceOfFireAndIce').createSync();
+
 /// Makes Steam look hung: told to quit and logged off long ago, yet running.
 void hangSteam(TestEnv env) {
   final past = DateTime(2026, 12, 1, 12, 5);

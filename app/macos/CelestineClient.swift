@@ -23,10 +23,14 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     var queued: [String] = []   // JS held back until the page has loaded
     var partial = Data()        // the unfinished last line of backend stdout
     var posted = false          // --smoke: the page has sent its first request
+    var focusing: Timer?        // bringing the game forward
+    var hid = false             // the page hid the app, so it may show it again
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        setTheme(UserDefaults.standard.string(forKey: "theme"))   // before the window shows
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "amm")
+        cfg.userContentController.add(self, name: "shell")
         // Tab reaches buttons, not only text fields, as in every other app.
         if #available(macOS 12.3, *) { cfg.preferences.tabFocusesLinks = true }
         view = WKWebView(frame: .zero, configuration: cfg)
@@ -37,6 +41,13 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
                           backing: .buffered, defer: false)
         window.title = "Celestine Client"
         window.contentMinSize = NSSize(width: 800, height: 600)
+        // The page's own background (--bg), seen through the view, which else paints white until the page's first frame.
+        window.backgroundColor = NSColor(name: nil) {
+            $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                ? NSColor(srgbRed: 28/255, green: 28/255, blue: 28/255, alpha: 1)
+                : NSColor(srgbRed: 250/255, green: 250/255, blue: 250/255, alpha: 1)
+        }
+        view.setValue(false, forKey: "drawsBackground")
         window.contentView = view
         window.delegate = self
         window.center()
@@ -100,7 +111,53 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         queued = []
     }
 
+    // Brings the game forward, for up to 15 seconds: until it stays there for one, as Steam's window can still take
+    // its place. While another app is in front, macOS ignores activate(); opening the running game, as its Dock icon
+    // does, works and starts no second one.
+    func focusGame() {
+        focusing?.invalidate()
+        var tries = 0, steady = 0
+        focusing = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [unowned self] timer in
+            let game = NSWorkspace.shared.runningApplications.first {
+                $0.executableURL?.lastPathComponent.hasPrefix("ADanceOfFireAnd") ?? false
+            }
+            tries += 1
+            steady = game?.isActive == true ? steady + 1 : 0
+            if steady > 2 || tries > 30 {
+                timer.invalidate()
+                focusing = nil
+                if hid { NSApp.hide(nil) }
+            } else if steady == 0, let game, game.isFinishedLaunching, let url = game.bundleURL {
+                NSWorkspace.shared.openApplication(at: url, configuration: .init())
+            }
+        }
+    }
+
+    // The title bar's and the page's; nil follows the system.
+    func setTheme(_ theme: String?) {
+        NSApp.appearance = theme == "theme-light" ? NSAppearance(named: .aqua)
+            : theme == "theme-dark" ? NSAppearance(named: .darkAqua) : nil
+    }
+
+    func shell(_ what: String) {
+        switch what {
+        case "theme-light", "theme-dark", "theme-system":
+            UserDefaults.standard.set(what, forKey: "theme")
+            setTheme(what)
+        case "focusGame": focusGame()
+        case "hide":
+            hid = true
+            if focusing == nil { NSApp.hide(nil) }   // else once the game is in front
+        case "show" where hid:
+            hid = false
+            NSApp.unhideWithoutActivation()
+            window.orderFrontRegardless()
+        default: break
+        }
+    }
+
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        if m.name == "shell" { return shell(m.body as? String ?? "") }
         posted = true
         if let s = m.body as? String, backend.isRunning {
             try? toBackend.fileHandleForWriting.write(contentsOf: Data((s + "\n").utf8))

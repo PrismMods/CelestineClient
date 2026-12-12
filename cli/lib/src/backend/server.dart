@@ -21,6 +21,7 @@ Future<int> serve(
   Future<void> Function()? exit,
 }) async {
   void write(Map<String, Object?> m) => output(jsonEncode(m));
+  inputEnded = Completer();
   write(hello());
   onHello?.call();
   Future<void>? running;
@@ -76,6 +77,7 @@ Future<int> serve(
   await for (final line in input) {
     inflight.add(handle(line));
   }
+  inputEnded.complete();
   await Future.wait(inflight);
   await running;
   return 0;

@@ -168,4 +168,25 @@ void main() {
     await done;
     expect(out.map((m) => m['id']), contains(1));
   });
+
+  test('waitGame answers once the game opens or closes', () async {
+    final input = StreamController<String>();
+    final out = <int>[];
+    final done = serve(
+      input.stream,
+      (l) => out.add(jsonDecode(l)['id'] as int? ?? 0),
+      makeCtx: (o) => env.ctx(),
+    );
+    input.add(req(1, 'waitGame', {'open': false})); // it is closed already
+    input.add(req(2, 'waitGame', {'open': true}));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(out, [0, 1]);
+    GameProcess.overrideRunning(true);
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(out, [0, 1, 2]);
+    // The page going away ends a wait.
+    input.add(req(3, 'waitGame', {'open': false}));
+    await input.close();
+    expect(await done.timeout(const Duration(milliseconds: 500)), 0);
+  });
 }

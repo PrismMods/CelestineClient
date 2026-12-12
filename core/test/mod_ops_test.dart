@@ -809,5 +809,31 @@ void main() {
       expect(item.slug, isNull);
       expect(item.entry, isNull);
     });
+
+    test("knows PrismMods' mods by Id, file name or repo", () {
+      void put(String path, String text) => File(p.join(game, 'Mods', path))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      put('Gallery/Info.json', '{"Id":"Facet","DisplayName":"Facet Gallery"}');
+      put('Quartz.dll', 'x');
+      put('New/Info.json', '{"Id":"New"}');
+      put('PrismLib/Info.json', '{"Id":"PrismLib"}');
+      put('Other/Info.json', '{"Id":"Other","Author":"PrismMods"}');
+      final c = Catalog.merge([
+        const Mod(id: 'New', slug: 'new', url: 'u', repo: 'PrismMods/New'),
+        const Mod(id: 'PrismLib', slug: 'prismlib', url: 'u', repo: 'PrismMods/PrismLib'),
+        const Mod(id: 'Other', slug: 'other', url: 'u', repo: 'PrismModsFan/Other'),
+      ], []);
+      final items = ModOps.installedItems(c, AmmRecord(), ModStore.scanInstalled(), game);
+      expect({for (final i in items) i.name: i.prism}, {
+        'Facet Gallery': 'facet',
+        'Quartz.dll': 'quartz',
+        'New': 'new',
+        'PrismLib': null,
+        'Other': null,
+      });
+      // Recorded: no file of its own, so by its slug.
+      expect(const InstalledItem(name: 'Topaz', slug: 'topaz').prism, 'topaz');
+    });
   });
 }
