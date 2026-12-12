@@ -153,4 +153,22 @@ void main() {
     expect(file('UMMMods/A/Info.json').existsSync(), isTrue);
     expect(env.sink.toString(), contains('Close ADOFAI first.'));
   });
+
+  test('two copies that both load are a problem; a turned-off one beside is not', () {
+    celestine();
+    void mod(String dir) => file('$dir/PrismLib/Info.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"Id":"PrismLib","Version":"1.0"}');
+    mod('Mods');
+    expect(found(), isEmpty);
+    // Turned off: archived, then installed again.
+    ModOps.remove('Mods/PrismLib', AmmRecord(), env.game.path, keep: true);
+    mod('Mods');
+    final off = examine(facts()).single;
+    expect((off.msg, off.problem), (Msg.docDuplicateOff, false));
+    expect(off.args, {'names': 'PrismLib'});
+    mod('UMMMods');
+    expect(found()[Msg.docDuplicate], {'names': 'PrismLib'});
+    expect(examine(facts()).firstWhere((x) => x.msg == Msg.docDuplicate).problem, isTrue);
+  });
 }

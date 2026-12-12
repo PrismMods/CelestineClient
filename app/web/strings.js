@@ -40,6 +40,8 @@ const STRINGS = {
     docOther: "{loader} can't load these mods: {names}",
     docOpen: 'This change stopped halfway: {name}',
     docLeftovers: '{names} left files in the game folder. They do no harm.',
+    docDuplicate: '{names} is installed more than once, and every copy loads. Remove the extra one in Installed.',
+    docDuplicateOff: '{names} has a turned-off copy beside the one in use. It does no harm.',
 
     // Frame
     tabHome: 'Home',
@@ -275,6 +277,8 @@ const STRINGS = {
     docOther: '{loader}에서 로드할 수 없는 모드: {names}',
     docOpen: '중간에 멈춘 변경 사항이 있습니다: {name}',
     docLeftovers: '{names}의 파일이 게임 폴더에 남아 있습니다. 문제를 일으키지는 않습니다.',
+    docDuplicate: '{names}이(가) 두 개 이상 설치되어 모두 로드됩니다. 설치됨에서 남는 사본을 제거하세요.',
+    docDuplicateOff: '{names}의 꺼진 사본이 사용 중인 사본과 함께 있습니다. 문제를 일으키지는 않습니다.',
 
     tabHome: '홈',
     tabBrowse: '찾아보기',
