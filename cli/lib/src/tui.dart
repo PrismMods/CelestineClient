@@ -144,10 +144,10 @@ class PickerState {
   required Method preselect,
 }) {
   final methods = f.os == 'linux'
-      ? [Method.ml, Method.rosetta, Method.celestine]
+      ? [Method.celestine, Method.ml, Method.rosetta]
       : f.isV2
       ? [Method.rosetta]
-      : Method.values;
+      : [Method.celestine, Method.ml, Method.native, Method.rosetta];
   final i = methods.indexOf(preselect);
   return (methods: methods, selected: i < 0 ? 0 : i);
 }

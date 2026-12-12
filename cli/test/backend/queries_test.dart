@@ -108,16 +108,15 @@ void main() {
     expect(r['data'], containsPair('gameRunning', false));
   });
 
-  test('state gives the Loader tab its method, choices and health', () async {
+  test('state gives the Loader tab its method and choices', () async {
     final none = (await ask('state'))['data'];
     expect(none['current'], null);
-    expect(none['methods'], ['ml', 'native', 'rosetta', 'celestine']);
+    expect(none['methods'], ['celestine', 'ml', 'native', 'rosetta']);
     final ml = (await ask(
       'state',
       facts: env.facts(loader: LoaderKind.melonLoader),
     ))['data'];
     expect(ml['current'], 'ml');
-    expect(ml['missing'], contains('setup_helper.sh'));
   });
 
   test('catalog marks modlist mods', () async {
@@ -429,26 +428,20 @@ void main() {
     expect((await ask('pending'))['data'], isEmpty);
   });
 
-  test('state tells whether Celestine is there, and which mods it misses', () async {
+  test('state tells whether Celestine is there; doctor what is wrong', () async {
     final f = env.facts(loader: LoaderKind.celestine);
-    File('${env.game.path}/UMMMods/A/Info.json').createSync(recursive: true);
-    Directory('${env.game.path}/UMMMods/temp').createSync();
-    var s = (await ask('state', facts: f))['data'];
-    expect((s['loader'], s['current'], s['celestine']), ('celestine', 'celestine', false));
-    expect(s['stranded'], {'in': 'UMMMods', 'names': ['A']});
+    expect((await ask('state', facts: f))['data']['celestine'], false);
     File('${env.game.path}/celestine/Celestine.Core.dll').createSync(recursive: true);
-    s = (await ask('state', facts: env.facts(loader: LoaderKind.melonLoader)))['data'];
-    expect((s['celestine'], s['stranded']), (true, null));
-    expect(s['launch'], null); // no Steam settings to read
-    File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
-      ..createSync(recursive: true)
-      ..writeAsStringSync('"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "977950" { } } } } } }');
-    Future<Object?> launch(LoaderKind l) async => (await ask('state', facts: env.facts(loader: l)))['data']['launch'];
-    expect(await launch(LoaderKind.celestine), false);
-    SteamConfig.setLaunchOptions('${env.game.path}/run.sh');
-    expect(await launch(LoaderKind.celestine), true);
-    expect(await launch(LoaderKind.melonLoader), false);
-    expect(await launch(LoaderKind.umm), null); // needs none
+    expect((await ask('state', facts: f))['data']['celestine'], true);
+    File('${env.game.path}/UMMMods/A/Info.json').createSync(recursive: true);
+    final found = (await ask('doctor', facts: f))['data'] as List;
+    expect(found.last, {
+      'key': 'docStranded',
+      'args': {'from': 'UMMMods', 'loader': 'Celestine', 'names': 'A'},
+      'problem': true,
+      'fix': true,
+    });
+    expect((await ask('doctor', facts: env.facts(found: false)))['data'], isEmpty);
   });
 
   test("failed reads Celestine's report when Celestine runs", () async {

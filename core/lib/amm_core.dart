@@ -2,6 +2,7 @@ export 'src/catalog.dart';
 export 'src/compat.dart';
 export 'src/game_state.dart';
 export 'src/install/celestine_loader.dart';
+export 'src/install/leftovers.dart';
 export 'src/install/install_scripts.dart';
 export 'src/install/mod_downloader.dart';
 export 'src/install/script_runner.dart';

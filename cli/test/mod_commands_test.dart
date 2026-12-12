@@ -120,7 +120,7 @@ void main() {
   test('default prints, saves, validates', () async {
     final c = ctx(facts());
     expect(await setDefault(c, null), 0);
-    expect(env.sink.toString(), 'default: ml\n');
+    expect(env.sink.toString(), 'default: celestine\n');
     expect(await setDefault(c, 'rosetta'), 0);
     expect(Config.load(env: env.configEnv).defaultMethod, Method.rosetta);
     expect(await setDefault(c, 'bogus'), 2);
@@ -128,7 +128,7 @@ void main() {
 
   test('default refuses native on linux', () async {
     expect(await setDefault(ctx(facts(os: 'linux')), 'native'), 1);
-    expect(Config.load(env: env.configEnv).defaultMethod, Method.ml);
+    expect(Config.load(env: env.configEnv).defaultMethod, Method.celestine);
   });
 
   test('default accepts umm on linux as the classic UMM patch', () async {

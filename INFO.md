@@ -23,12 +23,12 @@ Installs MelonLoader + the UMMBridge plugin (UMM mods load via UMMBridge). Melon
 The scripts auto-detect the game across all Steam libraries (via the registry + `libraryfolders.vdf`). MelonLoader mods go in `Mods/`, UMM mods in `UMMMods/`. Launch via Steam and press **Ctrl+F10**.
 
 > [!Note]
-> macOS and Linux (x64) have the GUI app and `cmm`. `cmmtui` opens the terminal UI and `cmmgui` opens the app. Linux offers MelonLoader (recommended) or UMM via UMM's own installer under mono (needs `mono` and `expect`). Windows ships the MelonLoader script only.
+> macOS and Linux (x64) have the GUI app and `cmm`. `cmmtui` opens the terminal UI and `cmmgui` opens the app. Linux offers Celestine, MelonLoader or UMM via UMM's own installer under mono (needs `mono` and `expect`). Windows ships the MelonLoader script only.
 
 ## Build from Source
 
 ```bash
-# macOS: build/CelestineClient.app (universal when both backends are given)
+# macOS: build/Celestine Client.app (universal when both backends are given)
 app/macos/build.sh --amm-arm64 <path> [--amm-x64 <path>]
 
 # Linux x64: build/Installer-linux.tar.gz (needs libgtk-3-dev libwebkit2gtk-4.1-dev)
@@ -50,7 +50,7 @@ To try a build as your installed app (macOS, Apple Silicon): `app/macos/dev.sh t
 
 - **Auto-update on launch:** The app checks GitHub Releases on every launch and self-replaces if a newer version is available (no manual download required).
 
-- **MelonLoader support:** On v3.x+ you can install [MelonLoader](https://melonwiki.xyz/) (recommended) instead of UMM — it auto-installs the UMMBridge plugin (on macOS a fork of modlist.org's, so JALib mods work), sets the Steam launch options for you, and routes mods into `UMMMods/`. If UMM is already installed, the app offers to migrate (uninstall UMM, install MelonLoader, and move existing UMM mods to `UMMMods/`). Mods that ship a dedicated MelonLoader build (e.g. Quartz) use it automatically when MelonLoader is the active loader.
+- **MelonLoader support:** On v3.x+ you can install [MelonLoader](https://melonwiki.xyz/) instead of UMM — it auto-installs the UMMBridge plugin (on macOS a fork of modlist.org's, so JALib mods work), sets the Steam launch options for you, and routes mods into `UMMMods/`. If UMM is already installed, the app offers to migrate (uninstall UMM, install MelonLoader, and move existing UMM mods to `UMMMods/`). Mods that ship a dedicated MelonLoader build (e.g. Quartz) use it automatically when MelonLoader is the active loader.
 
 - **Bundled mod picker:** Selects compatible releases per game version automatically; mods without a v3-compatible release are hidden on v3.x+, and mods that dropped v2 support fall back to pinned older builds on v2.x.
 

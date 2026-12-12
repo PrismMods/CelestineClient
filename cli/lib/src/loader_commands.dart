@@ -2,6 +2,7 @@ import 'package:amm_core/amm_core.dart';
 import 'package:path/path.dart' as p;
 
 import 'context.dart';
+import 'doctor.dart';
 import 'msg.dart';
 
 String _loaderName(Method m) => MigrationPlan.loaderName(m);
@@ -54,15 +55,15 @@ Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
     final current = currentMethod(f);
     printStatus(c, f, current);
     if (method != null && method != current) {
-      c.out.line('To switch, run: final reinstall --${method.name}');
+      c.out.line('To switch, run: cmm reinstall --${method.name}');
     }
     return 0;
   }
-  final d = resolveInstall(
-    f,
-    requested: method,
-    fallback: c.config.defaultMethod,
-  );
+  var fallback = c.config.defaultMethod;
+  if (method == null && !f.isV2 && fallback == Method.celestine) {
+    fallback = await _celestineOr(c, f, Method.ml);
+  }
+  final d = resolveInstall(f, requested: method, fallback: fallback);
   switch (d) {
     case Refuse(:final message):
       c.out.log(LogLevel.error, message);
@@ -72,6 +73,22 @@ Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
       if (confirm != null && !c.out.confirm(confirm, yes: c.yes)) return 1;
       return _swap(c, f, null, method);
   }
+}
+
+/// Celestine when it can be had, else [other]. An unreachable GitHub counts as
+/// had, so its own error gets shown.
+Future<Method> _celestineOr(Ctx c, GameFacts f, Method other) async {
+  if (CelestineLoader.present(f.gamePath)) return Method.celestine;
+  try {
+    if (await CelestineLoader.available(f.os)) return Method.celestine;
+  } on Exception {
+    return Method.celestine;
+  }
+  c.out.log(
+    LogLevel.info,
+    'Celestine has no public download yet; using ${_loaderName(other)}.',
+  );
+  return other;
 }
 
 /// `cmm reinstall [--ml|--native|--rosetta] [--dry-run]`: the same loader
@@ -121,7 +138,7 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
       'Verify game files in Steam to restore the arm64 slice: '
       'steam://validate/${SteamConfig.appId}',
     );
-    c.out.line('Then run: final install --${target.name}');
+    c.out.line('Then run: cmm install --${target.name}');
     return 0;
   }
   // Resolve before uninstalling so a refusal changes nothing.
@@ -164,7 +181,9 @@ Future<int> uninstall(Ctx c) async {
   )) {
     return 1;
   }
-  return _uninstallCurrent(c, f, current);
+  final code = await _uninstallCurrent(c, f, current);
+  if (code == 0) cleanUp(c, f, LoaderKind.none, only: f.loader);
+  return code;
 }
 
 /// `cmm status`: reads the disk only.
@@ -203,6 +222,7 @@ void printStatus(Ctx c, GameFacts f, Method current) {
   final launch = SteamConfig.launchOptionsSet(f.loader);
   final archived = ModStore.scanArchived().length;
   final queued = PendingQueue.load(f.gamePath).length;
+  final found = examine(f);
   final problems = f.loader == LoaderKind.none
       ? 0
       : loadReport(f).problems.length;
@@ -240,9 +260,10 @@ void printStatus(Ctx c, GameFacts f, Method current) {
           '${archived > 0 ? ', $archived archived' : ''}',
     ),
     if (queued > 0)
-      ('Queued:', '$queued change(s) for when the game closes (final pending)'),
+      ('Queued:', '$queued change(s) for when the game closes (cmm pending)'),
     if (problems > 0)
-      ('Load problems:', '$problems in the last launch (final failed)'),
+      ('Load problems:', '$problems in the last launch (cmm failed)'),
+    if (found.isNotEmpty) ('Doctor:', '${found.length} to look at (cmm doctor)'),
   ];
   final w = rows.map((r) => r.$1.length).reduce((a, b) => a > b ? a : b);
   for (final (label, value) in rows) {
@@ -279,7 +300,12 @@ Future<int> _swap(Ctx c, GameFacts f, Method? from, Method to) async {
     final code = await _uninstallCurrent(c, f, from, next: to);
     if (code != 0) return code;
   }
-  return _installMethod(c, f, to);
+  // Before: UMM can't go in beside an idle MelonLoader. After: moving the
+  // mods may have emptied a folder.
+  if (from != to) cleanUp(c, f, loaderOf(to));
+  final code = await _installMethod(c, f, to);
+  if (code == 0 && from != to) cleanUp(c, f, loaderOf(to));
+  return code;
 }
 
 /// Downloads Celestine before touching anything, so a failed download leaves
@@ -325,7 +351,53 @@ Future<int> _installCelestine(Ctx c, GameFacts f, Method? from) async {
     }
   }
   await _afterInstall(c, f, m);
+  if (from != m) {
+    if (ummBeside(f, m)) await removeUmm(c, f);
+    cleanUp(c, f, LoaderKind.celestine);
+  }
   return 0;
+}
+
+/// Takes out what loaders other than [current] left behind; nothing when the
+/// folder is clean. A failure undoes itself and only gets reported: the
+/// loader change before it worked.
+bool cleanUp(Ctx c, GameFacts f, LoaderKind current, {LoaderKind? only}) {
+  final left = Leftovers.of(f.gamePath, current)
+    ..removeWhere((k, _) => only != null && k != only);
+  if (left.isEmpty) return true;
+  final names = {'names': left.keys.map((k) => Leftovers.names[k]).join(', ')};
+  try {
+    Leftovers.clean(f.gamePath, left);
+  } on Exception catch (e) {
+    c.out.say(LogLevel.error, Msg.cleanUpFailed, names);
+    c.out.log(LogLevel.detail, '$e');
+    return false;
+  }
+  c.out.say(LogLevel.ok, Msg.cleanedUp, names);
+  return true;
+}
+
+/// Whether UMM is still patched into the game under [m]. On Linux UMMBridge
+/// keeps its own copy of UMM in that place while MelonLoader is there.
+bool ummBeside(GameFacts f, Method m) =>
+    loaderOf(m) != LoaderKind.umm &&
+    GamePaths.isUMMInstalled() &&
+    !(f.os == 'linux' && GamePaths.hasMelonLoader());
+
+/// Unpatches UMM with its own uninstaller.
+Future<int> removeUmm(Ctx c, GameFacts f) {
+  final m = inferMethod(
+    loader: LoaderKind.umm,
+    isV2: f.isV2,
+    appleSilicon: f.appleSilicon,
+    hasArm64Slice: f.hasArm64Slice,
+  );
+  return _runLoaderScript(
+    c,
+    InstallScripts.uninstall(m, os: f.os, gamePath: f.gamePath),
+    m,
+    'Uninstall failed.',
+  );
 }
 
 Future<int> _installMethod(Ctx c, GameFacts f, Method m) async {
@@ -372,19 +444,7 @@ Future<int> _uninstallCurrent(
   if (script != null &&
       !replaced &&
       SteamConfig.launchOptionsSet(f.loader) == true) {
-    final o = await _editLaunchOptions(c, SteamConfig.clearLaunchOptions);
-    if (o == null) {
-      c.out.log(
-        LogLevel.info,
-        'Remove ${p.basename(script)} from the game\'s Steam launch options, or '
-        'it won\'t start.',
-      );
-    } else if (o.error != null) {
-      c.out.log(LogLevel.error, 'Failed to clear Steam launch options.');
-      c.out.log(LogLevel.detail, o.error!);
-    } else if (o.updated > 0) {
-      c.out.say(LogLevel.ok, Msg.launchOptionsCleared);
-    }
+    await clearLaunchOptions(c);
   }
   AmmRecord.load(f.gamePath)
     ..method = null
@@ -421,6 +481,23 @@ Future<SteamLaunchOptionsOutcome?> _editLaunchOptions(
   return o;
 }
 
+/// Takes the loader's script out of Steam's launch options.
+Future<void> clearLaunchOptions(Ctx c) async {
+  final o = await _editLaunchOptions(c, SteamConfig.clearLaunchOptions);
+  if (o == null) {
+    c.out.log(
+      LogLevel.info,
+      'Take the .sh script out of the game\'s Steam launch options, or it '
+      'won\'t start.',
+    );
+  } else if (o.error != null) {
+    c.out.log(LogLevel.error, 'Failed to clear Steam launch options.');
+    c.out.log(LogLevel.detail, o.error!);
+  } else if (o.updated > 0) {
+    c.out.say(LogLevel.ok, Msg.launchOptionsCleared);
+  }
+}
+
 /// Points Steam's launch options at [m]'s script; nothing to do without one.
 Future<void> applyLaunchOptions(Ctx c, GameFacts f, Method m) async {
   final helper = MigrationPlan.launchScript(f.gamePath, m);
@@ -443,43 +520,45 @@ Future<void> applyLaunchOptions(Ctx c, GameFacts f, Method m) async {
 /// Launch options (ml, Celestine), the offer to move mods between `Mods/` and
 /// `UMMMods/`, and the record update.
 Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
-  final record = AmmRecord.load(f.gamePath);
-  // The same list the plan showed; clashes stay put rather than overwrite.
-  final mv = ModMove.forLoader(f.gamePath, m);
-
-  void move(String question) {
-    for (final n in mv.clashes) {
-      c.out.log(
-        LogLevel.info,
-        'Left ${mv.from}/$n where it is: ${mv.to}/ has one too.',
-      );
-    }
-    if (mv.names.isEmpty) return;
-    if (!(c.moveMods ?? c.out.confirm(question, yes: c.yes))) return;
-    final moved = ModStore.moveMods(
-      mv.names,
-      p.join(f.gamePath, mv.from),
-      p.join(f.gamePath, mv.to),
-      onError: (name, e) {
-        c.out.say(LogLevel.error, Msg.moveFailed, {'name': name});
-        c.out.log(LogLevel.detail, e.toString());
-      },
-    );
-    record.movePaths(mv.from, mv.to, moved);
-    c.out.say(LogLevel.ok, Msg.movedMods, {'n': '${moved.length}'});
-  }
-
   await applyLaunchOptions(c, f, m);
-  if (m == Method.ml) {
-    move(
-      'Move ${mv.names.length} UMM mod(s) from Mods/ to UMMMods/ so UMMBridge loads them?',
-    );
-  } else {
-    move('Move ${mv.names.length} mod(s) from UMMMods/ back to Mods/?');
-    if (mv.melonDlls.isNotEmpty) {
-      c.out.line("MelonLoader mods in Mods/ won't load under UMM.");
-    }
+  final mv = offerMove(c, f, m);
+  if (mv.melonDlls.isNotEmpty) {
+    c.out.line("MelonLoader mods in Mods/ won't load under UMM.");
   }
-  record.method = m;
-  record.save(f.gamePath);
+  AmmRecord.load(f.gamePath)
+    ..method = m
+    ..save(f.gamePath);
+}
+
+/// Offers to move the mods [m] doesn't see to the folder it reads, the same
+/// list the plan showed; clashes stay put rather than overwrite.
+ModMove offerMove(Ctx c, GameFacts f, Method m) {
+  final mv = ModMove.forLoader(f.gamePath, m);
+  for (final n in mv.clashes) {
+    c.out.log(
+      LogLevel.info,
+      'Left ${mv.from}/$n where it is: ${mv.to}/ has one too.',
+    );
+  }
+  if (mv.names.isEmpty) return mv;
+  final question = m == Method.ml
+      ? 'Move ${mv.names.length} UMM mod(s) from Mods/ to UMMMods/ so UMMBridge loads them?'
+      : 'Move ${mv.names.length} mod(s) from UMMMods/ back to Mods/?';
+  if (!(c.moveMods ?? c.out.confirm(question, yes: c.yes))) return mv;
+  // Loaded first: loading drops mods whose files are gone.
+  final record = AmmRecord.load(f.gamePath);
+  final moved = ModStore.moveMods(
+    mv.names,
+    p.join(f.gamePath, mv.from),
+    p.join(f.gamePath, mv.to),
+    onError: (name, e) {
+      c.out.say(LogLevel.error, Msg.moveFailed, {'name': name});
+      c.out.log(LogLevel.detail, e.toString());
+    },
+  );
+  record
+    ..movePaths(mv.from, mv.to, moved)
+    ..save(f.gamePath);
+  c.out.say(LogLevel.ok, Msg.movedMods, {'n': '${moved.length}'});
+  return mv;
 }

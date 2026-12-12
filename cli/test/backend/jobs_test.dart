@@ -191,6 +191,18 @@ void main() {
     expect(Directory('$game/UMMMods/A').existsSync(), isFalse);
   });
 
+  test('doctorFix repairs the one finding it names', () async {
+    for (final d in ['UMMMods/A', 'MelonLoader/B']) {
+      File('$game/$d/Info.json').createSync(recursive: true);
+    }
+    final o = await run('doctorFix', {
+      'key': 'docStranded',
+    }, loader: LoaderKind.celestine);
+    expect(o.last, containsPair('code', 0));
+    expect(File('$game/Mods/A/Info.json').existsSync(), isTrue);
+    expect(Directory('$game/MelonLoader').existsSync(), isTrue);
+  });
+
   test('moveMods true moves them', () async {
     File('$game/Mods/A/Info.json')
       ..createSync(recursive: true)

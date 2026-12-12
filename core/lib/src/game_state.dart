@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'install/celestine_loader.dart';
+import 'mod_store.dart';
 import 'models.dart';
 import 'platform/game_paths.dart';
 import 'platform/steam_config.dart';
@@ -197,6 +198,10 @@ List<String> missingLoaderFiles(GameFacts f) {
         'setup_helper.sh',
         'UMMMods',
         'MelonLoader.Bootstrap.$lib',
+        // UMM mods load through it; its installer can fail to download it.
+        if (ModStore.findUmmMods(p.join(f.gamePath, 'UMMMods')).isNotEmpty &&
+            !File(p.join(f.gamePath, 'Plugins', 'UMMCompat.dll')).existsSync())
+          'Plugins/UMMBridge.dll',
       ],
       LoaderKind.celestine => [
         'celestine/Celestine.Core.dll',

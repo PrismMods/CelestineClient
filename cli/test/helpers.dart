@@ -23,6 +23,9 @@ class TestEnv {
   /// The exit code the fake `runScript` returns.
   int scriptExit = 0;
 
+  /// Called as a script would start.
+  void Function()? onScript;
+
   /// Times the default [httpClient] was used; any is a test failure.
   int httpCalls = 0;
 
@@ -67,6 +70,7 @@ class TestEnv {
     facts: () async => facts ?? this.facts(),
     runScript: ({required call, required onLog, required onSubtitle}) async {
       calls.add(call);
+      onScript?.call();
       return scriptExit;
     },
     catalog: () async =>

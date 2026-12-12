@@ -566,6 +566,66 @@ void main() {
     });
   });
 
+  group('versions', () {
+    const gh = Mod(id: 'Gh', slug: 'gh', url: 'https://x/gh.zip', version: '2.0',
+        repo: 'o/gh', asset: r'(?i)^gh-.*\.zip$');
+    final releases = jsonEncode([
+      {'tag_name': 'v2.0', 'prerelease': false, 'assets': [
+        {'name': 'Gh-2.0.zip', 'browser_download_url': 'https://github.com/o/gh/releases/download/v2.0/Gh-2.0.zip'},
+        {'name': 'notes.txt', 'browser_download_url': 'https://github.com/o/gh/releases/download/v2.0/notes.txt'},
+      ]},
+      {'tag_name': 'v2.1-b1', 'prerelease': true, 'assets': [
+        {'name': 'gh-2.1-b1.zip', 'browser_download_url': 'https://github.com/o/gh/releases/download/v2.1-b1/gh-2.1-b1.zip'},
+      ]},
+      {'tag_name': 'v1.9', 'draft': true, 'assets': [
+        {'name': 'gh-1.9.zip', 'browser_download_url': 'https://github.com/o/gh/releases/download/v1.9/gh-1.9.zip'},
+      ]},
+      {'tag_name': 'v1.8', 'assets': [
+        {'name': 'gh-1.8.zip', 'browser_download_url': 'https://evil.example/gh-1.8.zip'},
+      ]},
+      {'tag_name': 'v1.0', 'assets': [{'name': 'other.zip', 'browser_download_url': 'https://github.com/o/gh/x/other.zip'}]},
+    ]);
+    setUp(() {
+      httpClient = MockClient((req) async {
+        requested.add(req.url);
+        if (req.url.host == 'api.github.com') return http.Response(releases, 200);
+        return http.Response.bytes(zip({'Gh/Info.json': '{"Id":"Gh"}', 'Gh/M.dll': 'a'}), 200);
+      });
+    });
+
+    test('lists the releases with a matching github.com asset, drafts left out', () async {
+      final c = Catalog.merge([gh], []);
+      final v = await ModOps.versions(c.find('gh')!, target());
+      expect(requested.single.path, '/repos/o/gh/releases');
+      expect(v.map((x) => (x.tag, x.version, x.beta)), [('v2.0', '2.0', false), ('v2.1-b1', '2.1-b1', true)]);
+      expect(v.first.url, 'https://github.com/o/gh/releases/download/v2.0/Gh-2.0.zip');
+    });
+
+    test('none for a mod with no repo, or pinned to its v2 link', () async {
+      expect(await ModOps.versions(catalog.find('ours')!, target()), isEmpty);
+      const pinned = Mod(id: 'P', slug: 'p', url: 'https://x/p.zip', urlV2: 'https://x/p2.zip',
+          repo: 'o/p', asset: r'^p\.zip$');
+      expect(await ModOps.versions(Catalog.merge([pinned], []).find('p')!, target(isV2: true)), isEmpty);
+      expect(requested, isEmpty);
+    });
+
+    test('MelonLoader takes the Melon repo and asset', () async {
+      const both = Mod(id: 'B', slug: 'b', url: 'https://x/b.zip', urlMelon: 'https://x/bm.zip',
+          repo: 'o/b', asset: r'^nope$', repoMelon: 'o/gh', assetMelon: r'^gh-');
+      final v = await ModOps.versions(Catalog.merge([both], []).find('b')!, target(melon: true));
+      expect(requested.single.path, '/repos/o/gh/releases');
+      expect(v.map((x) => x.tag), ['v2.1-b1']);
+    });
+
+    test('install of a version fetches and records that one', () async {
+      final c = Catalog.merge([gh], []);
+      final v = (await ModOps.versions(c.find('gh')!, target())).last;
+      final e = await ModOps.install(c.find('gh')!, target(), version: v);
+      expect(requested.last.toString(), v.url);
+      expect(e.version, '2.1-b1');
+    });
+  });
+
   group('upgrades', () {
     test('offers differing version only', () {
       final r = AmmRecord()

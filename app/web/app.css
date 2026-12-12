@@ -184,7 +184,7 @@ main > * { flex: none; }
 #play[aria-disabled="true"] svg { display: none; }
 #play-status { margin-top: 10px !important; min-height: 1.4em; max-width: 56ch; color: var(--dim); }
 #home-rows { width: min(460px, 100%); margin-top: 18px; text-align: left; }
-#home-rows > .box { padding: 8px 8px 8px 14px; margin-bottom: 2px; }
+#home-rows > .box, .findings > .box { padding: 8px 8px 8px 14px; margin-bottom: 2px; }
 
 /* Section headings: sentence case, as written in strings.js. */
 .label { font-weight: 600; color: var(--dim); margin: 14px 0 6px; }
@@ -196,7 +196,7 @@ main > * { flex: none; }
 /* Rows: no lines, two pixels apart; hover a half step, the chosen one an accent tint. */
 .list > div { padding: 9px 12px; border-radius: var(--r-box); margin-bottom: 2px; }
 .list > .row { min-height: 42px; }
-.list > [data-card]:hover { background: var(--hover); }
+:where(.list > .row):hover { background: var(--hover); } /* the chosen tint below still wins */
 .list > div.sel, .list > div:focus-within { background: var(--chosen); }
 
 .box { background: var(--panel); border-radius: var(--r-box); padding: 12px 14px; }
@@ -218,11 +218,9 @@ ol.steps li + li { margin-top: 3px; }
 b[data-card] { cursor: pointer; }
 b[data-card]:hover { text-decoration: underline var(--acc); }
 
-/* On/off: the row is the switch; a slim pill, Celestine's, shows it. */
-.dot { flex: none; position: relative; width: 24px; height: 14px; border-radius: 7px; background: var(--track); }
-.dot::after { content: ""; position: absolute; top: 2.5px; left: 2.5px; width: 9px; height: 9px; border-radius: 50%; background: var(--knob); }
-.dot.on { background: var(--acc-fill); }
-.dot.on::after { left: 12.5px; background: #fff; }
+/* On/off: the row is the switch; a dot shows it, filled when on. */
+.dot { flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--dim); }
+.dot.on { background: var(--acc-fill); border-color: var(--acc-fill); }
 [aria-disabled="true"] > .dot { opacity: .45; }
 
 /* Progress */
@@ -268,7 +266,7 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
 #report-status:not(:empty) { margin-top: 12px; }
 #report-status input { width: auto; margin: 0 6px; }
 details { background: var(--panel); border-radius: var(--r-box); margin-bottom: 2px; }
-details.section { border: 0; margin-bottom: 0; }
+details.section { background: none; border: 0; margin-bottom: 0; }
 details.section > summary { padding: 0; cursor: pointer; width: max-content; }
 details.section > summary:hover { color: var(--text); }
 summary { padding: 6px 10px; }
