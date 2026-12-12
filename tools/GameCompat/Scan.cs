@@ -1,0 +1,133 @@
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+
+/// <summary>What game code a mod uses: exact member signatures, "N:Type::Name" lookups by name, and how many
+/// lookups the scan could not resolve to a constant name.</summary>
+public sealed record ModUse(ISet<string> Members, int Unchecked);
+
+public static class Scan
+{
+    /// <summary>Reads every DLL with Cecil (never loads it). Uses outside the index's types are ignored.</summary>
+    /// <exception cref="InvalidDataException">None of <paramref name="dllPaths"/> is a .NET assembly.</exception>
+    public static ModUse Mod(IEnumerable<string> dllPaths, GameIndex idx)
+    {
+        var uses = new HashSet<string>(StringComparer.Ordinal);
+        int unchecked_ = 0, read = 0;
+        foreach (var path in dllPaths)
+        {
+            AssemblyDefinition asm;
+            try { asm = AssemblyDefinition.ReadAssembly(path); }
+            catch (BadImageFormatException) { continue; }
+            read++;
+            using (asm)
+            foreach (var module in asm.Modules)
+            {
+                foreach (var t in module.GetTypeReferences()) uses.Add(Signatures.Type(t));
+                foreach (var m in module.GetMemberReferences()) uses.Add(Of(m));
+                foreach (var t in module.GetTypes())
+                {
+                    foreach (var target in HarmonyTargets(t)) uses.Add(target);
+                    foreach (var method in t.Methods.Where(m => m.HasBody))
+                        unchecked_ += Lookups(method.Body.Instructions, uses);
+                }
+            }
+        }
+        if (read == 0) throw new InvalidDataException("no .NET assembly among: " + string.Join(", ", dllPaths));
+        uses.RemoveWhere(u => !idx.HasType(TypeOf(u)));
+        return new ModUse(uses, unchecked_);
+    }
+
+    // ponytail: members of generic game types are checked by name only; ADOFAI's game types are rarely generic.
+    static string Of(MemberReference m) => m.DeclaringType is GenericInstanceType g
+        ? $"N:{g.ElementType.FullName}::{m.Name}"
+        : m switch
+        {
+            GenericInstanceMethod gm => Signatures.Method(gm.ElementMethod),
+            MethodReference mr => Signatures.Method(mr),
+            FieldReference f => Signatures.Field(f),
+            _ => $"N:{m.DeclaringType.FullName}::{m.Name}",
+        };
+
+    static string TypeOf(string use)
+    {
+        var body = use[2..];
+        var sep = body.IndexOf("::", StringComparison.Ordinal);
+        return sep < 0 ? body : body[..sep];
+    }
+
+    static bool IsHarmonyPatch(CustomAttribute a) =>
+        a.AttributeType.Name == "HarmonyPatch" && a.AttributeType.Namespace is "HarmonyLib" or "Harmony";
+
+    /// <summary>[HarmonyPatch] targets on a patch class, merging the class's attributes with each method's.</summary>
+    static IEnumerable<string> HarmonyTargets(TypeDefinition t)
+    {
+        var onClass = t.CustomAttributes.Where(IsHarmonyPatch).ToList();
+        var onMethods = t.Methods.Select(m => m.CustomAttributes.Where(IsHarmonyPatch).ToList()).Where(l => l.Count > 0).ToList();
+        if (onClass.Count == 0 && onMethods.Count == 0) yield break;
+        foreach (var attrs in onMethods.Count > 0 ? onMethods.Select(l => onClass.Concat(l)) : new[] { onClass.AsEnumerable() })
+        {
+            TypeReference? type = null; string? name = null; TypeReference[]? args = null;
+            foreach (var arg in attrs.SelectMany(a => a.ConstructorArguments))
+                switch (arg.Value)
+                {
+                    case TypeReference tr: type = tr; break;
+                    case string s: name = s; break;
+                    case CustomAttributeArgument[] arr when arr.All(x => x.Value is TypeReference):
+                        args = arr.Select(x => (TypeReference)x.Value).ToArray(); break;
+                }
+            if (type is null) continue;
+            yield return name is null ? Signatures.Type(type)
+                : args is null ? $"N:{type.FullName}::{name}"
+                : $"M:{type.FullName}::{name}({string.Join(",", args.Select(a => a.FullName))})";
+        }
+    }
+
+    static readonly HashSet<string> LookupNames = new(StringComparer.Ordinal)
+    {
+        "Method", "DeclaredMethod", "Field", "DeclaredField", "Property", "DeclaredProperty", "PropertyGetter",
+        "PropertySetter", "GetMethod", "GetField", "GetProperty",
+    };
+
+    /// <summary>Adds each by-name game lookup (AccessTools.Method/Field/Property, Type.GetMethod/GetField/GetProperty)
+    /// whose type and name are constants; returns how many lookups were not.</summary>
+    static int Lookups(IList<Instruction> code, HashSet<string> uses)
+    {
+        var unresolved = 0;
+        for (var k = 0; k < code.Count; k++)
+        {
+            if (code[k].Operand is not MethodReference call || !LookupNames.Contains(call.Name)) continue;
+            var owner = call.DeclaringType.FullName;
+            var accessTools = owner is "HarmonyLib.AccessTools" or "Harmony.AccessTools";
+            if (!accessTools && owner != "System.Type") continue;
+
+            var (type, name) = ConstantTarget(code, k, accessTools);
+            if (type is null || name is null) { unresolved++; continue; }
+            uses.Add(call.Name switch
+            {
+                "Field" or "DeclaredField" or "GetField" => $"F:{type}::{name}",
+                "PropertySetter" => $"N:{type}::set_{name}",
+                "Property" or "DeclaredProperty" or "PropertyGetter" or "GetProperty" => $"N:{type}::get_{name}",
+                _ => $"N:{type}::{name}",
+            });
+        }
+        return unresolved;
+    }
+
+    /// <summary>The (type, member name) of the lookup call at <paramref name="k"/>: either
+    /// <c>ldtoken T; call GetTypeFromHandle; ldstr "Name"</c> or AccessTools' <c>ldstr "Type:Name"</c>.</summary>
+    static (string? Type, string? Name) ConstantTarget(IList<Instruction> code, int k, bool accessTools)
+    {
+        for (var j = k - 1; j >= 0 && j >= k - 20; j--)
+        {
+            if (code[j].Operand is MethodReference other && LookupNames.Contains(other.Name)) break;
+            if (code[j].OpCode != OpCodes.Ldstr) continue;
+            var s = (string)code[j].Operand;
+            if (j >= 2 && code[j - 1].Operand is MethodReference { Name: "GetTypeFromHandle" } && code[j - 2].Operand is TypeReference t)
+                return (t.FullName, s);
+            if (accessTools && s.IndexOf(':') is var c and > 0)
+                return (s[..c].Replace('+', '/'), s[(c + 1)..]);
+            break;
+        }
+        return (null, null);
+    }
+}

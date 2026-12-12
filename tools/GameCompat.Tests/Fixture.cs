@@ -10,5 +10,9 @@ static class Fixture
         Directory.GetFiles(Path.Combine(ToolsDir, "GameCompat.Tests/Fixtures", name, "bin"), "Assembly-CSharp.dll", SearchOption.AllDirectories)
             .Select(Path.GetDirectoryName).First()!;
 
+    /// <summary>The built DLL of fixture mod <paramref name="name"/>.</summary>
+    public static string[] Dll(string name) =>
+        new[] { Directory.GetFiles(Path.Combine(ToolsDir, "GameCompat.Tests/Fixtures", name, "bin"), name + ".dll", SearchOption.AllDirectories).First() };
+
     public static AssemblyDefinition Asm(string name) => AssemblyDefinition.ReadAssembly(Path.Combine(Dir(name), "Assembly-CSharp.dll"));
 }

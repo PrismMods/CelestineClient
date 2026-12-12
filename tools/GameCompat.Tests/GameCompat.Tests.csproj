@@ -17,5 +17,8 @@
     <!-- Built for their Assembly-CSharp.dll only (Fixture.Dir finds it); never referenced. -->
     <ProjectReference Include="Fixtures/V1/V1.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="Fixtures/V2/V2.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="Fixtures/ModUsesNew/ModUsesNew.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="Fixtures/ModReflectOnly/ModReflectOnly.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="Fixtures/ModHarmonyAttr/ModHarmonyAttr.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

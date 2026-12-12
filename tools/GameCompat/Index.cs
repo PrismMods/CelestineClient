@@ -20,8 +20,21 @@ public sealed class GameIndex
 
     public IEnumerable<string> Members => _members.Keys;
 
+    /// <summary>Whether build <paramref name="buildIndex"/> has <paramref name="member"/>. "N:Type::Name" asks for
+    /// any method or field of that name (a lookup by name, which matches any overload).</summary>
     public bool Has(string member, int buildIndex) =>
-        _members.TryGetValue(member, out var ranges) && ranges.Any(r => r[0] <= buildIndex && buildIndex <= r[1]);
+        (member.StartsWith("N:", StringComparison.Ordinal)
+            ? ByName.TryGetValue(member[2..], out var all) ? all : Array.Empty<int[]>()
+            : _members.TryGetValue(member, out var one) ? one : Array.Empty<int[]>())
+        .Any(r => r[0] <= buildIndex && buildIndex <= r[1]);
+
+    public bool HasType(string typeFullName) => _members.ContainsKey("T:" + typeFullName);
+
+    Dictionary<string, int[][]>? _byName;
+    Dictionary<string, int[][]> ByName => _byName ??= _members
+        .Where(kv => !kv.Key.StartsWith("T:", StringComparison.Ordinal))
+        .GroupBy(kv => { var k = kv.Key[2..]; var p = k.IndexOf('('); return p < 0 ? k : k[..p]; }, StringComparer.Ordinal)
+        .ToDictionary(g => g.Key, g => g.SelectMany(kv => kv.Value).ToArray(), StringComparer.Ordinal);
 
     sealed record Dto(List<BuildInfo> Builds, Dictionary<string, string> Branches, Dictionary<string, int[][]> Members);
 

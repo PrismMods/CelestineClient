@@ -4,12 +4,15 @@
 static int Usage()
 {
     Console.Error.WriteLine("usage: GameCompat index <builds.tsv> <out.json.gz>");
+    Console.Error.WriteLine("       GameCompat check <game-api.json.gz> <modDir> [--recommended <buildid>]");
     return 2;
 }
 
 return args switch
 {
     ["index", var tsv, var output] => IndexCommand(tsv, output),
+    ["check", var api, var modDir] => CheckCommand(api, modDir, null),
+    ["check", var api, var modDir, "--recommended", var id] => CheckCommand(api, modDir, id),
     _ => Usage(),
 };
 
@@ -29,5 +32,17 @@ static int IndexCommand(string tsv, string output)
     var idx = Index.Build(builds, branches);
     idx.Save(output);
     Console.WriteLine($"indexed {idx.Builds.Count} builds, {idx.Members.Count()} members -> {output}");
+    return 0;
+}
+
+// Prints one CompatResult as JSON (mod-compat.json's per-version object).
+static int CheckCommand(string api, string modDir, string? recommended)
+{
+    var idx = GameIndex.Load(api);
+    ModUse use;
+    try { use = Scan.Mod(Directory.GetFiles(modDir, "*.dll", SearchOption.AllDirectories), idx); }
+    catch (InvalidDataException e) { Console.Error.WriteLine(e.Message); return 1; }
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(Solve.For(use, idx, recommended),
+        new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }));
     return 0;
 }
