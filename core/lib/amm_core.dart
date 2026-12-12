@@ -1,4 +1,5 @@
 export 'src/catalog.dart';
+export 'src/compat.dart';
 export 'src/game_state.dart';
 export 'src/install/install_scripts.dart';
 export 'src/install/mod_downloader.dart';
@@ -17,6 +18,8 @@ export 'src/record.dart';
 export 'src/release.dart';
 export 'src/report.dart';
 export 'src/tuf.dart';
+export 'src/updates_file.dart';
+export 'src/platform/app_manifest.dart';
 export 'src/platform/game_paths.dart';
 export 'src/platform/linux_bundle.dart';
 export 'src/platform/steam_config.dart';
