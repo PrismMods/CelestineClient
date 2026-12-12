@@ -8,7 +8,8 @@
 
 1. Add the new build to `builds.tsv`: its build id from https://steamdb.info/app/977950/patchnotes/ and its manifest
    from https://steamdb.info/depot/977952/manifests/. Move the `#branch` lines to the branch's current build.
-2. Run, typing your Steam password when DepotDownloader asks (only the first time):
+2. Run, typing your Steam password when DepotDownloader asks (only the first time; or put `STEAM_QR=1` in front to
+   scan a QR code with the Steam mobile app instead):
 
        STEAM_USER=<your steam name> compat/fetch-builds.sh compat/builds.tsv ~/GameBuilds/adofai
 
