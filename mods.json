@@ -34,12 +34,12 @@
       "repo": "PrismMods/Quartz",
       "asset": "^QuartzUmm\\.zip$",
       "assetMelon": "^Quartz\\.zip$",
-      "url": "https://github.com/PrismMods/Quartz/releases/download/v3.0.1/QuartzUmm.zip",
-      "urlMelon": "https://github.com/PrismMods/Quartz/releases/download/v3.0.1/Quartz.zip",
+      "url": "https://github.com/PrismMods/Quartz/releases/download/v3.0.2/QuartzUmm.zip",
+      "urlMelon": "https://github.com/PrismMods/Quartz/releases/download/v3.0.2/Quartz.zip",
       "v2": false,
       "install": "quartz",
-      "version": "3.0.1",
-      "versionMelon": "3.0.1"
+      "version": "3.0.2",
+      "versionMelon": "3.0.2"
     },
     {
       "id": "JipperResourcePack",
