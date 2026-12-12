@@ -180,25 +180,41 @@ def update(data, fetch=fetch_releases, check=probe):
 
 def compat(data, results, api, scan):
     """Scans each (mod, variant, version) missing from results; results is mod-compat.json, changed in place.
-    A new game index (other builds) makes every old result stale, so it starts over. Returns (changed, problems)."""
-    changed, problems = False, []
+    Each result keeps its download url, so a new game index (other builds) rescans every stored release, old ones
+    too. An entry's "game": {"recommended"} override is applied to all its results on every run.
+    Returns (changed, problems)."""
+    changed, problems, todo = False, [], {}
     if results.get("builds") != api["builds"] or results.get("branches") != api["branches"]:
+        for mod_id, variants in results.get("mods", {}).items():
+            for variant, versions in variants.items():
+                for version, r in versions.items():
+                    if r.get("url"):
+                        todo[(mod_id, variant, version)] = r["url"]
         results.clear()
         results.update(builds=api["builds"], branches=api["branches"], mods={})
         changed = True
     for m in data["mods"]:
-        rec = (m.get("game") or {}).get("recommended")
         for variant, (url_key, ver_key) in VARIANTS.items():
-            url, version = m.get(url_key), m.get(ver_key)
-            if not (url and version) or version in results["mods"].get(m["id"], {}).get(variant, {}):
-                continue
-            try:
-                result = scan(url, rec)
-            except Exception as e:
-                problems.append(f"{m['id']} `{url_key}`: couldn't check game builds: {e}")
-                continue
-            results["mods"].setdefault(m["id"], {}).setdefault(variant, {})[version] = result
-            changed = True
+            if m.get(url_key) and m.get(ver_key):
+                todo[(m["id"], variant, m[ver_key])] = m[url_key]
+    for (mod_id, variant, version), url in todo.items():
+        if version in results["mods"].get(mod_id, {}).get(variant, {}):
+            continue
+        try:
+            result = scan(url)
+        except Exception as e:
+            problems.append(f"{mod_id} `{VARIANTS[variant][0]}`: couldn't check game builds: {e}")
+            continue
+        result.update(url=url, scanned=result["recommended"])
+        results["mods"].setdefault(mod_id, {}).setdefault(variant, {})[version] = result
+        changed = True
+    overrides = {m["id"]: (m.get("game") or {}).get("recommended") for m in data["mods"]}
+    for mod_id, variants in results["mods"].items():
+        for versions in variants.values():
+            for r in versions.values():
+                want = overrides.get(mod_id) or r.get("scanned", r["recommended"])
+                if r["recommended"] != want:
+                    r["recommended"], changed = want, True
     return changed, problems
 
 
@@ -219,11 +235,11 @@ def fetch_asset(url, into):
         os.rename(path, path + ".dll")
 
 
-def scan_release(url, recommended):
+def scan_release(url):
     """Runs `GameCompat check` on one release; returns its mod-compat.json result."""
     with tempfile.TemporaryDirectory() as d:
         fetch_asset(url, d)
-        cmd = ["dotnet", GAMECOMPAT, "check", GAME_API, d] + (["--recommended", recommended] if recommended else [])
+        cmd = ["dotnet", GAMECOMPAT, "check", GAME_API, d]
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         if p.returncode != 0:
             raise RuntimeError((p.stderr or p.stdout).strip() or f"exit {p.returncode}")
@@ -343,7 +359,7 @@ def selftest():
     assert any("game" in e for e in validate({"mods": [{"id": "A", "slug": "a", "url": "u", "game": "x"}]}))
 
     api = {"builds": [{"id": "1"}, {"id": "2"}], "branches": {"public": "2"}}
-    res = lambda rec=None: {"fits": [[0, 1]], "recommended": rec or "2", "checked": 5, "unchecked": 0, "missing": []}
+    res = lambda: {"fits": [[0, 1]], "recommended": "2", "checked": 5, "unchecked": 0, "missing": []}
     mods = {"mods": [
         {"id": "TUFHelper", "url": "https://dl/3.3.0/T.zip", "version": "3.3.0"},
         {"id": "Over", "url": "https://dl/1/O.zip", "version": "1", "game": {"recommended": "15800211"},
@@ -353,31 +369,39 @@ def selftest():
     ]}
     calls = []
 
-    def scan(url, recommended):
-        calls.append((url, recommended))
+    def scan(url):
+        calls.append(url)
         if "B.zip" in url:
             raise RuntimeError("no .NET assembly among: B.zip")
-        return res(recommended)
+        return res()
 
-    # test_compat_scans_new_versions_only: 3.2.0 kept, 3.3.0 scanned; NoVersion skipped
-    results = {"builds": api["builds"], "branches": api["branches"],
-               "mods": {"TUFHelper": {"default": {"3.2.0": res()}}}}
+    # test_compat_scans_new_versions_only: 3.2.0 kept, 3.3.0 scanned (its url kept); NoVersion skipped
+    old = dict(res(), url="https://dl/3.2.0/T.zip", scanned="2")
+    results = {"builds": api["builds"], "branches": api["branches"], "mods": {"TUFHelper": {"default": {"3.2.0": old}}}}
     changed, problems = compat(mods, results, api, scan)
-    assert changed and ("https://dl/3.3.0/T.zip", None) in calls
-    assert set(results["mods"]["TUFHelper"]["default"]) == {"3.2.0", "3.3.0"}
-    assert not any("NoVersion" in u for u, _ in calls)
-    # test_override_passed_through, for every variant
-    assert ("https://dl/1/O.zip", "15800211") in calls and ("https://dl/1/OM.zip", "15800211") in calls
+    tuf = results["mods"]["TUFHelper"]["default"]
+    assert changed and "https://dl/3.3.0/T.zip" in calls and "https://dl/3.2.0/T.zip" not in calls
+    assert set(tuf) == {"3.2.0", "3.3.0"} and tuf["3.3.0"]["url"] == "https://dl/3.3.0/T.zip"
+    assert not any("elsewhere" in u for u in calls)
+    # test_override_applied: on every variant, and on results stored before the override was written (review I3)
+    assert results["mods"]["Over"]["default"]["1"]["recommended"] == "15800211"
     assert results["mods"]["Over"]["melon"]["1"]["recommended"] == "15800211"
+    mods["mods"][0]["game"] = {"recommended": "777"}
+    assert compat(mods, results, api, scan)[0] and tuf["3.2.0"]["recommended"] == tuf["3.3.0"]["recommended"] == "777"
+    del mods["mods"][0]["game"]
+    compat(mods, results, api, scan)
+    assert tuf["3.2.0"]["recommended"] == "2", "dropping the override restores the scan's own answer"
     # test_scan_bad_asset_is_skipped (Review Focus 4): others still scanned, failure reported
     assert "Bad" not in results["mods"]
     assert problems == ["Bad `url`: couldn't check game builds: no .NET assembly among: B.zip"]
-    # nothing new: no scans; a new game index invalidates every result
+    # nothing new: no scans but the failing one
     calls.clear()
-    assert compat(mods, results, api, scan)[0] is False and calls == [("https://dl/1/B.zip", None)]
+    assert compat(mods, results, api, scan)[0] is False and calls == ["https://dl/1/B.zip"]
+    # a new game index rescans every stored release, old ones too (review I4)
     calls.clear()
     compat(mods, results, {"builds": api["builds"] + [{"id": "3"}], "branches": {"public": "3"}}, scan)
-    assert len(calls) == 4 and results["branches"] == {"public": "3"}
+    assert "https://dl/3.2.0/T.zip" in calls and len(calls) == 5 and results["branches"] == {"public": "3"}
+    assert set(results["mods"]["TUFHelper"]["default"]) == {"3.2.0", "3.3.0"}
 
 
 if __name__ == "__main__":
