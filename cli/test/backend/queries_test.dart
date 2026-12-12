@@ -25,6 +25,17 @@ final compatJson = jsonEncode({
         '1.0': {'fits': [[0, 0]], 'recommended': '2', 'checked': 4, 'unchecked': 1, 'missing': []},
       },
     },
+    'old': {
+      'default': {
+        '1': {'fits': [], 'recommended': null, 'checked': 4, 'unchecked': 0, 'missing': ['F:A::b']},
+        '2': {'fits': [], 'recommended': null, 'checked': 0, 'unchecked': 3, 'missing': []},
+      },
+    },
+    'melonly': {
+      'melon': {
+        '2': {'fits': [[0, 1]], 'recommended': '3', 'checked': 4, 'unchecked': 0, 'missing': []},
+      },
+    },
   },
 });
 
@@ -320,7 +331,74 @@ void main() {
       'checked': 4,
       'unchecked': 1,
     });
-    expect(byslug['bar']['advice'], isNull, reason: 'a release nobody scanned');
+    expect(byslug['bar']['advice'], {'kind': 'unchecked'}, reason: 'a release nobody scanned');
+  });
+
+  test('catalog advice covers mods only a site lists, by slug', () async {
+    final acf = File('${env.tmp.path}/appmanifest.acf')..writeAsStringSync('"buildid" "3" "MountedConfig" { "BetaKey" "alpha" }');
+    AppManifest.overridePath = acf.path;
+    addTearDown(() => AppManifest.overridePath = null);
+    httpClient = MockClient((req) async => http.Response(compatJson, 200));
+    final r = await ask(
+      'catalog',
+      facts: env.facts(loader: LoaderKind.umm),
+      catalog: Catalog.merge(
+        [],
+        [const ModlistMod(slug: 'foo', name: 'Foo Mod', version: '1.0')],
+        [],
+        [const TufMod(slug: 'melonly', name: 'Melonly', version: '2')],
+      ),
+    );
+    final kinds = {for (final e in r['data']['entries']) e['slug']: e['advice']['kind']};
+    expect(kinds, {'foo': 'switch', 'melonly': 'fits'}, reason: 'melonly was only scanned as a MelonLoader mod');
+  });
+
+  test('installed advice is for the version on disk', () async {
+    final acf = File('${env.tmp.path}/appmanifest.acf')..writeAsStringSync('"buildid" "3" "MountedConfig" { "BetaKey" "alpha" }');
+    AppManifest.overridePath = acf.path;
+    addTearDown(() => AppManifest.overridePath = null);
+    httpClient = MockClient((req) async => http.Response(compatJson, 200));
+    final game = env.facts(loader: LoaderKind.umm);
+    void put(String folder, String id, String version) => File('${game.gamePath}/Mods/$folder/Info.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(jsonEncode({'Id': id, 'Version': version}));
+    put('AnyFolder', 'Foo', '1.0');
+    put('Newer', 'Bar', '9');
+    put('Old', 'Old', '1');
+    put('Blank', 'Old', '2');
+    final r = await ask('installed', facts: game, catalog: Catalog([]));
+    final kinds = {for (final m in r['data']['on']) m['version']: m['advice']['kind']};
+    expect(kinds, {'1.0': 'switch', '9': 'unchecked', '1': 'misfit', '2': 'unchecked'});
+
+    acf.writeAsStringSync('"buildid" "4"');
+    final newer = await ask('installed', facts: game, catalog: Catalog([]));
+    expect({for (final m in newer['data']['on']) m['advice']['kind']}, {'unchecked'}, reason: 'a game nobody scanned');
+  });
+
+  test('no update is offered that is known not to fit the game', () async {
+    final acf = File('${env.tmp.path}/appmanifest.acf')..writeAsStringSync('"buildid" "3" "MountedConfig" { "BetaKey" "alpha" }');
+    AppManifest.overridePath = acf.path;
+    addTearDown(() => AppManifest.overridePath = null);
+    httpClient = MockClient((req) async => http.Response(compatJson, 200));
+    final game = env.facts(loader: LoaderKind.umm);
+    for (final id in ['Foo', 'Old', 'Bar']) {
+      File('${game.gamePath}/Mods/$id/Info.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(jsonEncode({'Id': id, 'Version': '0.1'}));
+    }
+    final r = await ask(
+      'installed',
+      facts: game,
+      catalog: Catalog.merge(
+        [
+          const Mod(id: 'Foo', slug: 'foo', url: 'u', version: '1.0'), // fits another branch
+          const Mod(id: 'Old', slug: 'old', url: 'u', version: '1'), // fits nothing
+          const Mod(id: 'Bar', slug: 'bar', url: 'u', version: '2.0'), // not scanned
+        ],
+        [],
+      ),
+    );
+    expect({for (final m in r['data']['on']) m['name']: m['latest']}, {'Foo': null, 'Old': null, 'Bar': '2.0'});
   });
 
   test('catalog lists every source and the TUF page', () async {

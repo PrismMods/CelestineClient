@@ -32,37 +32,52 @@ Future<GameFacts> _game(Ctx c) async {
   return f;
 }
 
-/// Per catalog slug, what its newest mods.json release means for the installed game build. Empty without a Steam
-/// appmanifest or mod-compat.json; a release nobody scanned has none.
-Map<String, Map<String, Object?>> _advice(GameFacts f, Catalog cat, InstalledBuild? build, ModCompat? c) {
-  if (build == null || c == null) return const {};
+/// What the first scanned of [ids] at exactly [version] means for the installed game build, or `unchecked` when
+/// nobody scanned that release. Null without a Steam appmanifest or mod-compat.json: nothing to say either way.
+Map<String, Object?>? _advice(
+  ModCompat? c,
+  InstalledBuild? build,
+  Iterable<String?> ids,
+  String? version, {
+  required bool melon,
+}) {
+  if (build == null || c == null) return null;
   String? label(String? id) => c.builds.where((b) => b.id == id).map(buildLabel).firstOrNull;
-  final out = <String, Map<String, Object?>>{};
-  for (final e in cat.entries) {
-    final m = e.ours;
-    if (m == null) continue;
-    final melon = f.loader == LoaderKind.melonLoader && m.versionMelon != null;
-    final r = c.result(m.id, melon ? 'melon' : 'default', (melon ? m.versionMelon : m.version) ?? '');
-    if (r == null) continue;
-    out[e.slug] = {
-      ...switch (adviceFor(c, r, build)) {
-        Fits() => {'kind': 'fits', 'build': label(r.recommended)},
-        SwitchBranch(:final branch, build: final b) => {
-            'kind': 'switch',
-            'branch': branch,
-            'build': buildLabel(b),
-            'installed': label(build.buildId),
-          },
-        UpdateGame(build: final b) => {'kind': 'update', 'build': buildLabel(b), 'installed': label(build.buildId)},
-        WaitForUpdate(build: final b) => {'kind': 'wait', 'build': buildLabel(b)},
-        NoAdvice() => {'kind': 'none'},
-      },
-      'checked': r.checked,
-      'unchecked': r.unchecked,
-    };
-  }
-  return out;
+  // Celestine loads both kinds, and a mod may only have one: the loader's own first, then the other.
+  final variants = melon ? const ['melon', 'default'] : const ['default', 'melon'];
+  final r = version == null
+      ? null
+      : [
+          for (final v in variants)
+            for (final id in ids.nonNulls) c.result(id, v, version),
+        ].nonNulls.firstOrNull;
+  // Nothing found to check, or a game newer than the last scan: no better than not scanned.
+  if (r == null || r.checked == 0 || !c.builds.any((b) => b.id == build.buildId)) return const {'kind': 'unchecked'};
+  return {
+    ...switch (adviceFor(c, r, build)) {
+      Fits() => {'kind': 'fits', 'build': label(r.recommended)},
+      SwitchBranch(:final branch, build: final b) => {
+          'kind': 'switch',
+          'branch': branch,
+          'build': buildLabel(b),
+          'installed': label(build.buildId),
+        },
+      UpdateGame(build: final b) => {'kind': 'update', 'build': buildLabel(b), 'installed': label(build.buildId)},
+      WaitForUpdate(build: final b) => {'kind': 'wait', 'build': buildLabel(b)},
+      // It uses game code that none of the scanned builds has, so nothing to switch to either.
+      NoAdvice() => {'kind': 'misfit'},
+    },
+    'checked': r.checked,
+    'unchecked': r.unchecked,
+  };
 }
+
+/// [_advice] for a catalog entry's [version], under the ids it was scanned as.
+Map<String, Object?>? _entryAdvice(ModCompat? c, InstalledBuild? build, CatalogEntry e, String? version, {required bool melon}) =>
+    _advice(c, build, [e.ours?.id, e.slug], version, melon: melon);
+
+/// Whether [advice] says nothing against installing that release: it fits, or nobody knows.
+bool _mayFit(Map<String, Object?>? advice) => const [null, 'fits', 'unchecked'].contains(advice?['kind']);
 
 /// Tells Celestine's menu about newer releases and game builds; never fails the query.
 Future<void> _writeUpdates(String gamePath, List<Upgrade> ups) async {
@@ -232,7 +247,19 @@ final Map<String, Query> queries = {
         : null;
     String? need(CatalogEntry e, ModTarget? t) =>
         t == null ? null : ModOps.neededLoader(e, t);
-    final advice = _advice(f, cat, build, await compat);
+    final scans = await compat;
+    final melon = f.loader == LoaderKind.melonLoader;
+    Map<String, Object?>? advice(CatalogEntry e) {
+      final m = e.ours;
+      return _entryAdvice(
+        scans,
+        build,
+        e,
+        m == null ? e.version : (melon ? m.versionMelon : null) ?? m.version,
+        melon: melon,
+      );
+    }
+
     return {
       'entries': [
         for (final e in cat.entries)
@@ -256,7 +283,7 @@ final Map<String, Query> queries = {
             'needsLoader': need(e, now),
             'loaderFixable':
                 need(e, now) != null && ml != null && need(e, ml) == null,
-            'advice': advice[e.slug],
+            'advice': advice(e),
           },
       ],
       'warnings': cat.warnings,
@@ -267,6 +294,8 @@ final Map<String, Query> queries = {
     if (!f.found) return {'on': [], 'off': []};
     final record = AmmRecord.load(f.gamePath);
     final disk = ModStore.scanInstalled();
+    final build = await AppManifest.read(f.gamePath);
+    final compat = build == null ? null : ModCompat.load();
     // Installed works offline: without a catalog, no catalog names or latest.
     Catalog? cat;
     try {
@@ -280,9 +309,16 @@ final Map<String, Query> queries = {
     );
     // By the first path each upgrade replaces, so an unrecorded copy and the
     // recorded mod of the same slug each get their own.
+    // Offline, don't wait for it.
+    final scans = cat == null ? null : await compat;
+    final melon = f.loader == LoaderKind.melonLoader;
+    // A release known not to fit the game is no update; Browse says why.
     final ups = cat == null
         ? const <Upgrade>[]
-        : ModOps.upgrades(cat, record, disk, targetFor(f)).upgrades;
+        : [
+            for (final u in ModOps.upgrades(cat, record, disk, targetFor(f)).upgrades)
+              if (_mayFit(_entryAdvice(scans, build, u.entry, u.to, melon: melon))) u,
+          ];
     final latest = {for (final u in ups) u.oldPaths.first: u.to};
     // Offline there's no catalog: keep Celestine's last updates.json rather than clearing its dots.
     if (cat != null) await _writeUpdates(f.gamePath, ups);
@@ -310,6 +346,22 @@ final Map<String, Query> queries = {
             if (i.file == null) 'branch': ?record.mods[i.slug]?.branch,
             // Its ray on Home.
             'prism': ?i.prism,
+            // For the version installed, not the newest one.
+            'advice': ?_advice(
+              scans,
+              build,
+              [
+                i.entry?.ours?.id,
+                i.slug,
+                for (final at in [
+                  ?i.file?.path,
+                  for (final rel in record.mods[i.slug]?.paths ?? const <String>[]) p.join(f.gamePath, rel),
+                ])
+                  ModStore.infoField(at, 'Id'),
+              ],
+              i.version,
+              melon: melon,
+            ),
           },
       ],
       'off': [

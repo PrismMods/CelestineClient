@@ -88,10 +88,11 @@
           project: 'https://github.com/PizzaLovers007/AdofaiTweaks',
           advice: { kind: 'fits', build: '3.4.0 r150 (alpha)', checked: 212, unchecked: 1 } }),
       entry('keyviewer', 'KeyViewer', '4.2.0', 'mods.json', 'Shows the keys you press, with counts and rain',
-        { author: 'c3nb', downloads: 30211, categories: ['ui'], modlist: true, sources: ['mods.json', 'modlist.org'] }),
+        { author: 'c3nb', downloads: 30211, categories: ['ui'], modlist: true, sources: ['mods.json', 'modlist.org'],
+          advice: { kind: 'unchecked' } }),
       entry('xperfect', 'XPerfect', '3.0.0', 'mods.json', 'Hit error meter, counter and XPerfect-only judgment',
         { author: 'Flower', downloads: 20544, categories: ['gameplay', 'ui'], modlist: true,
-          advice: { kind: 'wait', build: '3.2.0 r130 (public)', checked: 88, unchecked: 0 } }),
+          advice: { kind: 'fits', build: '3.4.0 r150 (public)', checked: 88, unchecked: 0 } }),
       entry('overlayer', 'Overlayer', '3.18.2', 'modlist.org', 'Customizable in-game text overlays',
         { author: 'c3nb', downloads: 15032, categories: ['ui'], needs: ['JALib'],
           sources: ['modlist.org', 'TUF'], ...tuf('overlayer'), project: 'https://github.com/modlist-org/Overlayer' }),
@@ -103,8 +104,9 @@
       entry('tufhelper', 'TUFHelper', '3.2.0', 'TUF', 'TUF level packs browser and in-game leaderboard',
         { author: 'coyami_ke', downloads: 1632, categories: ['gameplay', 'quality of life', 'overlay'], ...tuf('tufhelper'),
           advice: { kind: 'switch', branch: 'public', build: '3.3.2 r140 (public)', installed: '3.4.0 r150 (alpha)', checked: 412, unchecked: 3 } }),
-      entry('sapphire', 'Sapphire', '1.0.0-a10', 'modlist.org', 'Editor helpers for level makers',
-        { author: 'Lumi', downloads: 2210, categories: ['editor'] }),
+      entry('sapphire', 'Sapphire', '1.0.0-a11', 'modlist.org', 'Editor helpers for level makers',
+        { author: 'Lumi', downloads: 2210, categories: ['editor'],
+          advice: { kind: 'wait', build: '3.5.0 r160 (alpha)', checked: 88, unchecked: 0 } }),
       entry('keylimiter', 'KeyLimiter', '1.0.0-beta.4', 'modlist.org', 'Limits how many keys you can use in a level',
         { author: 'Kiyo', downloads: 1830, categories: ['gameplay'] }),
       entry('facet', 'Facet', '1.2.0', 'modlist.org', 'Camera and decoration effects',
@@ -129,9 +131,11 @@
       { slug: 'adofaitweaks', ref: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3', recorded: true },
       { slug: 'quartz', ref: 'quartz', prism: 'quartz', name: 'Quartz', version: '2.1.1', recorded: true },
       { slug: 'sapphire', ref: 'sapphire', prism: 'sapphire', name: 'Sapphire', version: '1.0.0-a10', recorded: true },
-      { slug: 'xperfect', ref: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0', recorded: true },
+      { slug: 'xperfect', ref: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0', recorded: true,
+        advice: { kind: 'switch', branch: 'older', build: '3.3.1 r148 (public)', installed: '3.4.0 r150 (public)', checked: 74, unchecked: 0 } },
       // Unrecorded: its ref is its path, not its display name.
-      { slug: null, ref: 'UMMMods/LegacyTweaksUMM', recorded: false, name: 'LegacyTweaks', version: '0.3' },
+      { slug: null, ref: 'UMMMods/LegacyTweaksUMM', recorded: false, name: 'LegacyTweaks', version: '0.3',
+        advice: { kind: 'misfit', checked: 31, unchecked: 0 } },
     ],
     off: [{ key: 'facet-1765012345', name: 'Facet', slug: 'facet', version: '1.2.0' }],
   } : { on: [], off: [] };
@@ -314,6 +318,7 @@
           record(`Upgrade ${m.slug} ${m.version} → ${m.latest}`);
           m.version = m.latest;
           delete m.latest;
+          delete m.advice;
         });
         break;
       }

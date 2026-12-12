@@ -931,11 +931,17 @@ function slideName(name, away, on) {
   name.animate([at(from), at(on ? 1 : 0)], { duration: scaled(180), easing: OUT });
 }
 
+// Turned off is still installed: every "N installed" counts both.
+const nInstalled = () => t('nInstalled', { n: (S.installed?.on.length ?? 0) + (S.installed?.off.length ?? 0) });
+
+// Only the updates on show: the backend lists none that doesn't fit the game.
+const updateAll = () => runJob('modUpgrade', { slugs: [...new Set(S.installed.on.filter((m) => m.latest).map((m) => m.slug))] }, '*');
+
 function drawHome() {
   const s = S.state;
   const p = playState();
   setText($('#home-game'), s?.found ? [s.version ? `ADOFAI ${s.version}` : 'ADOFAI', loaderShort(s.loader)].filter(Boolean).join(' · ') : '');
-  setText($('#home-count'), s?.found && s.loader !== 'none' && S.installed ? ' · ' + t('nInstalled', { n: S.installed.on.length }) : '');
+  setText($('#home-count'), s?.found && s.loader !== 'none' && S.installed ? ' · ' + nInstalled() : '');
   setText($('#play-text'), p.text);
   $('#play').setAttribute('aria-disabled', String(p.off));
   setText($('#play-status'), p.status);
@@ -947,7 +953,7 @@ function drawHome() {
     s.loader === 'none' && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
     (S.doctor ?? []).filter((x) => x.problem).map((x) => row(t(x.key, x.args), remedy(x))),
     failed > 0 && row(tn('failedTitle', failed), btn(t('show'), () => openTab('installed'), '', true)),
-    ups > 0 && row(tn('homeUpdates', ups), slot('*', btn(t(ups === 1 ? 'update' : 'updateAll'), () => runJob('modUpgrade', { slugs: [] }, '*')))),
+    ups > 0 && row(tn('homeUpdates', ups), slot('*', btn(t(ups === 1 ? 'update' : 'updateAll'), updateAll))),
   ]);
   drawLight(); // last: the rows above move the crystal
 }
@@ -997,14 +1003,16 @@ function drawBrowse() {
   placeCard(list);
 }
 
-// What the newest release means for the installed game build (mod-compat.json): all but fits are warnings.
+// What a release means for the installed game build (mod-compat.json); see adviceWarns for the warnings.
 const adviceText = (a) => a && ({
   fits: a.build && t('compatRecommended', { build: a.build }),
   switch: t('compatSwitch', { installed: a.installed, branch: a.branch }),
   update: t('compatUpdate', { installed: a.installed, build: a.build }),
   wait: t('compatWait', { build: a.build }),
+  misfit: t('compatMisfit'),
+  unchecked: t('compatUnchecked'),
 }[a.kind]);
-const adviceWarns = (a) => ['switch', 'update', 'wait'].includes(a?.kind);
+const adviceWarns = (a) => ['switch', 'update', 'wait', 'misfit'].includes(a?.kind);
 
 // Name, version and one line of details; the rest is on the mod's card,
 // which a click on the row (not its buttons), Enter or Space opens.
@@ -1014,6 +1022,7 @@ function browseRow(e, mine, isOff) {
     e.downloads != null && tn('downloads', e.downloads, { n: e.downloads.toLocaleString(lang) }),
     browseSort === 'updated' && Date.parse(e.updated) && ago(e.updated),
     e.needs.length > 0 && t('needs', { names: e.needs.join(', ') }),
+    e.advice?.kind === 'unchecked' && adviceText(e.advice),
   ].filter(Boolean).join(' · ');
   return h('div', {
     class: rowClass(e.slug),
@@ -1034,7 +1043,8 @@ function browseRow(e, mine, isOff) {
 
 function browseAction(e, mine, isOff) {
   if (mine?.latest) return btn(t('update'), () => runJob('modUpgrade', { slugs: [e.slug] }, e.slug), 'pri');
-  if (mine) return h('span', { class: 'ok' }, t('installedTag'));
+  // The row names the newest release; when that one doesn't fit, yours may be an older one that does.
+  if (mine) return h('span', { class: 'ok' }, adviceWarns(e.advice) && mine.version ? t('installedVersion', { version: mine.version }) : t('installedTag'));
   if (isOff) return h('span', { class: 'dim' }, t('offTag'));
   // needsLoader is only ever 'melonloader'. Where switching can't help
   // (JALib off macOS, or no MelonLoader for this build), say so instead.
@@ -1111,8 +1121,8 @@ function card(e) {
       kv(t('cardCategories'), e.categories.map(catName).join(', ')),
       kv(t('cardNeeds'), e.needs.join(', ')),
       kv(t('cardSources'), e.sources.join(' · '))),
-    adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? 'bad' : '' }, adviceText(e.advice)),
-    e.advice && e.advice.kind !== 'none' && dim(t('compatChecked', { checked: e.advice.checked, unchecked: e.advice.unchecked }), 'small'),
+    adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? 'bad' : e.advice.kind === 'unchecked' ? 'dim' : '' }, adviceText(e.advice)),
+    e.advice?.checked > 0 && dim(t('compatChecked', { checked: e.advice.checked, unchecked: e.advice.unchecked }), 'small'),
     links.length > 0 && h('div', { class: 'row' }, links));
 }
 
@@ -1226,7 +1236,7 @@ function statusLine() {
   return [
     version ? `ADOFAI v${version}` : 'ADOFAI', ' · ',
     loaderShort(s.loader), ' · ',
-    t('nInstalled', { n: on.length }), ' · ',
+    nInstalled(), ' · ',
     h('span', { class: ups > 0 ? 'acc' : '' }, tn('nUpdates', ups)),
   ];
 }
@@ -1272,7 +1282,7 @@ function drawInstalled() {
       }, [['name', t('sortName')], ['updates', t('sortUpdates')], ['on', t('sortOn')]]
         .map(([value, text]) => h('option', { value, selected: value === installedSort }, text))),
       items.length > 1 && btn(t('select'), () => { S.picked = new Set(); S.card = null; render(); }, 'small'),
-      ups > 0 && slot('*', btn(t('updateAll'), () => runJob('modUpgrade', { slugs: [] }, '*'), 'pri small'))),
+      ups > 0 && slot('*', btn(t('updateAll'), updateAll, 'pri small'))),
     h('div', { class: 'list' },
       items.map((x) => (S.picked ? pickRow(x) : x.isOn ? onRow(x.mod) : offRow(x.mod))),
       items.length === 0 && dim(t('noMods'))),
@@ -1349,8 +1359,12 @@ function onRow(m) {
     onOk: () => runJob('modRemove', ref, key),
   });
   return switchRow(key, true, m.name, () => runJob('modOff', ref, key),
-    h('div', { class: 'grow ell' }, modName(m.slug, m.name), ' ',
-      h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version)),
+    h('div', { class: 'grow' },
+      h('div', { class: 'ell' }, modName(m.slug, m.name), ' ',
+        h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version)),
+      // With Update beside it, no other way out: it may say to wait for one.
+      adviceWarns(m.advice) && h('div', { class: 'bad small' },
+        m.latest && m.advice.kind !== 'misfit' ? t('compatOutdated') : adviceText(m.advice))),
     slot(key,
       // Picking another build reinstalls the mod from it (undoable below);
       // only a mod Celestine Client installed, or an unrecorded copy would stay beside it.
@@ -1551,7 +1565,6 @@ function copyPath(path) {
 function gameBox(s) {
   const unity = { 2: 'Unity 2022', 3: 'Unity 6' }[s.major];
   const version = s.version ? `ADOFAI ${s.version}` : s.major ? `ADOFAI v${s.major}` : t('unknown');
-  const count = (S.installed?.on.length ?? 0);
   return [
     label(t('game')),
     h('div', { class: 'box kv' },
@@ -1560,7 +1573,7 @@ function gameBox(s) {
         h('span', { class: 'grow ell', title: s.gamePath }, s.gamePath),
         btn(t('openFolder'), () => openPath(s.gamePath), 'small', true),
         btn(t(S.copied ? 'copied' : 'copyPath'), () => copyPath(s.gamePath), 'small', true)),
-      h('span', { class: 'dim' }, t('mods')), h('span', {}, t('nInstalled', { n: count }))),
+      h('span', { class: 'dim' }, t('mods')), h('span', {}, nInstalled())),
   ];
 }
 
