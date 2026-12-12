@@ -8,6 +8,7 @@
   It covers every mod in mods.json under its id, and every other mod on modlist.org and tuforums.com under its site
   slug. Each result is also kept under the id and version in the mod's own `Info.json`, which is how the client finds an
   installed copy. A mod whose link isn't a mod file (a web page, a repo) is skipped and has no entry.
+  A mod with a file per game version (Iridium) has one result: each build is judged by the file the client installs there.
 
 ## Refresh the index after a game update
 
@@ -33,3 +34,6 @@ DepotDownloader: https://github.com/SteamRE/DepotDownloader/releases (the script
   Its release notes say "up to date with v3.4.0".
 - 2026-12-12, JipperResourcePack 1.6.0.1 fits 3.4.0 r150. It ships one `VersionSafe.R<release>.dll` per game release; the
   scan checks each build with the one the mod would load there (the highest not above the game's release).
+- 2026-12-13, builds from 2.9.8 r136 to 3.2.0 r145 added (23 builds): 14 mods that fitted nothing turned out to be made
+  for a game before 3.3.0, and so did 6 that seemed to fit 3.4.0: they use code only those games had. Sapphire 1.0.0-a11 and Iridium name code of several game versions and use what is
+  there, so when no build has everything a mod names, only the code it is compiled against counts.

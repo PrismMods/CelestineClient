@@ -33,6 +33,7 @@ import sys
 import tempfile
 import zipfile
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
@@ -198,7 +199,7 @@ def site_mods(listed, game, get=get_json):
     """The mods of modlist.org and TUF that mods.json doesn't list, most downloaded first, as mods.json entries whose
     id is their slug. As Celestine Client merges them (catalog.dart): modlist.org wins, then a TUF mod is the same one
     when its slug or name is. modlist.org gives the file for `game`, a game
-    version, as a mod may have one per version. Returns (mods, notes)."""
+    version; a mod with one per game version gets all their labels instead, for scan_games. Returns (mods, notes)."""
     found, notes = [], []
     taken = {x.lower() for m in listed for x in (m["slug"], m["id"])}
     # The plugins that load UMM mods; the client hides them too.
@@ -217,9 +218,13 @@ def site_mods(listed, game, get=get_json):
             pages, page = body["pagination"]["totalPages"], page + 1
             for m in body["mods"]:
                 latest, links = m.get("latestVersion") or {}, {}
-                for f in latest.get("files") or []:
+                files = latest.get("files") or []
+                for f in files:
                     loader = f.get("loader") or "umm"
-                    url = f"{MODLIST}/{m['slug']}/download?loader={loader}&platform=macos&gameVersion={game}"
+                    labels = list(dict.fromkeys(x["gameVersion"] for x in files
+                                                if x.get("gameVersion") and (x.get("loader") or loader) == loader))
+                    want = "|".join(map(urllib.parse.quote, labels)) if len(labels) > 1 else game
+                    url = f"{MODLIST}/{m['slug']}/download?loader={loader}&platform=macos&gameVersion={want}"
                     melon = loader == "melonloader"
                     links["urlMelon" if melon else "url"] = url
                     links["versionMelon" if melon else "version"] = latest.get("version")
@@ -240,19 +245,30 @@ def site_mods(listed, game, get=get_json):
     return [m for _, m in sorted(found, key=lambda x: -x[0])], notes
 
 
-def site_file(url, get=get_json):
-    """The file behind a site's link: a GitHub release page's zip, as the client picks it; else the link itself."""
-    page = re.match(r"https://github\.com/([^/]+)/([^/]+)/releases/tag/([^/?#]+)", url)
-    if not page:
-        return url
-    owner, repo, tag = page.groups()
-    assets = {a["name"]: a["browser_download_url"]
-              for a in get(f"https://api.github.com/repos/{owner}/{repo}/releases/tags/{tag}")["assets"]}
-    zips = [n for n in assets if n.lower().endswith(".zip")]
+def pick_zip(names, major):
+    """The .zip for a Mac on game v<major>, as the client's TufClient.pickZip: one named for that game if any is."""
+    zips = [n for n in names if n.lower().endswith(".zip")]
+    zips = [n for n in zips if re.search(rf"(?<![a-z0-9])v{major}(?!\.?\d)", n.lower())] or zips
     mac = [n for n in zips if "mac" in n.lower() or "osx" in n.lower()]
     if not zips:
         raise ValueError("the release has no .zip")
-    return assets[(mac or zips)[0]]
+    return (mac or zips)[0]
+
+
+def site_files(url, get=get_json):
+    """The files behind a site's link, as (game label, url): one per label site_mods listed, or per game v2 and v3 for
+    a GitHub release page with a zip for each. The label is None when every game gets the same file."""
+    base, _, labels = url.partition("&gameVersion=")
+    if "|" in labels:
+        return [(urllib.parse.unquote(x), f"{base}&gameVersion={x}") for x in labels.split("|")]
+    page = re.match(r"https://github\.com/([^/]+)/([^/]+)/releases/tag/([^/?#]+)", url)
+    if not page:
+        return [(None, url)]
+    owner, repo, tag = page.groups()
+    assets = {a["name"]: a["browser_download_url"]
+              for a in get(f"https://api.github.com/repos/{owner}/{repo}/releases/tags/{tag}")["assets"]}
+    v2, v3 = (assets[pick_zip(assets, major)] for major in (2, 3))
+    return [(None, v3)] if v2 == v3 else [("2.x", v2), ("3.x", v3)]
 
 
 def compat(data, results, api, scan):
@@ -370,7 +386,7 @@ def on_disk(folder):
 def scan_release(url):
     """Runs `GameCompat check` on one release; returns its mod-compat.json result, with onDisk for compat()."""
     with tempfile.TemporaryDirectory() as d:
-        fetch_asset(site_file(url), d)
+        fetch_asset(url, d)
         cmd = ["dotnet", GAMECOMPAT, "check", GAME_API, d]
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         if p.returncode != 0:
@@ -378,6 +394,47 @@ def scan_release(url):
         if p.stderr.strip():
             print(f"note: {url}: {p.stderr.strip()}")
         return dict(json.loads(p.stdout), onDisk=on_disk(d))
+
+
+def label_start(label, game):
+    """Where the range in modlist.org's free-text `label` that covers `game` starts, as a list of numbers; None when
+    none does. As ModlistFile in the client's modlist.dart."""
+    def parts(v):
+        return [int(p) for p in v.split(".") if p.isdigit()]
+
+    def against(bound):  # only as many parts as the bound names: 3.4.x covers every 3.4
+        b = parts(bound)
+        g = (parts(game) + [0] * len(b))[:len(b)]
+        return (g > b) - (g < b)
+
+    for part in label.replace(" ", "").split(","):
+        m = re.fullmatch(r"(>=)?(\d[\d.x]*)(\+)?(?:-(\d[\d.x]*))?", part)
+        if not m:
+            continue
+        low = against(m[2])
+        if low >= 0 if m[1] or m[3] else low == 0 if m[4] is None else low >= 0 >= against(m[4]):
+            return parts(m[2])
+    return None
+
+
+def scan_games(url, builds, scan=scan_release, get=get_json):
+    """Scans what a site's link gives; with a file per game version, each build is judged by the one it gets."""
+    files = [(label, scan(file)) for label, file in site_files(url, get)]
+    if len(files) == 1:
+        return files[0][1]
+    fits, newest = [], files[-1][1]
+    for i, b in enumerate(builds):
+        # Of several, the one starting nearest the game, as the client asks for it.
+        starts = [(at, r) for label, r in files if (at := label_start(label, b["version"]))]
+        mine = max(starts, key=lambda x: x[0])[1] if starts else None
+        newest = mine or newest
+        if mine and any(lo <= i <= hi for lo, hi in mine["fits"]):
+            if fits and fits[-1][1] == i - 1:
+                fits[-1][1] = i
+            else:
+                fits.append([i, i])
+    return dict(newest, fits=fits, recommended=builds[fits[-1][1]]["id"] if fits else None,
+                missing=[] if fits else newest["missing"])
 
 
 def run_compat(data, fresh=False):
@@ -392,7 +449,8 @@ def run_compat(data, fresh=False):
     api = {"builds": index["builds"], "branches": index["branches"]}
     results = {} if fresh or not os.path.exists(MOD_COMPAT) else load(MOD_COMPAT)
     sites, notes = site_mods(data["mods"], api["builds"][-1]["version"])
-    changed, problems = compat({"mods": data["mods"] + sites}, results, api, scan_release)
+    changed, problems = compat({"mods": data["mods"] + sites}, results, api,
+                               lambda url: scan_games(url, api["builds"]))
     # Other people's broken links and odd files are nobody's to fix here: only printed.
     theirs = tuple(f"{m['id']} `" for m in sites)
     for n in notes + [p for p in problems if p.startswith(theirs)]:
@@ -598,8 +656,32 @@ def selftest():
     assert [m["id"] for m in sites_up] == ["a", "over"] and len(notes) == 1
     release = {"assets": [{"name": n, "browser_download_url": f"https://github.com/o/r/{n}"}
                           for n in ("a.dll", "Win.zip", "Mac.zip")]}
-    assert site_file("https://github.com/o/r/releases/tag/v1", lambda url: release).endswith("Mac.zip")
-    assert site_file("https://x/b.zip") == "https://x/b.zip"
+    page = "https://github.com/o/r/releases/tag/v1"
+    assert site_files(page, lambda url: release) == [(None, "https://github.com/o/r/Mac.zip")]
+    assert site_files("https://x/b.zip") == [(None, "https://x/b.zip")]
+    assert [pick_zip(("I_2.1.1+adofai_v2.zip", "I_2.1.1+adofai_v3.zip"), n)[-5] for n in (2, 3)] == ["2", "3"]
+    assert pick_zip(("M-v2.1-win.zip", "M-v2.1-mac.zip"), 3) == pick_zip(("M-v2.1-win.zip", "M-v2.1-mac.zip"), 2)
+
+    # A file per game version: each build is judged by the one it gets.
+    for label, game, want in (("3.4.0", "3.4.0", 1), (">=3.1.0", "2.9.8", 0), ("2.9.8+", "3.1.0", 1), ("any", "3.4.0", 0),
+                              ("2.9.5-2.9.8", "2.9.8", 1), ("2.9.5-2.9.8", "3.1.0", 0), ("3.3.1-3.4.x", "3.4.2", 1),
+                              ("2.9.5-2.9.8, 3.1.0-3.4.0", "3.2.0", 1), ("3.10.0", "3.1.0", 0)):
+        assert bool(label_start(label, game)) == bool(want), (label, game)
+    two = {f"{MODLIST}?game=adofai&limit=50&page=1": {"pagination": {"totalPages": 1}, "mods": [
+        {"slug": "iridium", "name": "Iridium", "latestVersion": {"version": "2", "files": [
+            {"loader": None, "gameVersion": "2.9.5-2.9.8"}, {"loader": None, "gameVersion": ">=3.1.0"}]}}]}}
+    url = site_mods([], "3.4.0", two.__getitem__)[0][0]["url"]
+    assert url.endswith("&gameVersion=2.9.5-2.9.8|%3E%3D3.1.0")
+    builds = [{"id": str(i), "version": v} for i, v in enumerate(("2.9.8", "3.1.0", "3.4.0"))]
+    old, new = dict(res(), fits=[[0, 0]], recommended="0"), dict(res(), fits=[[1, 2]], recommended="2")
+    merged = scan_games(url, builds, lambda u: new if u.endswith("=%3E%3D3.1.0") else old)
+    assert merged["fits"] == [[0, 2]] and merged["recommended"] == "2"
+    assert scan_games(url, builds, lambda u: old)["fits"] == [[0, 0]]
+    both = f"{MODLIST}/m/download?loader=umm&platform=macos&gameVersion=2.9.8%2B|%3E%3D3.1.0"
+    assert scan_games(both, builds, lambda u: new if u.endswith("=%3E%3D3.1.0") else old)["fits"] == [[0, 2]]
+    assert scan_games("https://x/b.zip", builds, lambda u: old) is old
+    release = {"assets": [{"name": n, "browser_download_url": f"https://github.com/o/r/{n}"} for n in ("I_v2.zip", "I_v3.zip")]}
+    assert scan_games(page, builds, lambda u: new if u.endswith("_v3.zip") else old, lambda u: release)["fits"] == [[0, 2]]
 
     # A result is also kept under what the mod's Info.json says, without touching one already there.
     with tempfile.TemporaryDirectory() as d:

@@ -2,9 +2,98 @@
  "branches": {
   "beta": "26397875",
   "older": "24397494",
+  "older-2.9.8": "23805287",
   "public": "26397875"
  },
  "builds": [
+  {
+   "branch": "public",
+   "date": "2026-01-26",
+   "id": "21638462",
+   "manifest": "5626107697472234499",
+   "release": 136,
+   "version": "2.9.8"
+  },
+  {
+   "branch": "older-2.9.8",
+   "date": "2026-07-22",
+   "id": "23805287",
+   "manifest": "319299450802500809",
+   "release": 136,
+   "version": "2.9.8"
+  },
+  {
+   "branch": "beta",
+   "date": "2026-05-24",
+   "id": "23351561",
+   "manifest": "510609778669804264",
+   "release": 141,
+   "version": "3.1.0"
+  },
+  {
+   "branch": "beta",
+   "date": "2026-05-24",
+   "id": "23368711",
+   "manifest": "8589110050769508333",
+   "release": 141,
+   "version": "3.1.0"
+  },
+  {
+   "branch": "beta",
+   "date": "2026-05-24",
+   "id": "23380432",
+   "manifest": "8589110050769508333",
+   "release": 141,
+   "version": "3.1.0"
+  },
+  {
+   "branch": "beta",
+   "date": "2026-05-26",
+   "id": "23408433",
+   "manifest": "4707033560969982134",
+   "release": 141,
+   "version": "3.1.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-05-28",
+   "id": "23439051",
+   "manifest": "1823988986197321620",
+   "release": 141,
+   "version": "3.1.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-05-30",
+   "id": "23481980",
+   "manifest": "5685095126123989315",
+   "release": 141,
+   "version": "3.1.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-06-02",
+   "id": "23514013",
+   "manifest": "887391043811999523",
+   "release": 142,
+   "version": "3.1.1"
+  },
+  {
+   "branch": "public",
+   "date": "2026-06-16",
+   "id": "23751637",
+   "manifest": "1228897891734316038",
+   "release": 143,
+   "version": "3.1.2"
+  },
+  {
+   "branch": "public",
+   "date": "2026-06-27",
+   "id": "23935606",
+   "manifest": "4156537970384372298",
+   "release": 145,
+   "version": "3.2.0"
+  },
   {
    "branch": "public",
    "date": "2026-07-22",
@@ -109,8 +198,8 @@
      "checked": 233,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -128,7 +217,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -142,7 +231,7 @@
   "AdofaiSRM": {
    "default": {
     "2.0.0": {
-     "checked": 18,
+     "checked": 21,
      "fits": [],
      "missing": [],
      "recommended": null,
@@ -158,8 +247,8 @@
      "checked": 475,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -177,7 +266,7 @@
      "fits": [
       [
        0,
-       5
+       16
       ]
      ],
      "missing": [],
@@ -207,8 +296,8 @@
      "checked": 172,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -222,12 +311,12 @@
   "ConvenientAdofai": {
    "default": {
     "1.1.5": {
-     "checked": 41,
+     "checked": 42,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 1,
+     "unchecked": 0,
      "url": "https://github.com/najoan125/convenient-adofai/releases/download/1.1.5/ConvenientAdofai.zip"
     }
    }
@@ -235,12 +324,12 @@
   "CourseMod": {
    "default": {
     "0.1.0.beta-1": {
-     "checked": 456,
+     "checked": 463,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 25,
+     "unchecked": 23,
      "url": "https://api.tuforums.com/cdn/4314d558-4196-4a37-afd9-d9483aa38b49"
     }
    }
@@ -248,12 +337,12 @@
   "DailyAdofai": {
    "default": {
     "1.3": {
-     "checked": 109,
+     "checked": 114,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 3,
+     "unchecked": 2,
      "url": "https://api.tuforums.com/cdn/d441a8b6-e2cd-4203-874b-fecd9be84d5e"
     }
    }
@@ -261,12 +350,12 @@
   "EditorHelper": {
    "default": {
     "2.0-beta1": {
-     "checked": 490,
+     "checked": 494,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 9,
+     "unchecked": 8,
      "url": "https://api.tuforums.com/cdn/89abcf45-baf8-493f-a890-8db49e32cdda"
     }
    }
@@ -274,12 +363,12 @@
   "EditorPlus": {
    "default": {
     "3.0.4.r94": {
-     "checked": 271,
+     "checked": 273,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 6,
+     "unchecked": 5,
      "url": "https://github.com/papertoy1127/ADOFAI-EditorPlus/releases/download/v3.0.4-r94/EditorPlus-3.0.4-r94.zip"
     }
    }
@@ -290,8 +379,8 @@
      "checked": 66,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -306,8 +395,8 @@
      "checked": 366,
      "fits": [
       [
-       6,
-       11
+       17,
+       22
       ]
      ],
      "missing": [],
@@ -325,7 +414,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -339,12 +428,12 @@
   "FixedInput": {
    "default": {
     "1.1.2": {
-     "checked": 72,
+     "checked": 73,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 1,
+     "unchecked": 0,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_FixedInput/releases/download/v1.1.2/FixedInput.zip"
     }
    }
@@ -356,7 +445,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -370,35 +459,18 @@
   "HideTweaks": {
    "default": {
     "1.0.0": {
-     "checked": 59,
-     "fits": [],
+     "checked": 60,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 1,
+     "recommended": "21638462",
+     "scanned": "21638462",
+     "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/0cc1ab4b-5293-4908-8eb2-51e1fe0ad960"
-    }
-   }
-  },
-  "Iridium": {
-   "default": {
-    "2.1.1": {
-     "checked": 1221,
-     "fits": [],
-     "missing": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 20,
-     "url": "https://github.com/adofaiex/Iridium/releases/tag/r212_final"
-    },
-    "2.1.2_prerelease1": {
-     "checked": 1228,
-     "fits": [],
-     "missing": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 20,
-     "url": "https://modlist.org/api/mods/iridium/download?loader=umm&platform=macos&gameVersion=3.4.0"
     }
    }
   },
@@ -409,7 +481,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -426,8 +498,8 @@
      "checked": 395,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -444,8 +516,8 @@
      "checked": 92,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -462,8 +534,8 @@
      "checked": 75,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -481,7 +553,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -495,7 +567,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -513,7 +585,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -531,7 +603,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -545,12 +617,12 @@
   "NoStopMod": {
    "default": {
     "1.2.11": {
-     "checked": 179,
+     "checked": 184,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 6,
+     "unchecked": 1,
      "url": "https://github.com/Luxusio/ADOFAI-NoStopMod/releases/download/1.2.11/NoStopMod-1.2.11-debug.zip"
     }
    }
@@ -562,7 +634,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -576,21 +648,31 @@
   "ProgressDisplayer": {
    "default": {
     "2.0.5": {
-     "checked": 112,
-     "fits": [],
+     "checked": 115,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 1,
+     "recommended": "21638462",
+     "scanned": "21638462",
+     "unchecked": 0,
      "url": "https://github.com/NoBrain0917/ProgressDisplayer2/releases/download/v2.0.5/ProgressDisplayer.zip"
     },
     "2.0.8": {
-     "checked": 112,
-     "fits": [],
+     "checked": 115,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 1,
+     "recommended": "21638462",
+     "scanned": "21638462",
+     "unchecked": 0,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_ProgressDisplayer2/releases/download/v2.0.8/ProgressDisplayer.zip"
     }
    }
@@ -601,8 +683,8 @@
      "checked": 587,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -615,8 +697,8 @@
      "checked": 1371,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -631,8 +713,8 @@
      "checked": 587,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -645,8 +727,8 @@
      "checked": 1371,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -664,7 +746,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -678,12 +760,12 @@
   "Replay": {
    "default": {
     "1.4.2": {
-     "checked": 890,
+     "checked": 896,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 16,
+     "unchecked": 12,
      "url": "https://github.com/ADOFAI-gg/ADOFAI-Replay/releases/download/v1.4.2/Replay.zip"
     }
    }
@@ -695,7 +777,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -709,17 +791,17 @@
   "Sapphire": {
    "default": {
     "1.0.0-a11": {
-     "checked": 1737,
+     "checked": 1653,
      "fits": [
       [
-       6,
-       11
+       16,
+       22
       ]
      ],
      "missing": [],
      "recommended": "26397875",
      "scanned": "26397875",
-     "unchecked": 33,
+     "unchecked": 117,
      "url": "https://github.com/PrismMods/Sapphire/releases/download/v1.0.0-a11/Sapphire-1.0.0-a11.zip"
     }
    }
@@ -727,7 +809,7 @@
   "ShowBPM": {
    "default": {
     "1.2.0": {
-     "checked": 191,
+     "checked": 193,
      "fits": [],
      "missing": [],
      "recommended": null,
@@ -743,8 +825,8 @@
      "checked": 668,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -762,7 +844,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -776,11 +858,16 @@
   "VisaulPause": {
    "default": {
     "1.2.0": {
-     "checked": 498,
-     "fits": [],
+     "checked": 500,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 1,
      "url": "https://api.tuforums.com/cdn/bbfc3c4f-0441-4566-8f89-698fc6bdaee2"
     }
@@ -792,8 +879,8 @@
      "checked": 171,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -810,8 +897,8 @@
      "checked": 336,
      "fits": [
       [
-       0,
-       11
+       9,
+       22
       ]
      ],
      "missing": [],
@@ -838,12 +925,12 @@
   "adofai-editorplus": {
    "default": {
     "3.0.4": {
-     "checked": 271,
+     "checked": 273,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 6,
+     "unchecked": 5,
      "url": "https://github.com/papertoy1127/ADOFAI-EditorPlus/releases/download/v3.0.4-r94/EditorPlus-3.0.4-r94.zip"
     }
    }
@@ -851,12 +938,12 @@
   "adofai-fixedinput": {
    "default": {
     "1.1.2": {
-     "checked": 72,
+     "checked": 73,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 1,
+     "unchecked": 0,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_FixedInput/releases/download/v1.1.2/FixedInput.zip"
     }
    }
@@ -867,8 +954,8 @@
      "checked": 233,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -882,12 +969,12 @@
   "adofai-nostopmod": {
    "default": {
     "1.2.11": {
-     "checked": 179,
+     "checked": 184,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 6,
+     "unchecked": 1,
      "url": "https://github.com/Luxusio/ADOFAI-NoStopMod/releases/download/1.2.11/NoStopMod-1.2.11-debug.zip"
     }
    }
@@ -895,12 +982,17 @@
   "adofai-progressdisplayer2": {
    "default": {
     "2.0.8": {
-     "checked": 112,
-     "fits": [],
+     "checked": 115,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 1,
+     "recommended": "21638462",
+     "scanned": "21638462",
+     "unchecked": 0,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_ProgressDisplayer2/releases/download/v2.0.8/ProgressDisplayer.zip"
     }
    }
@@ -911,8 +1003,8 @@
      "checked": 773,
      "fits": [
       [
-       0,
-       11
+       11,
+       22
       ]
      ],
      "missing": [],
@@ -926,12 +1018,12 @@
   "adofai-replay": {
    "default": {
     "1.4.2": {
-     "checked": 890,
+     "checked": 896,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 16,
+     "unchecked": 12,
      "url": "https://github.com/ADOFAI-gg/ADOFAI-Replay/releases/download/v1.4.2/Replay.zip"
     }
    }
@@ -939,7 +1031,7 @@
   "adofai-showbpm": {
    "default": {
     "1.4.2": {
-     "checked": 191,
+     "checked": 193,
      "fits": [],
      "missing": [],
      "recommended": null,
@@ -955,8 +1047,8 @@
      "checked": 45,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -973,8 +1065,8 @@
      "checked": 65,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -988,7 +1080,7 @@
   "adofaicsl": {
    "default": {
     "3.0.0": {
-     "checked": 180,
+     "checked": 187,
      "fits": [],
      "missing": [],
      "recommended": null,
@@ -1005,7 +1097,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1023,7 +1115,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1041,7 +1133,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1055,17 +1147,17 @@
   "adofaiweb": {
    "default": {
     "2.0.0": {
-     "checked": 37,
+     "checked": 38,
      "fits": [
       [
        0,
-       6
+       1
       ]
      ],
      "missing": [],
-     "recommended": "24397494",
-     "scanned": "24397494",
-     "unchecked": 1,
+     "recommended": "21638462",
+     "scanned": "21638462",
+     "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/b7861d3e-737c-4d14-b4d1-382d3023ead2"
     }
    }
@@ -1076,8 +1168,8 @@
      "checked": 421,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -1095,7 +1187,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1112,8 +1204,8 @@
      "checked": 483,
      "fits": [
       [
-       9,
-       11
+       20,
+       22
       ]
      ],
      "missing": [],
@@ -1131,7 +1223,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1149,7 +1241,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1167,7 +1259,7 @@
      "fits": [
       [
        0,
-       5
+       16
       ]
      ],
      "missing": [],
@@ -1184,8 +1276,8 @@
      "checked": 124,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -1203,7 +1295,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1220,8 +1312,8 @@
      "checked": 56,
      "fits": [
       [
-       0,
-       11
+       11,
+       22
       ]
      ],
      "missing": [],
@@ -1235,7 +1327,7 @@
   "backtothepast": {
    "default": {
     "1.9.9": {
-     "checked": 503,
+     "checked": 505,
      "fits": [],
      "missing": [],
      "recommended": null,
@@ -1251,8 +1343,8 @@
      "checked": 61,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -1267,10 +1359,15 @@
    "default": {
     "1.0.0": {
      "checked": 71,
-     "fits": [],
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 5,
      "url": "https://github.com/tjwogud/ChangeLobbyBgm/releases/download/v1.0.0/ChangeLobbyBgm.zip"
     }
@@ -1283,7 +1380,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1297,12 +1394,12 @@
   "convenient-adofai": {
    "default": {
     "1.1.5": {
-     "checked": 41,
+     "checked": 42,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 1,
+     "unchecked": 0,
      "url": "https://github.com/najoan125/convenient-adofai/releases/download/1.1.5/ConvenientAdofai.zip"
     }
    }
@@ -1310,12 +1407,12 @@
   "course-mod": {
    "default": {
     "0.1.0": {
-     "checked": 456,
+     "checked": 463,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 25,
+     "unchecked": 23,
      "url": "https://api.tuforums.com/cdn/4314d558-4196-4a37-afd9-d9483aa38b49"
     }
    }
@@ -1323,11 +1420,16 @@
   "custombirthday": {
    "default": {
     "1.0.0": {
-     "checked": 27,
-     "fits": [],
+     "checked": 28,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/ac058697-de22-4c18-891d-86759050623b"
     }
@@ -1337,10 +1439,15 @@
    "default": {
     "1.0.0": {
      "checked": 237,
-     "fits": [],
+     "fits": [
+      [
+       0,
+       0
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 5,
      "url": "https://github.com/StArrayJaN/CustomHitSound/releases/download/1.0.0/CustomHitSound-1.0.0.zip"
     }
@@ -1353,7 +1460,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1367,12 +1474,12 @@
   "daily-adofai": {
    "default": {
     "1.3": {
-     "checked": 109,
+     "checked": 114,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 3,
+     "unchecked": 2,
      "url": "https://api.tuforums.com/cdn/d441a8b6-e2cd-4203-874b-fecd9be84d5e"
     }
    }
@@ -1384,7 +1491,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1401,8 +1508,8 @@
      "checked": 57,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -1416,12 +1523,12 @@
   "detailrp": {
    "default": {
     "1.0.3": {
-     "checked": 89,
+     "checked": 90,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 4,
+     "unchecked": 3,
      "url": "https://github.com/najoan125/detailRP/releases/download/1.0.3/DetailRP.zip"
     }
    }
@@ -1433,7 +1540,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1450,8 +1557,8 @@
      "checked": 3,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -1469,7 +1576,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1483,17 +1590,17 @@
   "dontsayanythingguys": {
    "default": {
     "1.0.2": {
-     "checked": 234,
+     "checked": 229,
      "fits": [
       [
-       0,
-       11
+       11,
+       22
       ]
      ],
      "missing": [],
      "recommended": "26397875",
      "scanned": "26397875",
-     "unchecked": 33,
+     "unchecked": 38,
      "url": "https://github.com/tjwogud/DontSayAnythingGuys/releases/download/v1.0.2/DontSayAnythingGuys.zip"
     }
    }
@@ -1505,7 +1612,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1522,8 +1629,8 @@
      "checked": 282,
      "fits": [
       [
-       0,
-       11
+       11,
+       22
       ]
      ],
      "missing": [],
@@ -1537,12 +1644,12 @@
   "editorhelper-beta1": {
    "default": {
     "2.0": {
-     "checked": 490,
+     "checked": 494,
      "fits": [],
      "missing": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 9,
+     "unchecked": 8,
      "url": "https://api.tuforums.com/cdn/89abcf45-baf8-493f-a890-8db49e32cdda"
     }
    }
@@ -1554,7 +1661,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1568,11 +1675,16 @@
   "editortablib": {
    "default": {
     "2.3.8": {
-     "checked": 177,
-     "fits": [],
+     "checked": 179,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 20,
      "url": "https://github.com/JofoDuh/EditorTabLib/releases/download/v2.3.8/EditorTabLib.v2.3.8.zip"
     }
@@ -1584,8 +1696,8 @@
      "checked": 1303,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -1602,8 +1714,8 @@
      "checked": 353,
      "fits": [
       [
-       0,
-       6
+       9,
+       17
       ]
      ],
      "missing": [],
@@ -1620,8 +1732,8 @@
      "checked": 186,
      "fits": [
       [
-       0,
-       11
+       5,
+       22
       ]
      ],
      "missing": [],
@@ -1652,7 +1764,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1670,7 +1782,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1688,7 +1800,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1702,11 +1814,16 @@
   "fixedfps": {
    "default": {
     "1.0.1": {
-     "checked": 18,
-     "fits": [],
+     "checked": 19,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/c2cd3dee-11ac-4b05-be74-bf30edc6dad1"
     }
@@ -1715,17 +1832,17 @@
   "flipandrotatetiles": {
    "default": {
     "1.0.1": {
-     "checked": 46,
+     "checked": 48,
      "fits": [
       [
        0,
-       11
+       10
       ]
      ],
      "missing": [],
-     "recommended": "26397875",
-     "scanned": "26397875",
-     "unchecked": 2,
+     "recommended": "23935606",
+     "scanned": "23935606",
+     "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/26fd0d59-2553-43c9-b010-0caffb180cc3"
     }
    }
@@ -1737,7 +1854,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1755,7 +1872,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1773,7 +1890,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1787,12 +1904,17 @@
   "hide-tweaks": {
    "default": {
     "1.0.0": {
-     "checked": 59,
-     "fits": [],
+     "checked": 60,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 1,
+     "recommended": "21638462",
+     "scanned": "21638462",
+     "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/0cc1ab4b-5293-4908-8eb2-51e1fe0ad960"
     }
    }
@@ -1814,10 +1936,15 @@
    "default": {
     "1.0.1": {
      "checked": 97,
-     "fits": [],
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 1,
      "url": "https://api.tuforums.com/cdn/2826a615-8aad-44fe-ba49-3ff301e86c4c"
     }
@@ -1830,7 +1957,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1848,7 +1975,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1865,8 +1992,8 @@
      "checked": 179,
      "fits": [
       [
-       0,
-       11
+       5,
+       22
       ]
      ],
      "missing": [],
@@ -1879,8 +2006,8 @@
      "checked": 179,
      "fits": [
       [
-       0,
-       11
+       5,
+       22
       ]
      ],
      "missing": [],
@@ -1891,15 +2018,64 @@
     }
    }
   },
+  "iridium": {
+   "default": {
+    "2.1.1": {
+     "checked": 1400,
+     "fits": [
+      [
+       0,
+       0
+      ],
+      [
+       17,
+       22
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 236,
+     "url": "https://github.com/adofaiex/Iridium/releases/tag/r212_final"
+    },
+    "2.1.2_prerelease1": {
+     "checked": 1426,
+     "fits": [
+      [
+       0,
+       0
+      ],
+      [
+       17,
+       22
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 237,
+     "url": "https://modlist.org/api/mods/iridium/download?loader=umm&platform=macos&gameVersion=2.9.5-2.9.8|%3E%3D3.1.0"
+    }
+   }
+  },
   "iridium-4": {
    "default": {
     "2.1.1": {
-     "checked": 1221,
-     "fits": [],
+     "checked": 1400,
+     "fits": [
+      [
+       0,
+       0
+      ],
+      [
+       17,
+       22
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 20,
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 236,
      "url": "https://github.com/adofaiex/Iridium/releases/tag/r212_final"
     }
    }
@@ -1911,7 +2087,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1929,7 +2105,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1943,7 +2119,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1961,7 +2137,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -1978,8 +2154,8 @@
      "checked": 370,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -1997,7 +2173,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2011,17 +2187,17 @@
   "judgementlimiter": {
    "default": {
     "1.0.1": {
-     "checked": 105,
+     "checked": 108,
      "fits": [
       [
        0,
-       11
+       1
       ]
      ],
      "missing": [],
-     "recommended": "26397875",
-     "scanned": "26397875",
-     "unchecked": 1,
+     "recommended": "21638462",
+     "scanned": "21638462",
+     "unchecked": 0,
      "url": "https://github.com/JofoDuh/JudgementLimiter/releases/download/v1.0.1/JudgementLimiter.v1.0.1.zip"
     }
    }
@@ -2033,7 +2209,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2050,8 +2226,8 @@
      "checked": 502,
      "fits": [
       [
-       0,
-       11
+       11,
+       22
       ]
      ],
      "missing": [],
@@ -2065,7 +2241,7 @@
   "lowfps": {
    "default": {
     "1.0.0": {
-     "checked": 19,
+     "checked": 20,
      "fits": [],
      "missing": [],
      "recommended": null,
@@ -2082,7 +2258,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2106,6 +2282,24 @@
     }
    }
   },
+  "mcp": {
+   "melon": {
+    "1.0.0": {
+     "checked": 208,
+     "fits": [
+      [
+       2,
+       22
+      ]
+     ],
+     "missing": [],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 6,
+     "url": "https://modlist.org/api/mods/mcp/download?loader=melonloader&platform=macos&gameVersion=3.4.0"
+    }
+   }
+  },
   "micrecorder": {
    "default": {
     "1.0.0": {
@@ -2113,7 +2307,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2127,7 +2321,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2145,7 +2339,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2159,17 +2353,17 @@
   "minesweeperflag": {
    "default": {
     "0.0.1": {
-     "checked": 57,
+     "checked": 58,
      "fits": [
       [
        0,
-       11
+       1
       ]
      ],
      "missing": [],
-     "recommended": "26397875",
-     "scanned": "26397875",
-     "unchecked": 1,
+     "recommended": "21638462",
+     "scanned": "21638462",
+     "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/6aa65491-26f7-4ed6-b54b-31aed8127df2"
     }
    }
@@ -2190,11 +2384,16 @@
   "morebpm": {
    "default": {
     "1.0.1": {
-     "checked": 149,
-     "fits": [],
+     "checked": 151,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/3de204ea-2f5d-40f8-ad08-46142bafbba8"
     }
@@ -2207,7 +2406,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2225,7 +2424,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2243,7 +2442,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2261,7 +2460,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2276,10 +2475,15 @@
    "default": {
     "3.0.0": {
      "checked": 13,
-     "fits": [],
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 2,
      "url": "https://github.com/tjwogud/NoCameraStop/releases/download/v3.0.0/NoCameraStop.zip"
     }
@@ -2291,8 +2495,8 @@
      "checked": 4,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -2310,7 +2514,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2328,7 +2532,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2345,8 +2549,8 @@
      "checked": 454,
      "fits": [
       [
-       0,
-       11
+       11,
+       22
       ]
      ],
      "missing": [],
@@ -2363,8 +2567,8 @@
      "checked": 454,
      "fits": [
       [
-       0,
-       11
+       11,
+       22
       ]
      ],
      "missing": [],
@@ -2381,8 +2585,8 @@
      "checked": 1144,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -2399,8 +2603,8 @@
      "checked": 180,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -2418,7 +2622,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2435,8 +2639,8 @@
      "checked": 934,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -2454,7 +2658,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2468,16 +2672,16 @@
   "overloadbar": {
    "default": {
     "1.0.0": {
-     "checked": 98,
+     "checked": 100,
      "fits": [
       [
        0,
-       11
+       1
       ]
      ],
      "missing": [],
-     "recommended": "26397875",
-     "scanned": "26397875",
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 2,
      "url": "https://api.tuforums.com/cdn/1f72755c-4942-4c11-9801-4801b33bb9c0"
     }
@@ -2500,10 +2704,15 @@
    "default": {
     "1.0.0": {
      "checked": 128,
-     "fits": [],
+     "fits": [
+      [
+       2,
+       6
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "23439051",
+     "scanned": "23439051",
      "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/405640eb-d9eb-42d6-ad71-06cb42b0af62"
     }
@@ -2515,8 +2724,8 @@
      "checked": 134,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -2530,12 +2739,17 @@
   "progressdisplayer2": {
    "default": {
     "2.0.5": {
-     "checked": 112,
-     "fits": [],
+     "checked": 115,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 1,
+     "recommended": "21638462",
+     "scanned": "21638462",
+     "unchecked": 0,
      "url": "https://github.com/NoBrain0917/ProgressDisplayer2/releases/download/v2.0.5/ProgressDisplayer.zip"
     }
    }
@@ -2546,8 +2760,8 @@
      "checked": 124,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -2565,7 +2779,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2583,7 +2797,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2601,7 +2815,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2615,7 +2829,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2633,7 +2847,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2651,7 +2865,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2669,7 +2883,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2683,16 +2897,16 @@
   "revertworkshop": {
    "default": {
     "1.0.2": {
-     "checked": 64,
+     "checked": 67,
      "fits": [
       [
-       0,
-       11
+       2,
+       10
       ]
      ],
      "missing": [],
-     "recommended": "26397875",
-     "scanned": "26397875",
+     "recommended": "23935606",
+     "scanned": "23935606",
      "unchecked": 11,
      "url": "https://github.com/tjwogud/RevertWorkshop/releases/download/v1.0.2/RevertWorkshop.zip"
     }
@@ -2705,7 +2919,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2723,7 +2937,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2737,17 +2951,17 @@
   "showtimingwindowscale": {
    "default": {
     "0.0.3": {
-     "checked": 128,
+     "checked": 131,
      "fits": [
       [
        0,
-       11
+       1
       ]
      ],
      "missing": [],
-     "recommended": "26397875",
-     "scanned": "26397875",
-     "unchecked": 1,
+     "recommended": "21638462",
+     "scanned": "21638462",
+     "unchecked": 0,
      "url": "https://github.com/fangshenghan/ShowTimingWindowScale/releases/download/0.0.3/ShowTimingWindowScale.0.0.3.zip"
     }
    }
@@ -2756,10 +2970,15 @@
    "default": {
     "1.2.0": {
      "checked": 147,
-     "fits": [],
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 6,
      "url": "https://github.com/tjwogud/ShowVFXs/releases/tag/v1.2.0"
     }
@@ -2785,7 +3004,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2799,7 +3018,7 @@
   "song-request-manager": {
    "default": {
     "2.0.0": {
-     "checked": 18,
+     "checked": 21,
      "fits": [],
      "missing": [],
      "recommended": null,
@@ -2816,7 +3035,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2834,7 +3053,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2852,7 +3071,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2866,7 +3085,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2884,7 +3103,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2901,8 +3120,8 @@
      "checked": 1087,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -2919,8 +3138,8 @@
      "checked": 363,
      "fits": [
       [
-       0,
-       11
+       2,
+       22
       ]
      ],
      "missing": [],
@@ -2937,8 +3156,8 @@
      "checked": 949,
      "fits": [
       [
-       7,
-       11
+       18,
+       22
       ]
      ],
      "missing": [],
@@ -2956,7 +3175,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -2996,7 +3215,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -3010,11 +3229,16 @@
   "visual-pause": {
    "default": {
     "1.2.0": {
-     "checked": 498,
-     "fits": [],
+     "checked": 500,
+     "fits": [
+      [
+       0,
+       1
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "21638462",
+     "scanned": "21638462",
      "unchecked": 1,
      "url": "https://api.tuforums.com/cdn/bbfc3c4f-0441-4566-8f89-698fc6bdaee2"
     }
@@ -3027,7 +3251,7 @@
      "fits": [
       [
        0,
-       11
+       22
       ]
      ],
      "missing": [],
@@ -3041,7 +3265,7 @@
   "wasansasineunguna": {
    "default": {
     "1.0.0": {
-     "checked": 319,
+     "checked": 322,
      "fits": [],
      "missing": [],
      "recommended": null,
@@ -3057,8 +3281,8 @@
      "checked": 336,
      "fits": [
       [
-       0,
-       11
+       9,
+       22
       ]
      ],
      "missing": [],

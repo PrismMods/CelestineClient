@@ -11,6 +11,7 @@ set -euo pipefail
 
 tsv=${1:?usage: STEAM_USER=<name> fetch-builds.sh <builds.tsv> <outRoot>}
 out=${2:?usage: STEAM_USER=<name> fetch-builds.sh <builds.tsv> <outRoot>}
+[ -n "${STEAM_USER:-}" ] || read -rp "Steam account name (the one you sign in with): " STEAM_USER
 : "${STEAM_USER:?set STEAM_USER to your Steam account name}"
 here=$(cd "$(dirname "$0")" && pwd)
 dd=${DEPOTDOWNLOADER:-$HOME/GameBuilds/DepotDownloader-3.4.0/DepotDownloader}
@@ -32,12 +33,18 @@ while IFS=$'\t' read -r id manifest branch date; do
   if [ "$id" = "#branch" ]; then printf '#branch\t%s\t%s\n' "$manifest" "$branch" >> "$index"; continue; fi
   dir="$out/$manifest"
   if [ ! -f "$dir/.done" ]; then
-    "$dd" -app $app -depot $depot -manifest "$manifest" "${login[@]}" -filelist "$list" -dir "$dir"
+    # Steam hands out a branch's old builds only when asked for that branch.
+    # /dev/tty: a password prompt mustn't read the build list.
+    if ! "$dd" -app $app -depot $depot -manifest "$manifest" -branch "$branch" "${login[@]}" -filelist "$list" -dir "$dir" </dev/tty ||
+      [ -z "$(find "$dir" -path '*/Data/Managed/Assembly-CSharp.dll' 2>/dev/null | head -1)" ]; then
+      echo "$id: SKIPPED, Steam didn't give its files" >&2
+      continue
+    fi
     touch "$dir/.done"
     login=(-username "$STEAM_USER" -remember-password)
   fi
   managed=$(dirname "$(find "$dir" -path '*/Data/Managed/Assembly-CSharp.dll' | head -1)")
-  release=$(dotnet "$gc" release "$managed/Assembly-CSharp.dll")
+  release=$(dotnet "$gc" release "$managed/Assembly-CSharp.dll") || { echo "$id: SKIPPED, no release number in its code" >&2; continue; }
   # The game's version text sits next to Unity's ("6000.3.25f1") in globalgamemanagers.
   # ponytail: first bare x.y.z string; read it off the title screen if a build ever gets it wrong.
   version=$(strings "$managed/../globalgamemanagers" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
@@ -45,6 +52,7 @@ while IFS=$'\t' read -r id manifest branch date; do
   echo "$id: $version r$release ($branch)"
 done < "$tsv"
 
+grep -qv '^#' "$index" || { echo "no build could be read; the old index is kept" >&2; exit 1; }
 dotnet "$gc" index "$index" "${GAME_API:-$here/game-api.json.gz}"
 # Only the encrypted copy is committed: the index lists the game's code, which 7th Beat Games' modding rules keep
 # out of public. CI decrypts it with the GAME_API_KEY secret; the key also lives in your Keychain.

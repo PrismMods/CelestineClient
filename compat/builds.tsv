@@ -1,8 +1,20 @@
 # ADOFAI builds to index, oldest first: buildid<TAB>manifest (macOS depot 977952)<TAB>branch<TAB>date.
-# Read from SteamDB on 2026-12-12 (patchnotes for build ids, depot 977952 manifests for manifests). A build whose
-# macOS game files didn't change shares the manifest before it. Without a SteamDB sign-in only the newest 10
-# manifests and 50 builds show, so this starts at 22 July 2026; older builds need the sign-in.
-# Owner: check the lines marked "?" before downloading.
+# From 22 July 2026 on: read from SteamDB on 2026-12-12 (patchnotes for build ids, depot 977952 manifests for
+# manifests). A build whose macOS game files didn't change shares the manifest before it.
+# Before that: the builds one Mac had installed, with the day it got them, from Steam's own logs/content_log.txt
+# ("finished update ... (BuildID <build>) : 977952 (<manifest>)"). Small updates in between may be missing.
+# 23805287 is out of date order: Steam's archive of 2.9.8, kept beside the 2.9.8 builds so version order holds.
+21638462	5626107697472234499	public	2026-01-26
+23805287	319299450802500809	older-2.9.8	2026-07-22
+23351561	510609778669804264	beta	2026-05-24
+23368711	8589110050769508333	beta	2026-05-24
+23380432	8589110050769508333	beta	2026-05-24
+23408433	4707033560969982134	beta	2026-05-26
+23439051	1823988986197321620	public	2026-05-28
+23481980	5685095126123989315	public	2026-05-30
+23514013	887391043811999523	public	2026-06-02
+23751637	1228897891734316038	public	2026-06-16
+23935606	4156537970384372298	public	2026-06-27
 24341297	6463414331199812201	public	2026-07-22
 24341549	6463414331199812201	public	2026-07-22
 24341764	6463414331199812201	public	2026-07-22
@@ -19,5 +31,6 @@
 #branch	public	26397875
 #branch	beta	26397875
 #branch	older	24397494
+#branch	older-2.9.8	23805287
 # alpha (password-protected, the owner's former install, build 26835838) is not here: DepotDownloader needs
 # -branch alpha -branchpassword, which only the owner can give.

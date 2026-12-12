@@ -10,6 +10,12 @@ public sealed record ModUse(ISet<string> Members, int Unchecked)
     /// <summary>What each "X.R&lt;release&gt;.dll" adds, by release: JALib-style mods ship one per game release.</summary>
     public SortedList<int, ModUse> PerRelease { get; init; } = new();
 
+    /// <summary>The <see cref="Members"/> only named in Harmony patches and lookups: a mod can do without one.</summary>
+    public ISet<string> ByName { get; init; } = new HashSet<string>();
+
+    /// <summary>The code it is compiled against, with what it only names counted unchecked.</summary>
+    public ModUse Compiled() => new(Members.Except(ByName).ToHashSet(StringComparer.Ordinal), Unchecked + ByName.Count(Members.Contains));
+
     /// <summary>What runs on a game of <paramref name="release"/>: the mod loads the highest R&lt;n&gt; not above it, or
     /// the lowest on an older game.</summary>
     public ModUse On(int release)
@@ -17,7 +23,9 @@ public sealed record ModUse(ISet<string> Members, int Unchecked)
         if (PerRelease.Count == 0) return this;
         var n = PerRelease.Keys.Where(k => k <= release).DefaultIfEmpty(PerRelease.Keys[0]).Max();
         var own = PerRelease[n];
-        return new ModUse(Members.Union(own.Members).ToHashSet(StringComparer.Ordinal), Unchecked + own.Unchecked);
+        bool Compiles(string m) => Members.Contains(m) && !ByName.Contains(m) || own.Members.Contains(m) && !own.ByName.Contains(m);
+        return new ModUse(Members.Union(own.Members).ToHashSet(StringComparer.Ordinal), Unchecked + own.Unchecked)
+            { ByName = ByName.Union(own.ByName).Where(m => !Compiles(m)).ToHashSet(StringComparer.Ordinal) };
     }
 }
 
@@ -75,9 +83,11 @@ public static class Scan
         // Reflection and Harmony also find members a base type declares; the index lists each member on its own
         // type only, so a by-name use no build has is counted unchecked rather than missing.
         // ponytail: no base-type walk; index base types if inherited lookups turn out common.
+        var byName = new HashSet<string>(StringComparer.Ordinal);
         foreach (var r in reflected.Where(r => idx.HasType(TypeOf(r))))
-            if (idx.HasAnywhere(r)) uses.Add(r); else unchecked_++;
-        return (new ModUse(uses, unchecked_), read);
+            if (!idx.HasAnywhere(r)) unchecked_++;
+            else if (uses.Add(r)) byName.Add(r);
+        return (new ModUse(uses, unchecked_) { ByName = byName }, read);
     }
 
     static bool IsNative(string path)

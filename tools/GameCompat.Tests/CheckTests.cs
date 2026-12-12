@@ -43,6 +43,28 @@ public class CheckTests
         Assert.That(r.Missing, Is.EqualTo(new[] { "M:GameController::OnlyInV1()" }));
     }
 
+    [Test] // Iridium, Sapphire: a patch or lookup per game version, each used only where it exists
+    public void Check_LookupsNoBuildHasAllOf_JudgedByCompiledCode()
+    {
+        var lookups = new HashSet<string> { "N:GameController::OnlyInV1", "F:GameTracker::addedLater" };
+        var use = new ModUse(lookups.Append("M:GameTracker::AddHit(System.Single)").ToHashSet(), 1) { ByName = lookups };
+        var r = Solve.For(use, Idx, null);
+        Assert.That(r.Fits, Is.EqualTo(new[] { new[] { 0, 1 } }));
+        Assert.That((r.Checked, r.Unchecked), Is.EqualTo((1, 3)));
+        // One build has them all: they count.
+        use = use with { Members = use.Members.Where(m => !m.EndsWith("addedLater")).ToHashSet() };
+        Assert.That(Solve.For(use, Idx, null).Fits, Is.EqualTo(new[] { new[] { 0, 0 } }));
+        // Nothing compiled to go by: still fits nothing.
+        Assert.That(Solve.For(new ModUse(lookups, 0) { ByName = lookups }, Idx, null).Fits, Is.Empty);
+    }
+
+    [Test]
+    public void Check_ScanKeepsNameLookupsApart()
+    {
+        var use = Scan.Mod(Fixture.Dll("ModUsesNew"), Idx); // calls AddHit, looks addedLater up
+        Assert.That(use.ByName, Is.EquivalentTo(new[] { "F:GameTracker::addedLater" }));
+    }
+
     [Test]
     public void Check_PrefersPublicOnTie()
     {

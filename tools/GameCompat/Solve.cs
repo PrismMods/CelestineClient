@@ -9,7 +9,14 @@ public static class Solve
         var n = idx.Builds.Count;
         var on = idx.Builds.Select(b => use.On(b.Release)).ToArray();
         // Nothing checked means nothing known: no fit, never "fits everything".
-        var fit = Enumerable.Range(0, n).Select(i => on[i].Members.Count > 0 && on[i].Members.All(m => idx.Has(m, i))).ToArray();
+        bool Fits(int i, ModUse u) => u.Members.Count > 0 && u.Members.All(m => idx.Has(m, i));
+        var fit = on.Select((u, i) => Fits(i, u)).ToArray();
+        if (!fit.Any(f => f))
+        {
+            // No mod is made for no build at all: it names code of several and uses what is there (Iridium, Sapphire).
+            var compiled = on.Select(u => u.Compiled()).ToArray();
+            if (compiled.Where((u, i) => Fits(i, u)).Any()) (on, fit) = (compiled, compiled.Select((u, i) => Fits(i, u)).ToArray());
+        }
 
         var fits = new List<int[]>();
         for (var i = 0; i < n; i++)

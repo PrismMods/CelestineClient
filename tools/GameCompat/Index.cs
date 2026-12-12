@@ -62,7 +62,9 @@ public static class Index
     public static int? Release(string assemblyCSharp)
     {
         using var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(assemblyCSharp);
-        return asm.MainModule.GetType("Releases")?.Fields.FirstOrDefault(f => f.Name == "releaseNumber")?.Constant is int r ? r : null;
+        // In Releases since 3.x, in another class before.
+        var all = asm.MainModule.Types.OrderByDescending(t => t.Name == "Releases").SelectMany(t => t.Fields);
+        return all.Where(f => f.Name == "releaseNumber").Select(f => f.Constant).OfType<int>().Cast<int?>().FirstOrDefault();
     }
 
     static readonly string[] Framework = { "System", "Mono", "mscorlib", "netstandard", "Unity." };
