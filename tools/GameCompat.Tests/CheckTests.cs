@@ -65,4 +65,19 @@ public class CheckTests
         Assert.That(Idx.Has("N:GameTracker::AddHit", 0), Is.True);
         Assert.That(Idx.Has("N:GameController::OnlyInV1", 1), Is.False);
     }
+
+    [Test] // a real mod's [HarmonyPatch(..., MethodType.Getter)] crashed the scan: the enum lives in 0Harmony, which mods don't ship
+    public void Check_HarmonyEnumFromMissingAssembly_Read()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var dll = Path.Combine(dir, "ModHarmonyEnum.dll");
+            File.Copy(Fixture.Dll("ModHarmonyEnum")[0], dll);
+            var use = Scan.Mod(new[] { dll }, Idx);
+            Assert.That(use.Members, Does.Contain("N:GameTracker::get_Score").And.Contain("N:GameTracker::AddHit"));
+            Assert.That(Solve.For(use, Idx, null).Fits, Is.EqualTo(new[] { new[] { 0, 1 } }));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

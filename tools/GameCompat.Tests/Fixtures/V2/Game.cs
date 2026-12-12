@@ -1,6 +1,7 @@
 // A stand-in for a newer game build's code: adds addedLater, drops OnlyInV1.
 public class GameTracker
 {
+    public int Score { get; set; }
     private float addedLater;
     public void AddHit(float angle) { addedLater += angle; }
     public void AddHit(float angle, bool auto) { }
