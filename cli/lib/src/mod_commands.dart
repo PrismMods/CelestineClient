@@ -5,16 +5,16 @@ import 'context.dart';
 import 'loader_commands.dart' show gameFound;
 import 'pending_commands.dart';
 
-/// `cmm default [ml|native|rosetta]`.
+/// `cmm default [ml|native|rosetta|celestine]`.
 Future<int> setDefault(Ctx c, String? value) async {
   if (value != null) {
     final m = Method.parse(value);
     if (m == null) {
-      c.out.line('Unknown method "$value". Use ml, native, rosetta or umm.');
+      c.out.line('Unknown method "$value". Use ml, native, rosetta, umm or celestine.');
       return 2;
     }
     if ((await c.facts()).os == 'linux' && m == Method.native) {
-      c.out.log(LogLevel.error, 'On Linux use ml (MelonLoader) or umm (UMM).');
+      c.out.log(LogLevel.error, 'On Linux use ml (MelonLoader), umm (UMM) or celestine.');
       return 1;
     }
     c.config.defaultMethod = m;
@@ -132,6 +132,7 @@ ModTarget targetFor(GameFacts f) => ModTarget(
   isV2: f.isV2,
   gameVersion: f.version,
   melon: f.loader == LoaderKind.melonLoader,
+  celestine: f.loader == LoaderKind.celestine,
   platform: f.os,
 );
 

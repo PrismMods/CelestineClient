@@ -25,6 +25,7 @@ class InstallScripts {
 
   static ScriptCall? _call(Method m, String? os, String? gamePath,
       String mlSh, String ummSh, String mlPs) {
+    if (m == Method.celestine) return null; // CelestineLoader installs it.
     switch (os ?? Platform.operatingSystem) {
       case 'macos':
         return m == Method.ml
@@ -36,7 +37,7 @@ class InstallScripts {
         return switch (m) {
           Method.ml => ScriptCall('${_base}linux/$mlSh', game),
           Method.rosetta => ScriptCall('${_base}linux/$ummSh', game),
-          Method.native => null,
+          _ => null,
         };
       case 'windows':
         return m == Method.ml ? ScriptCall('${_base}windows/$mlPs') : null;

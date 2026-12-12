@@ -15,10 +15,10 @@ let lang = (() => {
 })();
 
 const S = {
-  tab: 'browse',
-  tabPicked: false,
+  tab: 'home',
   version: '',
   update: null, // the newer version, when there is one
+  celestine: false, // whether the Celestine loader can be downloaded
   state: null,
   stateError: null,
   catalog: null,
@@ -29,6 +29,8 @@ const S = {
   history: [],
   queue: [], // the `pending` query: changes waiting for the game to close
   failed: null,
+  starting: 0, // when Play asked Steam for the game, until it is seen running
+  slow: false, // Steam was asked, but the game never showed
   job: null, // {id, op, key, lines, progress, subtitle, code}
   notice: null, // a dismissible error line
   preview: null, // the migration preview: {method, re, plan, error, move}
@@ -104,10 +106,11 @@ window.amm = {
   },
 };
 
-// Changes queued while ADOFAI runs apply once it closes (R30): while both
-// hold, re-read the state every 3 s; once it is seen closed with changes
-// still queued and no job running, apply them. The "Apply now" beside the
-// queue is the fallback.
+// While the game runs or is starting, re-read the state every 3 s, so Play
+// follows it. Changes queued while ADOFAI runs apply once it closes (R30):
+// once it is seen closed with changes still queued and no job running, apply
+// them. The "Apply now" beside the queue is the fallback.
+const START_LIMIT = 60000; // Steam may need to open and log in first
 let watching = 0;
 function gotState(s) {
   const wasRunning = S.state?.gameRunning;
@@ -116,16 +119,35 @@ function gotState(s) {
   if (wasRunning && s && !s.gameRunning && queued && !busy()) {
     runJob('pendingApply', { restart: false }, 'apply');
   }
-  if (s?.gameRunning && queued) {
-    watching ||= setInterval(() => request('state').then((r) => {
-      if (!r.ok) return;
-      gotState(r.data);
-      render();
-    }), 3000);
+  if (s?.gameRunning) {
+    S.starting = 0;
+    S.slow = false;
+  }
+  if (s?.gameRunning || S.starting) {
+    watching ||= setInterval(watch, 3000);
   } else {
     clearInterval(watching);
     watching = 0;
   }
+}
+
+function watch() {
+  // Nobody is looking and nothing waits: leave the game alone.
+  if (document.hidden && !S.starting && !S.state?.pendingCount) return;
+  request('state').then((r) => {
+    if (!r.ok) return;
+    const was = S.state;
+    if (S.starting && Date.now() - S.starting > START_LIMIT) {
+      S.starting = 0;
+      S.slow = !r.data.gameRunning;
+      render();
+    }
+    gotState(r.data);
+    // A redraw takes the focus off a button, so only for news.
+    if (JSON.stringify(was) === JSON.stringify(r.data)) return;
+    render();
+    if (was?.gameRunning && !r.data.gameRunning && !busy()) refresh(); // what failed to load, say
+  });
 }
 
 // Resolves once the new state is in.
@@ -133,9 +155,6 @@ function refresh() {
   const state = request('state').then((r) => {
     gotState(r.ok ? r.data : null);
     S.stateError = r.ok ? null : r.error;
-    // First run, or no game: open on the Loader tab.
-    if (!S.tabPicked && (!r.ok || !r.data.found || r.data.loader === 'none')) S.tab = 'loader';
-    S.tabPicked = true;
     render();
   });
   for (const [op, key, fallback] of [
@@ -204,6 +223,7 @@ function jobEvent(m) {
   else if (m.event === 'done') {
     j.code = m.code;
     j.progress = null;
+    if (j.op === 'play' && j.code === 0) S.starting = Date.now();
     const state = refresh();
     if (j.op.startsWith('loader')) {
       loadCatalog(); // which mods need another loader has changed
@@ -287,15 +307,18 @@ function draw() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
   for (const el of document.querySelectorAll('[data-tp]')) el.placeholder = t(el.dataset.tp);
-  for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === S.tab);
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    b.classList.toggle('on', b.dataset.tab === S.tab);
+    b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false');
+  }
   for (const b of document.querySelectorAll('[data-lang]')) b.classList.toggle('on', b.dataset.lang === lang);
-  for (const id of ['browse', 'installed', 'loader']) $('#' + id).hidden = S.tab !== id;
+  for (const id of ['home', 'browse', 'installed', 'loader']) $('#' + id).hidden = S.tab !== id;
 
   const n = $('#notice');
   n.hidden = !S.notice;
   if (S.notice) fill(n, h('span', { class: 'grow' }, S.notice), btn(t('dismiss'), () => { S.notice = null; render(); }, 'small', true));
 
-  ({ browse: drawBrowse, installed: drawInstalled, loader: drawLoader })[S.tab]();
+  ({ home: drawHome, browse: drawBrowse, installed: drawInstalled, loader: drawLoader })[S.tab]();
   drawFooter();
   drawReport();
   drawModal();
@@ -308,9 +331,66 @@ function draw() {
   }
 }
 
+// ---- Home ----
+
+function openTab(tab) {
+  S.tab = tab;
+  S.card = null;
+  render();
+}
+
+// What Play says, whether it can be pressed, and the line under it.
+function playState() {
+  const s = S.state;
+  const n = S.queue.length;
+  if (!s) return { text: t('play'), off: true, status: S.stateError ?? t('loading') };
+  if (!s.found) return { text: t('play'), off: true, status: '' }; // the row below says why
+  if (s.gameRunning) return { text: t('playing'), off: true, status: t('playRunning') };
+  if (busy() && S.job.key === 'play') {
+    return { text: t('starting'), off: true, status: n > 0 ? tn('playApplying', n) : t('playStarting') };
+  }
+  if (S.starting) return { text: t('starting'), off: true, status: t('playStarting') };
+  if (busy()) return { text: t('play'), off: true, status: t('playBusy') };
+  return { text: t('play'), off: false, status: S.slow ? t('playSlow') : n > 0 ? tn('playQueued', n) : '' };
+}
+
+function play() {
+  if (playState().off) return;
+  S.slow = false;
+  runJob('play', {}, 'play');
+}
+
+// Writes only a change: setting the same text again can make a screen reader repeat it.
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+
+function drawHome() {
+  const s = S.state;
+  const p = playState();
+  setText($('#home-state'), s?.found
+    ? [s.version ? `ADOFAI ${s.version}` : 'ADOFAI', loaderShort(s.loader),
+      s.loader !== 'none' && S.installed && t('nInstalled', { n: S.installed.on.length })].filter(Boolean).join(' · ')
+    : '');
+  setText($('#play-text'), p.text);
+  $('#play').setAttribute('aria-disabled', String(p.off));
+  setText($('#play-status'), p.status);
+
+  const row = (text, ...actions) => h('div', { class: 'box row' }, h('span', { class: 'grow' }, text), actions);
+  const failed = loadProblems().length;
+  const ups = S.installed?.on.filter((m) => m.latest).length ?? 0;
+  fill($('#home-rows'), s && !s.found ? notFound(s) : s && [
+    s.loader === 'none' && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
+    s.loader !== 'none' && s.missing.length > 0 &&
+      row(t('homeMissing', { loader: loaderName(s.loader) }), btn(t('show'), () => openTab('loader'), '', true)),
+    s.launch === false && s.missing.length === 0 &&
+      row(t('homeNotStarted', { loader: loaderName(s.loader) }), btn(t('show'), () => openTab('loader'), '', true)),
+    failed > 0 && row(tn('failedTitle', failed), btn(t('show'), () => openTab('installed'), '', true)),
+    ups > 0 && row(tn('homeUpdates', ups), slot('*', btn(t(ups === 1 ? 'update' : 'updateAll'), () => runJob('modUpgrade', { slugs: [] }, '*')))),
+  ]);
+}
+
 // ---- Browse ----
 
-const loaderShort = (l) => ({ melonLoader: 'MelonLoader', umm: 'UMM' })[l] ?? t('noLoader');
+const loaderShort = (l) => ({ melonLoader: 'MelonLoader', umm: 'UMM', celestine: 'Celestine' })[l] ?? t('noLoader');
 
 function statusLine() {
   const s = S.state;
@@ -509,6 +589,13 @@ function notFound(s) {
     h('div', {}, btn(t('checkAgain'), refresh, '', true)));
 }
 
+// What failed in the last launch; a mod turned off since is no longer a problem.
+function loadProblems() {
+  const off = S.installed?.off ?? [];
+  const names = new Set(off.flatMap((a) => [a.name, a.slug]).filter(Boolean).map((x) => x.toLowerCase()));
+  return (S.failed?.problems ?? []).filter((p) => !p.mod || !names.has(p.mod.toLowerCase()));
+}
+
 // An Installed row that is its mod's on/off switch: a click anywhere but on
 // its buttons, links and card-opening name, or Space/Enter on the row, flips
 // it. The circle only shows the state.
@@ -544,9 +631,7 @@ function drawInstalled() {
       : dim(t('loading')));
   }
   const { on, off } = S.installed;
-  const offNames = new Set(off.flatMap((a) => [a.name, a.slug]).filter(Boolean).map((x) => x.toLowerCase()));
-  // A mod turned off since that launch is no longer a problem.
-  const problems = (S.failed?.problems ?? []).filter((p) => !p.mod || !offNames.has(p.mod.toLowerCase()));
+  const problems = loadProblems();
   const log = S.failed?.sources?.[0];
   const ups = on.filter((m) => m.latest).length;
 
@@ -654,10 +739,15 @@ function onRow(m) {
 
 // ---- Loader ----
 
-const loaderName = (l) => (l === 'melonLoader' ? 'MelonLoader' : 'Unity Mod Manager');
+const loaderName = (l) => (l === 'umm' ? 'Unity Mod Manager' : loaderShort(l));
+
+// Celestine is offered once it can be had: its files are in the game folder,
+// or there is a release to download.
+const hasCelestine = (s) => s.methods.includes('celestine') && (s.celestine || S.celestine);
 
 function methodLabel(m) {
   if (m === 'ml') return 'MelonLoader';
+  if (m === 'celestine') return 'Celestine';
   if (m === 'native') return t('ummNativeLabel');
   return S.state?.appleSilicon ? t('ummRosettaLabel') : 'UMM';
 }
@@ -697,9 +787,13 @@ function currentLoader(s) {
     h('div', { class: 'box row' },
       h('div', { class: 'grow' },
         h('span', { class: 'big' }, name), ' ',
-        s.missing.length === 0
-          ? h('span', { class: 'ok' }, '· ' + t('operational'))
-          : h('span', { class: 'bad' }, '· ' + t('missingFiles', { files: s.missing.join(', ') }))),
+        s.missing.length > 0
+          ? h('span', { class: 'bad' }, '· ' + t('missingFiles', { files: s.missing.join(', ') }))
+          : s.launch === false
+            ? h('span', { class: 'bad' }, '· ' + t('notStarted'))
+            : h('span', { class: 'ok' }, '· ' + t('operational')),
+        s.stranded && h('div', { class: 'dim' },
+          tn('stranded', s.stranded.names.length, { from: s.stranded.in, loader: name }), ' ', s.stranded.names.join(', '))),
       s.current && btn(t('reinstall'), () => openPreview(s.current)),
       btn(t('uninstall'), uninstall, 'warn')),
   ];
@@ -724,6 +818,7 @@ function firstRun(s) {
     : [
       s.version ? t('detected', { v: s.version }) : t('notDetected'), ' ', t('chooseLoader'), '\n\n',
       canUmm ? t(ummLine) + '\n' : '',
+      hasCelestine(s) ? t('celestineLine') + '\n' : '',
       t('melonRecommended'),
     ].join('');
   const choices = v2
@@ -732,6 +827,7 @@ function firstRun(s) {
       ? [btn(s.os === 'macos' && s.appleSilicon ? t('nativeUmm') : 'UMM', () => openPreview(umm)),
         btn('MelonLoader', () => openPreview('ml'), 'pri')]
       : [btn(t('installMelon'), () => openPreview('ml'), 'pri')];
+  if (!v2 && hasCelestine(s)) choices.splice(-1, 0, btn('Celestine', () => openPreview('celestine')));
   return [
     label(t('installLoader')),
     h('div', { class: 'box' }, h('div', { class: 'pre' }, text), h('div', { class: 'row' }, choices)),
@@ -753,7 +849,7 @@ function gameBox(s) {
 
 function switchLoader(s) {
   if (s.loader === 'none') return null;
-  const others = s.methods.filter((m) => m !== s.current);
+  const others = s.methods.filter((m) => m !== s.current && (m !== 'celestine' || hasCelestine(s)));
   if (others.length === 0) return null;
   return [
     label(t('switchLoader')),
@@ -944,7 +1040,7 @@ function drawModal() {
 
 function start() {
   for (const b of document.querySelectorAll('[data-tab]')) {
-    b.onclick = () => { S.tab = b.dataset.tab; S.tabPicked = true; S.card = null; render(); };
+    b.onclick = () => openTab(b.dataset.tab);
   }
   for (const b of document.querySelectorAll('[data-lang]')) {
     b.onclick = () => {
@@ -954,6 +1050,7 @@ function start() {
     };
   }
   $('#search').oninput = (e) => { S.search = e.target.value; render(); };
+  $('#play').onclick = play;
   $('#report-open').onclick = openReport;
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
@@ -976,6 +1073,7 @@ function start() {
 
   refresh();
   loadCatalog();
+  request('celestineRelease').then((r) => { if (r.ok && r.data) { S.celestine = true; render(); } });
   request('checkUpdate').then((r) => {
     if (!r.ok) return;
     S.version ||= r.data.current;

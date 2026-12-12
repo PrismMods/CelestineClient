@@ -111,7 +111,7 @@ void main() {
   test('state gives the Loader tab its method, choices and health', () async {
     final none = (await ask('state'))['data'];
     expect(none['current'], null);
-    expect(none['methods'], ['ml', 'native', 'rosetta']);
+    expect(none['methods'], ['ml', 'native', 'rosetta', 'celestine']);
     final ml = (await ask(
       'state',
       facts: env.facts(loader: LoaderKind.melonLoader),
@@ -427,6 +427,47 @@ void main() {
   test('history and pending are empty lists for a fresh game', () async {
     expect((await ask('history'))['data'], isEmpty);
     expect((await ask('pending'))['data'], isEmpty);
+  });
+
+  test('state tells whether Celestine is there, and which mods it misses', () async {
+    final f = env.facts(loader: LoaderKind.celestine);
+    File('${env.game.path}/UMMMods/A/Info.json').createSync(recursive: true);
+    Directory('${env.game.path}/UMMMods/temp').createSync();
+    var s = (await ask('state', facts: f))['data'];
+    expect((s['loader'], s['current'], s['celestine']), ('celestine', 'celestine', false));
+    expect(s['stranded'], {'in': 'UMMMods', 'names': ['A']});
+    File('${env.game.path}/celestine/Celestine.Core.dll').createSync(recursive: true);
+    s = (await ask('state', facts: env.facts(loader: LoaderKind.melonLoader)))['data'];
+    expect((s['celestine'], s['stranded']), (true, null));
+    expect(s['launch'], null); // no Steam settings to read
+    File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "977950" { } } } } } }');
+    Future<Object?> launch(LoaderKind l) async => (await ask('state', facts: env.facts(loader: l)))['data']['launch'];
+    expect(await launch(LoaderKind.celestine), false);
+    SteamConfig.setLaunchOptions('${env.game.path}/run.sh');
+    expect(await launch(LoaderKind.celestine), true);
+    expect(await launch(LoaderKind.melonLoader), false);
+    expect(await launch(LoaderKind.umm), null); // needs none
+  });
+
+  test("failed reads Celestine's report when Celestine runs", () async {
+    File('${env.game.path}/celestine/load-report.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"mods":[{"id":"C","name":"Gamma","state":"failed","error":"boom"}]}');
+    expect((await ask('failed', facts: env.facts(loader: LoaderKind.celestine)))['data']['problems'],
+        [{'mod': 'Gamma', 'message': 'boom'}]);
+    expect((await ask('failed', facts: env.facts(loader: LoaderKind.umm)))['data']['problems'], isEmpty);
+  });
+
+  test('celestineRelease is false without a public release or a network', () async {
+    httpClient = MockClient((_) async => http.Response('{}', 404));
+    expect((await ask('celestineRelease'))['data'], false);
+    httpClient = MockClient((_) async => throw const SocketException('off'));
+    expect((await ask('celestineRelease'))['data'], false);
+    httpClient = MockClient((_) async => http.Response(
+        '{"tag_name":"v1","assets":[{"name":"celestine-macos.zip","browser_download_url":"https://github.com/x"}]}', 200));
+    expect((await ask('celestineRelease'))['data'], true);
   });
 
   test('migrationPlan lists steps', () async {

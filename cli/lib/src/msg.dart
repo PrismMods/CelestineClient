@@ -10,6 +10,7 @@ enum Msg {
   unsupported("{name} isn't supported on this platform yet."),
   skipMelon('MelonLoader detected — skipping loader install.'),
   skipUmm('Unity Mod Manager already installed — skipping.'),
+  skipCelestine('Celestine already installed — skipping.'),
   movedMods('Moved {n} mod(s).'),
   moveFailed("Couldn't move {name}."),
   launchOptionsSet('Steam launch options set.'),
@@ -18,7 +19,8 @@ enum Msg {
     "Couldn't set Steam launch options automatically — set them manually:",
   ),
   launchOptionsFailed('Failed to set Steam launch options.'),
-  quitSteam("Steam didn't close.");
+  quitSteam("Steam didn't close."),
+  launchFailed("Couldn't open Steam. Start the game from Steam.");
 
   const Msg(this.template);
   final String template;

@@ -95,6 +95,26 @@ void main() {
     });
   });
 
+  group("Celestine's scripts", () {
+    setUp(() => GamePaths.overrideGamePath('/g g'));
+    tearDown(() => GamePaths.overrideGamePath(null));
+    test("replace MelonLoader's helper, and the other way round", () {
+      final c = SteamConfig.withHelper('A=1 "/g g/setup_helper.sh" %command% -x', '/g g/run.sh');
+      expect(c, 'A=1 "/g g/run.sh" %command% -x');
+      expect(SteamConfig.withHelper(c, '/g g/setup_helper.sh'),
+          'A=1 "/g g/setup_helper.sh" %command% -x');
+    });
+    test('include the ones its dev tool writes', () {
+      expect(SteamConfig.withoutHelper('"/g g/run_dev.sh" %command%'), '');
+      expect(SteamConfig.loaderIn('"/g g/run_dev.sh" %command%'), LoaderKind.celestine);
+    });
+    test("a run.sh outside the game is the user's own", () {
+      const own = '"/home/me/run.sh" %command%';
+      expect(SteamConfig.withoutHelper(own), own);
+      expect(SteamConfig.loaderIn(own), isNull);
+    });
+  });
+
   test('set then clear keeps existing launch options', () {
     final tmp = Directory.systemTemp.createTempSync('amm_steam');
     addTearDown(() {

@@ -104,7 +104,7 @@ void main() {
 
   test('methodChoices offers ml and UMM on linux', () {
     final m = methodChoices(facts(os: 'linux'), preselect: Method.rosetta);
-    expect(m.methods, [Method.ml, Method.rosetta]);
+    expect(m.methods, [Method.ml, Method.rosetta, Method.celestine]);
     expect(m.selected, 1);
   });
 

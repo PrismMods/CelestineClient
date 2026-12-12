@@ -153,7 +153,8 @@ select.build { width: 150px; text-overflow: ellipsis; }
 .btn:disabled, select:disabled { opacity: .45; }
 
 /* Body */
-main { flex: 1; overflow-y: auto; }
+main { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+main > * { flex: none; }
 .head { padding: 10px 18px; }
 .body { padding: 6px 18px 14px; }
 #search { width: 180px; }
@@ -165,6 +166,21 @@ main { flex: 1; overflow-y: auto; }
 .chip { background: var(--raised); border: 0; border-radius: var(--r); padding: 3px 10px; color: var(--dim); }
 .chip:hover:not(.on) { background: var(--raised-hover); color: var(--text); }
 .chip.on { background: var(--chosen); color: var(--text); }
+
+/* Home: the game, one large Play, and only what needs a look before playing. */
+#home { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px; text-align: center; }
+#home picture, #home img { display: block; }
+#home h1 { margin: 16px 0 0; font-size: 26px; font-weight: 300; line-height: 1.25; }
+#home p { margin: 0; }
+#home-state { margin-top: 4px !important; font-size: 13px; min-height: 1.4em; }
+#play { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 220px; min-height: 48px; margin-top: 22px; border-radius: var(--r-box); font-size: 16px; font-weight: 500; }
+#play:focus-visible { outline-width: 2px; outline-offset: 3px; }
+/* Still focusable and readable while it can't be pressed. */
+#play[aria-disabled="true"] { background: var(--raised); border-color: transparent; color: var(--text); filter: none; }
+#play[aria-disabled="true"] svg { display: none; }
+#play-status { margin-top: 10px !important; min-height: 1.4em; max-width: 56ch; color: var(--dim); }
+#home-rows { width: min(460px, 100%); margin-top: 18px; text-align: left; }
+#home-rows > .box { padding: 8px 8px 8px 14px; margin-bottom: 2px; }
 
 /* Section headings: sentence case, as written in strings.js. */
 .label { font-weight: 600; color: var(--dim); margin: 14px 0 6px; }

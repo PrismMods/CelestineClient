@@ -20,11 +20,11 @@ const _usage = '''
 Usage: cmm <command> [options]
 
 Commands:
-  install [--ml|--native|--rosetta|--umm]     Install a mod loader
-  reinstall [--ml|--native|--rosetta|--umm]   Reinstall the loader
+  install [--ml|--native|--rosetta|--umm|--celestine]    Install a mod loader
+  reinstall [--ml|--native|--rosetta|--umm|--celestine]  Reinstall the loader
       [--dry-run]                             ...only show what it would do
   uninstall                                   Remove the loader
-  default [ml|native|rosetta|umm]             Show or set the default method
+  default [ml|native|rosetta|umm|celestine]   Show or set the default method
   status                                      Show the game, loader and mods
   list (-l)                                   List installed mods
   search (-s) [<query>]                       Search the mod catalog (all if no query)
@@ -54,7 +54,7 @@ Global flags: -y/--yes (skip confirmations), -h/--help''';
 /// The help text, for tests.
 String get usageText => _usage;
 
-const _methodFlags = ['ml', 'native', 'rosetta', 'umm'];
+const _methodFlags = ['ml', 'native', 'rosetta', 'umm', 'celestine'];
 
 /// Rewrites the short aliases in the first position.
 List<String> normalize(List<String> argv) {
@@ -150,7 +150,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       if (cmd.options.contains(m) && cmd[m] as bool) m,
   ];
   if (methods.length > 1) {
-    return usageError('Use only one of --ml, --native, --rosetta, --umm.');
+    return usageError('Use only one of --ml, --native, --rosetta, --umm, --celestine.');
   }
   final yes = (top['yes'] as bool) || (cmd['yes'] as bool);
   final name = cmd.name!;
@@ -174,7 +174,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
   try {
     return await switch (name) {
       'install' when mod && methods.isNotEmpty => Future.value(
-        usageError('Use --mod without --ml, --native, --rosetta or --umm.'),
+        usageError('Use --mod without a loader flag.'),
       ),
       'install' when mod && cmd.rest.isEmpty => Future.value(
         usageError('install --mod needs at least one mod.'),

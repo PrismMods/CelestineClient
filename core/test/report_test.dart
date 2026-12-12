@@ -109,6 +109,32 @@ void main() {
     expect(r.logs['loader.log'], 'loader says hi');
   });
 
+  test("under Celestine the loader log is Celestine's", () async {
+    final game = '${tmp.path}/game';
+    for (final (path, text) in [
+      ('MelonLoader/Latest.log', 'left over'),
+      ('celestine/Logs/latest.log', 'celestine says hi'),
+    ]) {
+      File('$game/$path')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+    }
+    final r = await Report.collect(
+      facts: GameFacts(
+        os: 'macos',
+        found: true,
+        gamePath: game,
+        version: '3.4.0',
+        major: 3,
+        appleSilicon: true,
+        hasArm64Slice: true,
+        loader: LoaderKind.celestine,
+      ),
+      env: {'HOME': '${tmp.path}/home', 'USER': 'tester'},
+    );
+    expect(r.logs['loader.log'], 'celestine says hi');
+  });
+
   test('pack refuses over 5MB', () {
     final rnd = Random(1);
     final big = base64.encode(

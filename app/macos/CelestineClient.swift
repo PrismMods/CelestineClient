@@ -27,6 +27,8 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     func applicationDidFinishLaunching(_ n: Notification) {
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "amm")
+        // Tab reaches buttons, not only text fields, as in every other app.
+        if #available(macOS 12.3, *) { cfg.preferences.tabFocusesLinks = true }
         view = WKWebView(frame: .zero, configuration: cfg)
         view.navigationDelegate = self
         view.uiDelegate = self

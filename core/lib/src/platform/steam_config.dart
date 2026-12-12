@@ -1,6 +1,9 @@
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
+import '../game_state.dart';
+import 'game_paths.dart';
+
 class SteamLaunchOptionsOutcome {
   final int updated;
   final bool steamRunning;
@@ -227,8 +230,23 @@ class SteamConfig {
   static String _escape(String v) =>
       v.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
 
-  // A quoted or bare path ending in setup_helper.sh, and the space after it.
-  static final _helperRe = RegExp(r'("[^"]*setup_helper\.sh"|\S*setup_helper\.sh)\s*');
+  // A quoted or bare path to a script, and the space after it.
+  static final _scriptRe = RegExp(r'(?:"([^"]*\.sh)"|(\S*\.sh))\s*');
+
+  /// The loader script [path] starts; null for a script of the user's own.
+  static LoaderKind? _loaderOf(String path) => switch (p.basename(path)) {
+        'setup_helper.sh' => LoaderKind.melonLoader,
+        // run_dev.sh and run_x64.sh come from Celestine's tools/ingame.sh.
+        'run.sh' || 'run_dev.sh' || 'run_x64.sh'
+            when p.equals(p.dirname(path), GamePaths.gamePath) =>
+          LoaderKind.celestine,
+        _ => null,
+      };
+
+  /// The loader the Launch Options [value] starts, or null.
+  static LoaderKind? loaderIn(String value) => [
+        for (final m in _scriptRe.allMatches(value)) ?_loaderOf(m[1] ?? m[2]!),
+      ].firstOrNull;
 
   /// [existing] Launch Options with the helper put in front of `%command%`,
   /// keeping the user's own options (env vars before it, args after it).
@@ -246,22 +264,27 @@ class SteamConfig {
   /// [existing] Launch Options with the helper taken out; empty when only
   /// `%command%` would be left.
   static String withoutHelper(String existing) {
-    final rest = existing.replaceAll(_helperRe, '').trim();
+    final rest = existing
+        .replaceAllMapped(_scriptRe, (m) => _loaderOf(m[1] ?? m[2]!) == null ? m[0]! : '')
+        .trim();
     return rest == '%command%' ? '' : rest;
   }
 
-  /// Whether Launch Options point at setup_helper.sh; null when no
-  /// `localconfig.vdf` exists.
-  static bool? launchOptionsSet() {
-    final paths = localConfigPaths();
-    if (paths.isEmpty) return null;
-    for (final path in paths) {
+  /// Whether Launch Options start [loader]; null when no `localconfig.vdf`
+  /// exists.
+  static bool? launchOptionsSet([LoaderKind loader = LoaderKind.melonLoader]) =>
+      localConfigPaths().isEmpty ? null : launchLoader() == loader;
+
+  /// The loader Launch Options start, from the first Steam account that names
+  /// one; null when none does.
+  static LoaderKind? launchLoader() {
+    for (final path in localConfigPaths()) {
       try {
-        final v = readLaunchOptions(File(path).readAsStringSync());
-        if (v != null && v.contains('setup_helper.sh')) return true;
+        final l = loaderIn(readLaunchOptions(File(path).readAsStringSync()) ?? '');
+        if (l != null) return l;
       } catch (_) {}
     }
-    return false;
+    return null;
   }
 
   // MARK: - Targeted VDF edit
@@ -294,7 +317,7 @@ class SteamConfig {
     final vr = _launchOptionsValueRange(text, block[0], block[1]);
     if (vr == null) return null;
     final old = _unescape(text.substring(vr[0] + 1, vr[1] - 1));
-    if (!old.contains('setup_helper.sh')) return null;
+    if (loaderIn(old) == null) return null;
     return text.replaceRange(vr[0], vr[1], '"${_escape(withoutHelper(old))}"');
   }
 
