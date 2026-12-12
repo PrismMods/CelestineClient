@@ -280,6 +280,16 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
 }
 .foot .btn { padding: 0 8px; }
 
+/* A select's list */
+.menu { position: fixed; z-index: 10; max-width: min(360px, calc(100% - 16px)); overflow-y: auto; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-box); box-shadow: 0 6px 20px rgba(0, 0, 0, .25); }
+.menu:focus-visible { outline: none; }
+.menu > div { padding: 5px 8px; border-radius: var(--r); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.menu > div + div { margin-top: 1px; }
+.menu > .at { background: var(--raised-hover); }
+.menu > [aria-selected="true"] { background: var(--chosen); }
+.menu > .at[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--acc); }
+.menu > [aria-disabled="true"] { opacity: .45; cursor: default; }
+
 /* Dialogs */
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
 .overlay::before { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: .85; }

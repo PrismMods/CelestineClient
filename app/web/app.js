@@ -602,6 +602,122 @@ function show(el, on) {
   }
 }
 
+// Takes a dialog from [from], its height before its content changed, to the height it has now.
+function fit(el, from) {
+  el.getAnimations().find((a) => a.id === 'fit')?.cancel();
+  const to = el.offsetHeight;
+  if (!from || from === to || still()) return;
+  const at = (height) => ({ height: `${height}px`, overflow: 'hidden' });
+  el.animate([at(from), at(to)], { id: 'fit', duration: scaled(220), easing: OUT });
+}
+
+// ---- Dropdowns ----
+
+// A select's own list is the system's, which can't move as the rest does: this one opens in its place. The select
+// stays what holds the value, and gets its change event, even when a redraw has replaced it meanwhile.
+let menu = null; // the open list: { el, select, at }
+
+function openMenu(select) {
+  const options = [...select.options];
+  const el = h('div', { class: 'menu', role: 'listbox', tabindex: '-1', 'aria-label': select.ariaLabel ?? select.labels[0]?.textContent },
+    options.map((o, i) => h('div', {
+      id: `option-${i}`, role: 'option', 'aria-selected': String(o.selected), 'aria-disabled': o.disabled && 'true',
+      onmousemove: () => pointAt(i), onclick: () => pick(i),
+    }, o.textContent)));
+  menu = { el, select, at: -1 };
+  el.addEventListener('click', (ev) => ev.stopPropagation()); // a click outside a mod's card would close the card
+  el.addEventListener('keydown', menuKey);
+  document.body.append(el);
+  const r = select.getBoundingClientRect();
+  const below = innerHeight - r.bottom - 12, above = r.top - 12;
+  const up = el.offsetHeight > below && above > below;
+  Object.assign(el.style, {
+    minWidth: `${r.width}px`,
+    maxHeight: `${Math.min(320, up ? above : below)}px`,
+    [up ? 'bottom' : 'top']: `${up ? innerHeight - r.top + 4 : r.bottom + 4}px`,
+  });
+  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
+  el.focus({ preventScroll: true });
+  pointAt(select.selectedIndex);
+  if (!still()) el.animate([{ opacity: 0, transform: `translateY(${up ? 6 : -6}px)` }, REST], { duration: scaled(150), easing: OUT });
+}
+
+function closeMenu() {
+  const { el, select } = menu;
+  menu = null;
+  if (document.activeElement === el && select.isConnected) select.focus({ preventScroll: true });
+  if (still()) return el.remove();
+  el.inert = true;
+  el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: scaled(120), easing: OUT, fill: 'forwards' });
+  setTimeout(() => el.remove(), scaled(120));
+}
+
+function pointAt(i) {
+  const { el, at } = menu;
+  if (i === at || !el.children[i]) return;
+  el.children[at]?.classList.remove('at');
+  el.children[i].classList.add('at');
+  el.children[i].scrollIntoView({ block: 'nearest' });
+  el.setAttribute('aria-activedescendant', `option-${i}`);
+  menu.at = i;
+}
+
+function pick(i) {
+  const { select } = menu;
+  if (select.options[i]?.disabled) return;
+  closeMenu();
+  if (i < 0 || select.selectedIndex === i) return;
+  select.selectedIndex = i;
+  select.dispatchEvent(new Event('change'));
+  if (!select.isConnected) render(); // the one that replaced it shows the choice too
+}
+
+function menuKey(e) {
+  e.stopPropagation(); // Escape closes the list, not the card or dialog under it
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const options = [...menu.select.options];
+  // The next option from [i] on, going [step] at a time, that can be picked and passes [test].
+  const next = (i, step, test = () => true) => {
+    for (; options[i]; i += step) if (!options[i].disabled && test(options[i])) return i;
+    return -1;
+  };
+  const { at } = menu;
+  if (e.key === 'Tab') return closeMenu();
+  if (e.key === 'Escape') closeMenu();
+  else if (e.key === 'Enter' || e.key === ' ') pick(at);
+  else if (e.key === 'ArrowDown') pointAt(next(at + 1, 1));
+  else if (e.key === 'ArrowUp') pointAt(next(at - 1, -1));
+  else if (e.key === 'Home') pointAt(next(0, 1));
+  else if (e.key === 'End') pointAt(next(options.length - 1, -1));
+  else if (e.key.length === 1) {
+    const starts = (o) => o.textContent.toLowerCase().startsWith(e.key.toLowerCase());
+    const i = next(at + 1, 1, starts);
+    pointAt(i < 0 ? next(0, 1, starts) : i);
+  } else return;
+  e.preventDefault();
+}
+
+function startMenus() {
+  document.addEventListener('mousedown', (e) => {
+    if (menu?.el.contains(e.target)) return;
+    const was = menu?.select;
+    if (menu) closeMenu();
+    const select = e.target.closest('select');
+    if (!select || select.disabled || e.button !== 0) return;
+    e.preventDefault(); // the system's list
+    if (select !== was) openMenu(select);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName !== 'SELECT' || ![' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    openMenu(e.target);
+  });
+  const away = (e) => { if (menu && (e.target === window || !menu.el.contains(e.target))) closeMenu(); };
+  document.addEventListener('scroll', away, true);
+  addEventListener('resize', away);
+  addEventListener('blur', away);
+}
+
 // ---- Home ----
 
 function openTab(tab) {
@@ -1551,17 +1667,23 @@ function drawFooter() {
 // ---- Report ----
 
 function openReport() {
-  S.report = { status: 'idle' };
-  render();
   const pv = $('#report-preview');
+  const dialog = $('#report .dialog');
   fill(pv, dim(t('loading')));
-  request('reportPreview').then((r) => {
+  const got = request('reportPreview').then((r) => {
+    const from = dialog.offsetHeight;
+    queueMicrotask(() => fit(dialog, from));
     if (!r.ok) return fill(pv, h('div', { class: 'bad' }, r.error));
     const section = (title, text) => h('details', {}, h('summary', {}, title), h('pre', {}, text));
     fill(pv,
       section(t('systemDetails'), JSON.stringify(r.data.meta, null, 2)),
       Object.entries(r.data.logs).map(([name, text]) =>
         section(`${name} · ${tn('nLines', text ? text.split('\n').length : 0)}`, text)));
+  });
+  // It mostly comes at once: then the dialog opens at its full height.
+  Promise.race([got, new Promise((r) => setTimeout(r, 150))]).then(() => {
+    S.report = { status: 'idle' };
+    render();
   });
 }
 
@@ -1591,6 +1713,13 @@ function drawReport() {
   const R = S.report;
   show($('#report'), !!R);
   if (!R) return;
+  const dialog = $('#report .dialog');
+  const from = dialog.offsetHeight;
+  fillReport(R);
+  fit(dialog, from);
+}
+
+function fillReport(R) {
   const close = btn(t('close'), () => { S.report = null; render(); }, '', true);
   const send = btn(t('send'), () => runJob('reportSend', reportArgs(), 'report'), 'pri');
   const save = btn(t('saveFile'), () => runJob('reportSave', reportArgs(), 'report'));
@@ -1706,10 +1835,14 @@ function start() {
     if (el && !ev.target.closest('button, a, select, input')) toggleCard(el.dataset.card);
     else if (S.card) toggleCard(S.card);
   });
-  // What a foldout holds fades in as it opens.
+  startMenus();
+  // What a foldout holds fades in as it opens, and a dialog around it grows along.
   document.addEventListener('click', (ev) => {
     const d = ev.target.closest('summary')?.parentElement;
+    const dialog = d?.closest('.dialog');
+    const from = dialog?.offsetHeight;
     if (d && !still()) requestAnimationFrame(() => {
+      if (dialog) fit(dialog, from);
       if (d.open) for (const el of [...d.children].slice(1)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: scaled(150), easing: OUT });
     });
   });
