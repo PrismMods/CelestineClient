@@ -22,6 +22,7 @@ pins and non-GitHub links are never rewritten, only checked.
                 recommended game build for every release of the entry
 """
 import gzip
+import io
 import json
 import os
 import re
@@ -218,6 +219,34 @@ def compat(data, results, api, scan):
     return changed, problems
 
 
+MAX_DOWNLOAD = 200 * 1024 * 1024
+MAX_UNPACKED = 1024 * 1024 * 1024
+
+
+class HttpsOnly(urllib.request.HTTPRedirectHandler):
+    """Refuses a redirect that leaves https."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.startswith("https://"):
+            raise ValueError(f"redirected away from https: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def read_capped(stream, limit):
+    data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"download is over {limit} bytes")
+    return data
+
+
+def unpack(path, into, limit):
+    with zipfile.ZipFile(path) as z:
+        # zipfile never writes more of an entry than the size it declares, so the declared sizes are the real cap.
+        if sum(i.file_size for i in z.infolist()) > limit:
+            raise ValueError(f"zip unpacks to over {limit} bytes")
+        z.extractall(into)  # strips absolute paths and ".." parts
+
+
 def fetch_asset(url, into):
     """Downloads a release asset into the empty dir `into`: a zip is unpacked, anything else is saved as a .dll.
     Only read by GameCompat with Cecil, never loaded or run."""
@@ -225,11 +254,10 @@ def fetch_asset(url, into):
         raise ValueError(f"not https: {url}")
     req = urllib.request.Request(url, headers={"User-Agent": "mods-json-bot"})
     path = os.path.join(into, "asset")
-    with urllib.request.urlopen(req, timeout=120) as r, open(path, "wb") as f:
-        f.write(r.read())
+    with urllib.request.build_opener(HttpsOnly).open(req, timeout=120) as r, open(path, "wb") as f:
+        f.write(read_capped(r, MAX_DOWNLOAD))
     if zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as z:
-            z.extractall(into)  # strips absolute paths and ".." parts
+        unpack(path, into, MAX_UNPACKED)
         os.remove(path)
     else:
         os.rename(path, path + ".dll")
@@ -243,6 +271,8 @@ def scan_release(url):
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         if p.returncode != 0:
             raise RuntimeError((p.stderr or p.stdout).strip() or f"exit {p.returncode}")
+        if p.stderr.strip():
+            print(f"note: {url}: {p.stderr.strip()}")
         return json.loads(p.stdout)
 
 
@@ -251,6 +281,8 @@ def run_compat(data, fresh=False):
     Without an index yet (it is built by hand), does nothing. Returns problems."""
     if not os.path.exists(GAME_API):
         return []
+    if not os.path.exists(GAMECOMPAT):
+        raise RuntimeError("tools/GameCompat isn't built")  # before a new index clears the stored results
     with gzip.open(GAME_API, "rt", encoding="utf-8") as f:
         index = json.load(f)
     api = {"builds": index["builds"], "branches": index["branches"]}
@@ -262,6 +294,14 @@ def run_compat(data, fresh=False):
             f.write("\n")
     print("mod-compat.json updated" if changed else "mod-compat.json already current")
     return problems
+
+
+def compat_problems(data, run=run_compat):
+    """run_compat, with a failure as one more problem: mods.json is bumped whatever happens here."""
+    try:
+        return run(data)
+    except Exception as e:
+        return [f"game builds: check failed: {e}"]
 
 
 def load(path):
@@ -302,7 +342,7 @@ def main(argv):
             json.dump(data, f, indent=2, ensure_ascii=False)
             f.write("\n")
     print("mods.json updated" if changed else "mods.json already current")
-    problems += run_compat(data)
+    problems += compat_problems(data)
     report = argv[2] if len(argv) > 2 else None
     for p in problems:
         print(f"problem: {p}")
@@ -317,6 +357,31 @@ def main(argv):
 
 
 def selftest():
+    # A mod download is capped, stays on https, and can't unpack to more than the cap.
+    def refuses(f, *args):
+        try:
+            f(*args)
+        except ValueError:
+            return True
+        return False
+    assert read_capped(io.BytesIO(b"12345"), 5) == b"12345" and refuses(read_capped, io.BytesIO(b"123456"), 5)
+    hop = lambda url: HttpsOnly().redirect_request(urllib.request.Request("https://dl/a.zip"), None, 302, "Found", {}, url)
+    assert refuses(hop, "http://dl/a.zip") and hop("https://cdn/a.zip").full_url == "https://cdn/a.zip"
+    with tempfile.TemporaryDirectory() as d:
+        big = os.path.join(d, "big.zip")
+        with zipfile.ZipFile(big, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("a.dll", b"0" * 600)
+            z.writestr("b.dll", b"0" * 600)
+        assert refuses(unpack, big, d, 1000) and not os.path.exists(os.path.join(d, "a.dll"))
+        unpack(big, d, 1200)
+        assert os.path.getsize(os.path.join(d, "b.dll")) == 600
+
+    # Trouble with the game check is reported and never costs the day's mods.json update.
+    def broken(data):
+        raise OSError("no dotnet")
+    assert compat_problems({}, broken) == ["game builds: check failed: no dotnet"]
+    assert compat_problems({}, lambda data: ["x"]) == ["x"]
+
     rel = lambda tag, names, pre=False: {
         "tag_name": tag, "prerelease": pre, "draft": False,
         "assets": [{"name": n, "browser_download_url": f"https://dl/{tag}/{n}"} for n in names]}
