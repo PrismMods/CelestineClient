@@ -1,21 +1,23 @@
 #!/bin/bash
 # Builds "build/Celestine Client.app".
-#   build.sh --amm-arm64 <final binary> [--amm-x64 <final binary>]
+#   build.sh --amm-arm64 <final binary> [--amm-x64 <final binary>] [--celestine <celestine-macos.zip>]
 # The backends ship as thin Helpers/final-arm64 and Helpers/final-x86_64 (never lipo a Dart exe:
 # it breaks the appended snapshot). Without --amm-x64 only the arm64 one ships (local development;
-# CI passes both).
+# CI passes both). --celestine puts the mod loader in the app, for installs without a public
+# release or a network.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-arm= x64=
+arm= x64= celestine=
 while [ $# -gt 0 ]; do
   case $1 in
     --amm-arm64) arm=$2; shift 2 ;;
     --amm-x64) x64=$2; shift 2 ;;
+    --celestine) celestine=$2; shift 2 ;;
     *) echo "unknown flag: $1" >&2; exit 2 ;;
   esac
 done
-[ -n "$arm" ] || { echo "usage: build.sh --amm-arm64 <path> [--amm-x64 <path>]" >&2; exit 2; }
+[ -n "$arm" ] || { echo "usage: build.sh --amm-arm64 <path> [--amm-x64 <path>] [--celestine <zip>]" >&2; exit 2; }
 
 version=$(sed -n "s/^const appVersion = '\(.*\)';/\1/p" "$root/core/lib/src/version.dart")
 app="$root/build/Celestine Client.app"
@@ -36,6 +38,7 @@ chmod +x "$app"/Contents/Helpers/final-*
 
 cp -R "$root/app/web" "$app/Contents/Resources/web"
 rm -f "$app/Contents/Resources/web/mock.js"
+[ -z "$celestine" ] || cp "$celestine" "$app/Contents/Resources/celestine-macos.zip"
 sed "s/@VERSION@/$version/g" "$here/Info.plist.in" > "$app/Contents/Info.plist"
 
 set="$tmp/AppIcon.iconset"; mkdir "$set"
