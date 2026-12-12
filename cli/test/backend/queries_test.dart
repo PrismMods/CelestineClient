@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:amm/src/backend/queries.dart';
 import 'package:amm/src/backend/server.dart';
+import 'package:amm/src/context.dart';
 import 'package:amm_core/amm_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -185,6 +187,31 @@ void main() {
     // No loader yet: nothing to switch from.
     es = await entries(env.facts());
     expect(need(es['j']!), 'null/false');
+  });
+
+  // Before any test that gets the file: it's kept for the run once it loads.
+  test('the game-build file loads alongside the catalog, not after it', () async {
+    final acf = File('${env.tmp.path}/appmanifest.acf')..writeAsStringSync('"buildid" "3"');
+    AppManifest.overridePath = acf.path;
+    addTearDown(() => AppManifest.overridePath = null);
+    final asked = Completer<void>();
+    httpClient = MockClient((req) async {
+      if (!asked.isCompleted) asked.complete();
+      return http.Response('', 404);
+    });
+    final ctx = env.ctx();
+    await queries['catalog']!(
+      Ctx(
+        out: ctx.out,
+        config: ctx.config,
+        facts: ctx.facts,
+        catalog: () async {
+          await asked.future.timeout(const Duration(seconds: 2));
+          return Catalog([]);
+        },
+      ),
+      const {},
+    );
   });
 
   test('catalog query carries advice', () async {

@@ -40,12 +40,8 @@ Future<GameFacts> _game(Ctx c) async {
 
 /// Per catalog slug, what its newest mods.json release means for the installed game build. Empty without a Steam
 /// appmanifest or mod-compat.json; a release nobody scanned has none.
-Future<Map<String, Map<String, Object?>>> _advice(GameFacts f, Catalog cat) async {
-  if (!f.found) return const {};
-  final build = await AppManifest.read(f.gamePath);
-  if (build == null) return const {};
-  final c = await ModCompat.load();
-  if (c == null) return const {};
+Map<String, Map<String, Object?>> _advice(GameFacts f, Catalog cat, InstalledBuild? build, ModCompat? c) {
+  if (build == null || c == null) return const {};
   String? label(String? id) => c.builds.where((b) => b.id == id).map(buildLabel).firstOrNull;
   final out = <String, Map<String, Object?>>{};
   for (final e in cat.entries) {
@@ -63,6 +59,7 @@ Future<Map<String, Map<String, Object?>>> _advice(GameFacts f, Catalog cat) asyn
             'build': buildLabel(b),
             'installed': label(build.buildId),
           },
+        UpdateGame(build: final b) => {'kind': 'update', 'build': buildLabel(b), 'installed': label(build.buildId)},
         WaitForUpdate(build: final b) => {'kind': 'wait', 'build': buildLabel(b)},
         NoAdvice() => {'kind': 'none'},
       },
@@ -82,7 +79,7 @@ Future<void> _writeUpdates(String gamePath, List<Upgrade> ups) async {
       gamePath,
       UpdatesFile.entries(
         report: report,
-        latest: {for (final u in ups) u.entry.ours?.id ?? u.entry.name: u.to},
+        latest: UpdatesFile.latestById(gamePath, ups),
         compat: await ModCompat.load(),
         build: await AppManifest.read(gamePath),
       ),
@@ -165,8 +162,11 @@ final Map<String, Query> queries = {
     };
   },
   'catalog': (c, _) async {
-    final cat = await c.catalog();
     final f = await c.facts();
+    final build = f.found ? await AppManifest.read(f.gamePath) : null;
+    // Alongside the catalog, so an unreachable GitHub costs one timeout, not two in a row.
+    final compat = build == null ? null : ModCompat.load();
+    final cat = await c.catalog();
     final v2 = f.found ? f.isV2 : null;
     // A mod the loader can't take is listed with the loader it needs, and
     // whether switching to MelonLoader, where this machine offers it, makes
@@ -179,7 +179,7 @@ final Map<String, Query> queries = {
         : null;
     String? need(CatalogEntry e, ModTarget? t) =>
         t == null ? null : ModOps.neededLoader(e, t);
-    final advice = await _advice(f, cat);
+    final advice = _advice(f, cat, build, await compat);
     return {
       'entries': [
         for (final e in cat.entries)

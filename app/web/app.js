@@ -367,13 +367,14 @@ function drawBrowse() {
   placeCard(list);
 }
 
-// What the newest release means for the installed game build (mod-compat.json): switch and wait are warnings.
+// What the newest release means for the installed game build (mod-compat.json): all but fits are warnings.
 const adviceText = (a) => a && ({
   fits: a.build && t('compatRecommended', { build: a.build }),
   switch: t('compatSwitch', { installed: a.installed, branch: a.branch }),
+  update: t('compatUpdate', { installed: a.installed, build: a.build }),
   wait: t('compatWait', { build: a.build }),
 }[a.kind]);
-const adviceWarns = (a) => a?.kind === 'switch' || a?.kind === 'wait';
+const adviceWarns = (a) => ['switch', 'update', 'wait'].includes(a?.kind);
 
 // Name, version and one line of details; the rest is on the mod's card,
 // which a click on the row (not its buttons), Enter or Space opens.
