@@ -62,7 +62,23 @@ const tn = (key, n, args = {}) =>
   t(n === 1 && STRINGS.en[key + '1'] ? key + '1' : key, { n, ...args });
 
 // A backend log line in the current language when it carries a known key.
-const lineText = (l) => (l.key && STRINGS[lang][l.key] ? t(l.key, l.args) : l.text);
+const lineText = (l) => (l.key && STRINGS[lang][l.key] ? t(l.key, l.args) : plain(l.text));
+
+// Text without a key, such as an install script's, by the log_ string whose English it reads as.
+const PLAIN = Object.entries(STRINGS.en).filter(([k]) => k.startsWith('log_')).map(([key, en]) => ({
+  key,
+  names: [...en.matchAll(/\{(\w+)\}/g)].map((m) => m[1]),
+  re: new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '(.+)')}$`),
+}));
+function plain(text) {
+  if (lang === 'en' || !text) return text;
+  const [, number, rest] = /^(\d+\. )?([^]*)$/.exec(text);
+  for (const { key, names, re } of PLAIN) {
+    const m = re.exec(rest);
+    if (m) return (number ?? '') + t(key, Object.fromEntries(names.map((n, i) => [n, m[i + 1]])));
+  }
+  return text;
+}
 
 function ago(when) {
   const s = (Date.now() - new Date(when)) / 1000;
@@ -1042,7 +1058,7 @@ function previewPanel(p) {
     : p.method === S.state.current ? t('reinstallTitle', { name }) : t('switchTitle', { name });
   const cancel = btn(t('cancel'), () => { S.preview = null; S.then = null; render(); }, '', true);
   if (!p.plan) {
-    return [label(title), h('div', { class: 'box' }, p.error ? h('div', { class: 'bad' }, p.error) : dim(t('loading'))), h('div', { class: 'row end' }, cancel)];
+    return [label(title), h('div', { class: 'box' }, p.error ? h('div', { class: 'bad' }, plain(p.error)) : dim(t('loading'))), h('div', { class: 'row end' }, cancel)];
   }
   const mc = p.plan.moveChoice;
   const choose = (move) => () => { p.move = move; render(); };
@@ -1055,8 +1071,8 @@ function previewPanel(p) {
   return [
     label(title),
     h('div', { class: 'box' },
-      h('ol', { class: 'steps' }, p.plan.steps.map((step) => h('li', {}, step))),
-      p.plan.warnings.map((w) => h('div', { class: 'bad' }, w)),
+      h('ol', { class: 'steps' }, p.plan.steps.map((step) => h('li', {}, plain(step)))),
+      p.plan.warnings.map((w) => h('div', { class: 'bad' }, plain(w))),
       mc && [
         h('div', {}, tn('moveFound', mc.names.length, { from: mc.from }), ' ', h('span', { class: 'dim' }, mc.names.join(', '))),
         h('div', { class: 'row' },
@@ -1072,8 +1088,8 @@ function progressPanel(j) {
   const panel = h('div', { class: 'box' },
     h('div', { class: 'row' },
       h('b', { class: j.code == null ? '' : j.code === 0 ? 'ok' : 'bad' }, status),
-      h('span', { class: 'dim grow ell' }, j.subtitle)),
-    j.progress && h('div', { class: 'prog' }, meter(j.progress.fraction), h('span', { class: 'dim' }, j.progress.label)),
+      h('span', { class: 'dim grow ell' }, plain(j.subtitle))),
+    j.progress && h('div', { class: 'prog' }, meter(j.progress.fraction), h('span', { class: 'dim' }, plain(j.progress.label))),
     h('div', { class: 'log' }, j.lines.map((l) => h('div', { class: 'l-' + l.level }, lineText(l)))));
   // Keep the newest line in view once the panel is on the page.
   setTimeout(() => { const log = panel.querySelector('.log'); log.scrollTop = log.scrollHeight; });

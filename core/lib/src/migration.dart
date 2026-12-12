@@ -126,7 +126,7 @@ class MigrationPlan {
           'Offer to move ${mods.names.length} mod(s) from ${mods.from}/ to '
               '${mods.to}/: ${mods.names.join(', ')}',
         if (from != to && left.isNotEmpty)
-          "Clean up what's left of ${left.map((k) => Leftovers.names[k]).join(' and ')} "
+          "Clean up what's left of ${left.map((k) => Leftovers.names[k]).join(', ')} "
               '(settings stay, and you can undo it)',
       ],
       [
