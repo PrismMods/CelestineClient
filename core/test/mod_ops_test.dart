@@ -586,6 +586,8 @@ void main() {
       {'tag_name': 'v1.0', 'assets': [{'name': 'other.zip', 'browser_download_url': 'https://github.com/o/gh/x/other.zip'}]},
     ]);
     setUp(() {
+      GithubRelease.proxy = ''; // release_test covers the proxy
+      addTearDown(() => GithubRelease.proxy = releasesProxy);
       httpClient = MockClient((req) async {
         requested.add(req.url);
         if (req.url.host == 'api.github.com') return http.Response(releases, 200);

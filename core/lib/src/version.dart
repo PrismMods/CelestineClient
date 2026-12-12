@@ -8,6 +8,10 @@ const appVersion = '2.1.2';
 const repoSlug = 'sbrothers7/CelestineClient';
 const contentBranch = 'v3';
 
-/// Where `cmm report` and the GUI's Report button POST. Empty until the
-/// report Worker is deployed; sending then reports `notSetUp`.
-const reportEndpoint = '';
+/// Where `cmm report` and the GUI's Report button POST (the Celestine
+/// Worker, report-worker/); empty would make sending report `notSetUp`.
+const reportEndpoint = 'https://celestine.preluminance.workers.dev/report';
+
+/// The Celestine Worker's GitHub release lists (`<this>/<owner>/<repo>`),
+/// asked before GitHub's own API; empty skips it.
+const releasesProxy = 'https://celestine.preluminance.workers.dev/releases';

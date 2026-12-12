@@ -28,6 +28,38 @@ final compatJson = jsonEncode({
   },
 });
 
+const _gh = Mod(
+  id: 'Gh',
+  slug: 'gh',
+  url: 'https://x/gh.zip',
+  version: '2.0',
+  repo: 'o/gh',
+  asset: r'^gh-.*\.zip$',
+);
+final _releases = jsonEncode([
+  {
+    'tag_name': 'v2.0',
+    'assets': [
+      {
+        'name': 'gh-2.0.zip',
+        'browser_download_url':
+            'https://github.com/o/gh/releases/download/v2.0/gh-2.0.zip',
+      },
+    ],
+  },
+  {
+    'tag_name': 'v1.0',
+    'prerelease': true,
+    'assets': [
+      {
+        'name': 'gh-1.0.zip',
+        'browser_download_url':
+            'https://github.com/o/gh/releases/download/v1.0/gh-1.0.zip',
+      },
+    ],
+  },
+]);
+
 void main() {
   late TestEnv env;
   setUp(() => env = testEnv());
@@ -86,6 +118,20 @@ void main() {
       // The test runner is no app it could swap (update_command_test).
       'newer': false,
     });
+  });
+
+  test("versions lists a mod's GitHub releases", () async {
+    httpClient = MockClient((_) async => http.Response(_releases, 200));
+    final r = await ask(
+      'versions',
+      catalog: Catalog.merge([_gh], []),
+      args: {'slug': 'gh'},
+    );
+    expect(r['data'], [
+      {'tag': 'v2.0', 'version': '2.0', 'beta': false},
+      {'tag': 'v1.0', 'version': '1.0', 'beta': true},
+    ]);
+    expect((await ask('versions', args: {'slug': 'nope'}))['data'], isEmpty);
   });
 
   test('checkUpdate answers ok when GitHub is unreachable', () async {

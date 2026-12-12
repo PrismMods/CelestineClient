@@ -13,9 +13,10 @@ void main() {
     expect(PendingQueue.load(game.path), isEmpty);
     PendingQueue.add(game.path, const PendingOp('install', ['a'], beta: true));
     PendingQueue.add(game.path, const PendingOp('remove', ['b', 'c'], keep: true));
+    PendingQueue.add(game.path, const PendingOp('install', ['d'], version: 'v1.0'));
     final ops = PendingQueue.load(game.path);
     expect(ops.map((o) => o.toString()),
-        ['install a (beta)', 'remove b c (keep)']);
+        ['install a (beta)', 'remove b c (keep)', 'install d (v1.0)']);
     PendingQueue.save(game.path, []);
     expect(File(p.join(game.path, '.amm', 'pending.json')).existsSync(), isFalse);
   });

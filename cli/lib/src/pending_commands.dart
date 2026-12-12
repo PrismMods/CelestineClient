@@ -55,6 +55,7 @@ Future<int> pending(
               o.args,
               beta: o.beta,
               branch: o.branch,
+              version: o.version,
             ),
             'remove' => remove(yes, o.args, keep: o.keep),
             // `cmm mr <name> --keep` as the GUI's Turn off queues it.

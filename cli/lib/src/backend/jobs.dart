@@ -187,6 +187,7 @@ final Map<String, Job> jobs = {
       [_str(a, 'slug')],
       beta: _optBool(a, 'beta') ?? false,
       branch: a['branch'] == null ? null : _str(a, 'branch'),
+      version: a['version'] == null ? null : _str(a, 'version'),
     ),
   ),
   'modUpgrade': _job((c, a) => upgrade(c, _strings(a, 'slugs'))),

@@ -329,6 +329,14 @@ final Map<String, Query> queries = {
         },
     };
   },
+  'versions': (c, args) async {
+    final e = (await c.catalog()).find('${args['slug']}');
+    if (e == null) return const [];
+    return [
+      for (final v in await ModOps.versions(e, targetFor(await c.facts())))
+        {'tag': v.tag, 'version': v.version, 'beta': v.beta},
+    ];
+  },
   'branches': (c, args) async => [
     for (final b in await ModlistClient.branches('${args['slug']}'))
       {'name': b.name, 'beta': b.isBeta, 'version': b.version},

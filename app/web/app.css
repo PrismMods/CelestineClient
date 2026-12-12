@@ -120,6 +120,7 @@ select.build { width: 150px; text-overflow: ellipsis; }
   font-size: 13px;
   font-weight: 400;
   color: var(--dim);
+  white-space: nowrap;
 }
 .tabs button:hover:not(.on), .lang button:hover:not(.on) { color: var(--text); }
 .tabs button.on { color: var(--text); font-weight: 500; border-bottom-color: var(--acc); }

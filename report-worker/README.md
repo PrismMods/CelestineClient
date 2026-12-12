@@ -1,21 +1,31 @@
-# Celestine Client report Worker
+# Celestine Worker
 
-Receives the app's "Report a problem" upload (`POST /report`, a gzip of
-`{meta, logs}`), checks it, and posts an embed plus the JSON as an attachment
-to a Discord channel through a webhook. Replies `{"id": "<8 chars>"}`.
-Nothing is stored server-side. Mentions in a report never ping anyone.
+One Cloudflare Worker for Celestine Client:
 
-Limits: 5 MB body, 2 reports per minute per IP (per Cloudflare location).
-The `namespace_id` in `wrangler.toml` is only a unique number for your
-account's rate limiter; you can keep `1001`.
+- `POST /report`: the app's "Report a problem" upload (a gzip of
+  `{meta, logs}`). Checked, then posted as an embed plus the JSON file to every
+  Discord webhook in `DISCORD_WEBHOOKS` (URLs separated by spaces or commas). Replies
+  `{"id": "<8 chars>"}` once any channel takes it. Nothing is stored here, and
+  mentions in a report never ping anyone. Limits: 5 MB body, 2 reports a
+  minute per IP (per Cloudflare location).
+- `GET /releases/<owner>/<repo>`: GitHub's release list for a repo that
+  mods.json (`MODS_JSON`) names, asked with `GITHUB_TOKEN` and kept an hour.
+  The app's version picker uses it so users never meet GitHub's 60-an-hour
+  limit; anything mods.json doesn't name is a 404.
+
+The webhooks should go to private channels: reports carry users' logs, notes
+and Discord names.
 
 ## Deploy (owner)
 
-    cd report-worker && npx wrangler deploy
-    npx wrangler secret put DISCORD_WEBHOOK
+    cd report-worker
+    npx wrangler login
+    npx wrangler deploy
+    npx wrangler secret put DISCORD_WEBHOOKS    # paste both webhook URLs on one line, a space between
+    npx wrangler secret put GITHUB_TOKEN        # a fine-grained token with no permissions
 
-Paste the webhook URL when asked. Then set `reportEndpoint` in
-`core/lib/src/version.dart` to the deployed URL plus `/report`.
+Then set `reportEndpoint` (`…/report`) and `releasesProxy` (`…/releases`) in
+`core/lib/src/version.dart` to the deployed address.
 
 ## Test
 
