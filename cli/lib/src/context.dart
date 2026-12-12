@@ -19,7 +19,7 @@ class Ctx {
   final Future<Catalog> Function() catalog;
   final bool yes;
 
-  /// The GUI's answer to "move mods between Mods/ and UMMMods/?"; null asks.
+  /// The GUI's answer to "move mods from UMMMods/ back to Mods/?"; null asks.
   final bool? moveMods;
 
   Ctx({

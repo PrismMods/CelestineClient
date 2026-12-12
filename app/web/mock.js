@@ -221,11 +221,11 @@
           script && `Set the Steam launch options to "${game}/${script}" %command%`,
           back && `Offer to move 2 mod(s) from UMMMods/ to Mods/: ${back.names.join(', ')}`,
           from && from !== a.to && "Clean up what's left of MelonLoader (settings stay, and you can undo it)",
-          a.to === 'ml' && 'Offer to move 2 mod(s) from Mods/ to UMMMods/: AdofaiTweaks, XPerfect',
+          a.to === 'ml' && 'Move UMM mods from Mods/ to UMMMods/: AdofaiTweaks, XPerfect',
+          a.to === 'ml' && 'Keep MelonLoader mods in Mods/: Quartz.dll',
         ].filter(Boolean),
         ...(back && { moveChoice: { from: 'UMMMods', to: 'Mods', names: back.names } }),
         warnings: script ? [] : ["MelonLoader mods in Mods/ won't load under UMM: Quartz.dll"],
-        ...(a.to === 'ml' && { moveChoice: { from: 'Mods', to: 'UMMMods', names: ['AdofaiTweaks', 'XPerfect'] } }),
       });
     },
     reportPreview: (id) => reply(id, {

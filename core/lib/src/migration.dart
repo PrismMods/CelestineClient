@@ -108,6 +108,7 @@ class MigrationPlan {
   static MigrationPlan of(String gameRoot, {Method? from, required Method to}) {
     final mods = ModMove.forLoader(gameRoot, to);
     final script = launchScript(gameRoot, to);
+    final melon = to == Method.ml ? ModMove._dlls(p.join(gameRoot, 'Mods')) : const <String>[];
     final left = {
       // Uninstalling Celestine leaves only its settings.
       for (final k in Leftovers.of(gameRoot, loaderOf(to)).keys)
@@ -122,9 +123,12 @@ class MigrationPlan {
           'Clear the Steam launch options',
         'Install ${loaderName(to)} (${to.name})',
         if (script != null) 'Set the Steam launch options to "$script" %command%',
-        if (mods.names.isNotEmpty)
+        if (mods.names.isNotEmpty && to == Method.ml)
+          'Move UMM mods from ${mods.from}/ to ${mods.to}/: ${mods.names.join(', ')}'
+        else if (mods.names.isNotEmpty)
           'Offer to move ${mods.names.length} mod(s) from ${mods.from}/ to '
               '${mods.to}/: ${mods.names.join(', ')}',
+        if (melon.isNotEmpty) 'Keep MelonLoader mods in Mods/: ${melon.join(', ')}',
         if (from != to && left.isNotEmpty)
           "Clean up what's left of ${left.map((k) => Leftovers.names[k]).join(', ')} "
               '(settings stay, and you can undo it)',

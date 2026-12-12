@@ -682,6 +682,19 @@ void main() {
     expect((await ask('celestineRelease'))['data'], true);
   });
 
+  test('migrationPlan asks about moving mods only away from MelonLoader', () async {
+    for (final d in ['Mods/A', 'UMMMods/B']) {
+      File('${env.game.path}/$d/Info.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{}');
+    }
+    final ml = (await ask('migrationPlan', args: {'to': 'ml'}))['data'];
+    expect(ml['steps'], contains('Move UMM mods from Mods/ to UMMMods/: A'));
+    expect(ml.containsKey('moveChoice'), isFalse);
+    final umm = (await ask('migrationPlan', args: {'to': 'native'}))['data'];
+    expect(umm['moveChoice']['names'], ['B']);
+  });
+
   test('migrationPlan lists steps', () async {
     final r = await ask('migrationPlan', args: {'to': 'ml'});
     expect(r['data']['steps'], contains('Install MelonLoader (ml)'));
