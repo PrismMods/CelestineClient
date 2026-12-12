@@ -30,16 +30,20 @@ const guiBundleId = 'com.sbrothers.adofaiModInstaller';
 const _linuxAppId = 'com.sbrothers.adofai_mod_installer';
 const guiLinuxExe = 'adofai_mod_installer';
 
-/// The macOS app's names before Celestine Client; an update renames them to
-/// CelestineClient.app.
-const _oldMacNames = {'adofai_mod_installer.app', 'FINAL.app'};
+/// The macOS app's older file names; an update renames them to
+/// [_macName].
+const _oldMacNames = {
+  'adofai_mod_installer.app',
+  'FINAL.app',
+  'CelestineClient.app',
+};
+const _macName = 'Celestine Client.app';
 
-/// Where the updated [app] goes: CelestineClient.app in its folder when [app]
-/// still has an old default name and nothing is called CelestineClient.app
-/// there yet; any name the user chose is kept.
+/// Where the updated [app] goes: [_macName] in its folder when [app] still
+/// has an old default name and nothing is called [_macName] there yet; any name the user chose is kept.
 String guiDestination(String app) {
   if (!Platform.isMacOS || !_oldMacNames.contains(p.basename(app))) return app;
-  final dest = p.join(p.dirname(app), 'CelestineClient.app');
+  final dest = p.join(p.dirname(app), _macName);
   return FileSystemEntity.typeSync(dest) == FileSystemEntityType.notFound
       ? dest
       : app;

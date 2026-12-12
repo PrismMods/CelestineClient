@@ -42,7 +42,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           app/macos/build.sh --amm-arm64 "$RUNNER_TEMP/amm"
-          build/CelestineClient.app/Contents/MacOS/CelestineClient --smoke
+          "build/Celestine Client.app/Contents/MacOS/CelestineClient" --smoke
           # No size check: one backend only, the cap is for the universal app.
 
       - name: Build and smoke (Linux)

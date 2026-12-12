@@ -415,7 +415,7 @@ void main() {
   /// This platform's GUI asset: a v99.0.0 GUI holding a `new` marker.
   List<int> guiAsset() {
     final src = '${env.tmp.path}/src';
-    final name = Platform.isMacOS ? 'CelestineClient.app' : 'adofai-mod-installer';
+    final name = Platform.isMacOS ? 'Celestine Client.app' : 'adofai-mod-installer';
     gui('$src/$name', '99.0.0', 'new');
     final out = '${env.tmp.path}/gui.asset';
     Process.runSync(
@@ -441,15 +441,15 @@ void main() {
 
   /// The copy the GUI runs from, outside the places `cmm update` looks.
   String running() =>
-      '${env.tmp.path}/run/CelestineClient${Platform.isMacOS ? '.app' : ''}';
+      '${env.tmp.path}/run/Celestine Client${Platform.isMacOS ? '.app' : ''}';
 
   /// The backend inside the GUI at [app].
   String backendIn(String app) =>
       Platform.isMacOS ? '$app/Contents/Helpers/final-arm64' : '$app/final';
 
-  for (final old in ['adofai_mod_installer.app', 'FINAL.app']) {
+  for (final old in ['adofai_mod_installer.app', 'FINAL.app', 'CelestineClient.app']) {
     test(
-      'an app still named $old becomes CelestineClient.app',
+      'an app still named $old becomes Celestine Client.app',
       () async {
         final apps = '${env.tmp.path}/Apps';
         final oldName = '$apps/$old';
@@ -461,19 +461,19 @@ void main() {
           0,
         );
         expect(Directory(oldName).existsSync(), isFalse);
-        expect(marked('$apps/CelestineClient.app', 'new'), isTrue);
-        expect(started, ['open $apps/CelestineClient.app']);
+        expect(marked('$apps/Celestine Client.app', 'new'), isTrue);
+        expect(started, ['open $apps/Celestine Client.app']);
       },
       skip: notMac,
     );
   }
 
   test(
-    'a renamed app keeps its name, and so does an old name beside a CelestineClient.app',
+    'a renamed app keeps its name, and so does an old name beside a Celestine Client.app',
     () async {
       final apps = '${env.tmp.path}/Apps';
-      Directory('$apps/CelestineClient.app').createSync(recursive: true);
-      for (final old in ['adofai_mod_installer.app', 'FINAL.app']) {
+      Directory('$apps/Celestine Client.app').createSync(recursive: true);
+      for (final old in ['adofai_mod_installer.app', 'FINAL.app', 'CelestineClient.app']) {
         expect(guiDestination('$apps/$old'), '$apps/$old');
       }
       expect(guiDestination('$apps/My GUI.app'), '$apps/My GUI.app');
@@ -484,8 +484,8 @@ void main() {
   test('--app swaps only that copy and reopens it', () async {
     final run = running();
     final other = Platform.isMacOS
-        ? '${env.tmp.path}/Apps/CelestineClient.app'
-        : '${env.tmp.path}/opt/CelestineClient';
+        ? '${env.tmp.path}/Apps/Celestine Client.app'
+        : '${env.tmp.path}/opt/Celestine Client';
     if (!Platform.isMacOS) menuEntry(other);
     gui(run, '1.0.0', 'old');
     gui(other, '1.0.0', 'old');

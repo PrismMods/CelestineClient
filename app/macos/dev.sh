@@ -7,7 +7,7 @@
 #   app/macos/dev.sh status
 #
 # The first deploy moves the installed copy (found by bundle id in /Applications or ~/Applications) to
-# ~/Library/Application Support/FINAL-dev/ and the test build goes in beside it as CelestineClient.app (Spotlight finds
+# ~/Library/Application Support/FINAL-dev/ and the test build goes in beside it as Celestine Client.app (Spotlight finds
 # it by bundle id; a Dock icon for an old name needs re-adding); restore moves the old copy back. Test builds run with FINAL_NO_AUTO_UPDATE=1
 # (LSEnvironment), so they never offer to replace themselves with a release. Quit Celestine Client before each command.
 # The backup folder and FINAL_DEV_* keep their old names, so a deploy made before the rename still restores.
@@ -19,7 +19,7 @@ state=${FINAL_DEV_STATE:-"$HOME/Library/Application Support/FINAL-dev"}
 IFS=: read -r -a apps <<<"${FINAL_DEV_APPS:-/Applications:$HOME/Applications}"
 bid=com.sbrothers.adofaiModInstaller
 out=$root/build/dev
-app=$root/build/CelestineClient.app
+app="$root/build/Celestine Client.app"
 
 die() { echo "dev: $*" >&2; exit 1; }
 plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null || true; }
@@ -36,7 +36,7 @@ target() {
             if [ -d "$a" ] && [ "$(plist "$a" CFBundleIdentifier)" = "$bid" ]; then echo "$a"; return; fi
         done
     done
-    echo "${apps[0]}/CelestineClient.app"
+    echo "${apps[0]}/Celestine Client.app"
 }
 
 cmd_test() {
@@ -75,9 +75,12 @@ cmd_deploy() {
             mv "$dest" "$state/$(basename "$dest")"
         fi
     fi
-    # Test builds go in as CelestineClient.app; a test build left under the old name goes.
+    # Test builds go in as Celestine Client.app; a test build left under an older name goes.
     local inst; inst=$(installed)
-    if [ "$dest" != "$inst" ] && [ -d "$dest" ] && is_test_build "$dest"; then rm -rf "$dest"; fi
+    local old
+    for old in "$dest" "$(dirname "$inst")/CelestineClient.app" "$(dirname "$inst")/FINAL.app"; do
+        if [ "$old" != "$inst" ] && [ -d "$old" ] && is_test_build "$old"; then rm -rf "$old"; fi
+    done
     if [ -d "$inst" ]; then
         is_test_build "$inst" || die "refusing to replace $inst: it is not a test build (a release was installed over it? run restore)"
         rm -rf "$inst"
@@ -88,8 +91,8 @@ cmd_deploy() {
     open "$inst"
 }
 
-# Where the test build goes: CelestineClient.app beside the installed copy.
-installed() { echo "$(dirname "$(target)")/CelestineClient.app"; }
+# Where the test build goes: Celestine Client.app beside the installed copy.
+installed() { echo "$(dirname "$(target)")/Celestine Client.app"; }
 
 cmd_restore() {
     need_closed
