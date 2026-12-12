@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/FINAL.app.
+# Builds build/CelestineClient.app.
 #   build.sh --amm-arm64 <final binary> [--amm-x64 <final binary>]
 # The backends ship as thin Helpers/final-arm64 and Helpers/final-x86_64 (never lipo a Dart exe:
 # it breaks the appended snapshot). Without --amm-x64 only the arm64 one ships (local development;
@@ -18,17 +18,18 @@ done
 [ -n "$arm" ] || { echo "usage: build.sh --amm-arm64 <path> [--amm-x64 <path>]" >&2; exit 2; }
 
 version=$(sed -n "s/^const appVersion = '\(.*\)';/\1/p" "$root/core/lib/src/version.dart")
-app=$root/build/FINAL.app
+app=$root/build/CelestineClient.app
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 
 for a in arm64 x86_64; do
-  swiftc -O -swift-version 5 -target "$a-apple-macos12" -o "$tmp/FINAL-$a" "$here/FINAL.swift"
+  swiftc -O -swift-version 5 -target "$a-apple-macos12" -o "$tmp/CelestineClient-$a" "$here/CelestineClient.swift"
 done
-lipo -create "$tmp/FINAL-arm64" "$tmp/FINAL-x86_64" -output "$app/Contents/MacOS/FINAL"
+lipo -create "$tmp/CelestineClient-arm64" "$tmp/CelestineClient-x86_64" -output "$app/Contents/MacOS/CelestineClient"
 
-# Helpers/, not MacOS/: APFS is case-insensitive, so MacOS/final would be MacOS/FINAL.
+# Helpers/, not MacOS/: the backends aren't the app's executable. Their name stays final-*, which
+# older updaters and the Linux bundle know.
 cp "$arm" "$app/Contents/Helpers/final-arm64"
 [ -z "$x64" ] || cp "$x64" "$app/Contents/Helpers/final-x86_64"
 chmod +x "$app"/Contents/Helpers/final-*

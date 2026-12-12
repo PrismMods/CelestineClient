@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>com.sbrothers.adofaiModInstaller</string>
-  <key>CFBundleName</key><string>FINAL</string>
-  <key>CFBundleDisplayName</key><string>FINAL</string>
-  <key>CFBundleExecutable</key><string>FINAL</string>
+  <key>CFBundleName</key><string>Celestine Client</string>
+  <key>CFBundleDisplayName</key><string>Celestine Client</string>
+  <key>CFBundleExecutable</key><string>CelestineClient</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
   <key>CFBundleVersion</key><string>@VERSION@</string>

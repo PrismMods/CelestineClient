@@ -1,4 +1,4 @@
-// FINAL's macOS shell: a window around a WKWebView, and the `final backend`
+// Celestine Client's macOS shell: a window around a WKWebView, and the `cmm backend`
 // process whose JSON lines it relays without reading them.
 import Cocoa
 import WebKit
@@ -33,7 +33,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 720),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
-        window.title = "FINAL"
+        window.title = "Celestine Client"
         window.contentMinSize = NSSize(width: 800, height: 600)
         window.contentView = view
         window.delegate = self
@@ -147,7 +147,7 @@ let shell = Shell()
 app.delegate = shell
 app.setActivationPolicy(.regular)
 let bar = NSMenu()
-bar.addItem(menu("FINAL", [("Quit FINAL", #selector(NSApplication.terminate(_:)), "q")]))
+bar.addItem(menu("Celestine Client", [("Quit Celestine Client", #selector(NSApplication.terminate(_:)), "q")]))
 bar.addItem(menu("File", [("Close", #selector(NSWindow.performClose(_:)), "w")]))
 bar.addItem(menu("Edit", [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
                           ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")]))

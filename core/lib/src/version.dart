@@ -5,9 +5,9 @@ const appVersion = '2.1.2';
 
 /// The GitHub repo, and the branch whose raw files (scripts, mods.json) the
 /// app and installed copies read by name.
-const repoSlug = 'sbrothers7/FINAL';
+const repoSlug = 'sbrothers7/CelestineClient';
 const contentBranch = 'v3';
 
-/// Where `final report` and the GUI's Report button POST. Empty until the
+/// Where `cmm report` and the GUI's Report button POST. Empty until the
 /// report Worker is deployed; sending then reports `notSetUp`.
 const reportEndpoint = '';

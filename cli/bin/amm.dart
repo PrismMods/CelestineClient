@@ -8,11 +8,11 @@ import 'package:path/path.dart' as p;
 
 Future<void> main(List<String> args) async {
   // `backend` speaks JSON on stdout; the move must not print there.
-  if (args.firstOrNull != 'backend') moveToFinal(stderr.writeln);
+  if (args.firstOrNull != 'backend') moveToCmm(stderr.writeln);
   switch (p.basenameWithoutExtension(Platform.executable)) {
-    case 'finaltui' || 'ammtui':
+    case 'cmmtui' || 'finaltui' || 'ammtui':
       exit(await runTui(Ctx()));
-    case 'finalgui':
+    case 'cmmgui' || 'finalgui':
       exit(await launchGui(Ctx()));
   }
   exit(await runCli(args));

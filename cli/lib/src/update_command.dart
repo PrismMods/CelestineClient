@@ -8,10 +8,10 @@ import 'package:path/path.dart' as p;
 import 'backend/protocol.dart';
 import 'context.dart';
 
-/// The binary `final update` replaces; tests point it elsewhere.
+/// The binary `cmm update` replaces; tests point it elsewhere.
 String Function() ammExecutable = () => Platform.resolvedExecutable;
 
-/// Where `final update` looks for the GUI: the Applications folders on macOS,
+/// Where `cmm update` looks for the GUI: the Applications folders on macOS,
 /// the menu-entry folder the GUI writes to on Linux. Tests point it elsewhere.
 List<String> Function() appFolders = () {
   final env = Platform.environment, home = env['HOME'] ?? '/';
@@ -30,15 +30,16 @@ const guiBundleId = 'com.sbrothers.adofaiModInstaller';
 const _linuxAppId = 'com.sbrothers.adofai_mod_installer';
 const guiLinuxExe = 'adofai_mod_installer';
 
-/// The macOS app's name before FINAL; an update renames it to FINAL.app.
-const _oldMacName = 'adofai_mod_installer.app';
+/// The macOS app's names before Celestine Client; an update renames them to
+/// CelestineClient.app.
+const _oldMacNames = {'adofai_mod_installer.app', 'FINAL.app'};
 
-/// Where the updated [app] goes: FINAL.app in its folder when [app] still
-/// has the old default name and nothing is called FINAL.app there yet; any
-/// name the user chose is kept.
+/// Where the updated [app] goes: CelestineClient.app in its folder when [app]
+/// still has an old default name and nothing is called CelestineClient.app
+/// there yet; any name the user chose is kept.
 String guiDestination(String app) {
-  if (!Platform.isMacOS || p.basename(app) != _oldMacName) return app;
-  final dest = p.join(p.dirname(app), 'FINAL.app');
+  if (!Platform.isMacOS || !_oldMacNames.contains(p.basename(app))) return app;
+  final dest = p.join(p.dirname(app), 'CelestineClient.app');
   return FileSystemEntity.typeSync(dest) == FileSystemEntityType.notFound
       ? dest
       : app;
@@ -108,7 +109,7 @@ DateTime Function() clock = DateTime.now;
 /// How often amm looks for a release on its own.
 const autoUpdateEvery = Duration(days: 1);
 
-/// `final update`: replaces this amm (the CLI and the TUI are one program) and
+/// `cmm update`: replaces this amm (the CLI and the TUI are one program) and
 /// any GUI app (in an Applications folder, or the Linux copy behind its menu
 /// entry) with the latest release.
 ///
@@ -170,7 +171,7 @@ Future<int> startGuiUpdate(Ctx c, {String? shellPid}) async {
     // Quitting now would leave nothing to reopen.
     c.out.log(
       LogLevel.error,
-      "Couldn't find the app to update. Update with `final update`.",
+      "Couldn't find the app to update. Update with `cmm update`.",
     );
     return 1;
   }
@@ -259,7 +260,7 @@ Future<({int code, bool replacedAmm})> runUpdate(
 }
 
 bool _isInstalledAmm(String exe) =>
-    const ['final', 'amm'].any(p.basename(exe).startsWith);
+    const ['cmm', 'final', 'amm'].any(p.basename(exe).startsWith);
 
 /// The newest release when it is newer than amm or a GUI app, else null.
 Future<GithubRelease?> availableUpdate() async {
@@ -317,7 +318,7 @@ Future<int> relaunch(List<String> args) async {
   return proc.exitCode;
 }
 
-/// `final auto-update [on|off]`: shows or sets [Config.autoUpdate].
+/// `cmm auto-update [on|off]`: shows or sets [Config.autoUpdate].
 Future<int> setAutoUpdate(Ctx c, String? value) async {
   if (value == null) {
     c.out.line('Automatic updates are ${c.config.autoUpdate ? 'on' : 'off'}.');
@@ -379,12 +380,12 @@ Future<bool?> _updateCli(
   // Under `dart run` the executable is the Dart VM.
   if (!_isInstalledAmm(exe)) {
     if (!auto) {
-      c.out.line('Not running an installed final ($exe); skipping it.');
+      c.out.line('Not running an installed cmm ($exe); skipping it.');
     }
     return null;
   }
   if (!isNewerVersion(r.tag, appVersion)) {
-    if (!auto) c.out.line('final $appVersion is up to date.');
+    if (!auto) c.out.line('cmm $appVersion is up to date.');
     return null;
   }
   final url = r.assets[ammAsset()];
@@ -398,20 +399,20 @@ Future<bool?> _updateCli(
   // Beside the binary, so the swap is a rename on one disk.
   final tmp = File(p.join(p.dirname(exe), '.amm-update-$pid'));
   try {
-    tmp.writeAsBytesSync(await _download(c, 'final', url, r));
+    tmp.writeAsBytesSync(await _download(c, 'cmm', url, r));
     await Process.run('chmod', ['755', tmp.path]);
-    // A truncated or wrong download must not replace a working final.
+    // A truncated or wrong download must not replace a working cmm.
     if ((await Process.run(tmp.path, ['help'])).exitCode != 0) {
       throw const _UpdateException("the download doesn't run");
     }
     tmp.renameSync(exe);
   } catch (e) {
-    c.out.log(LogLevel.error, "Couldn't update final: $e");
+    c.out.log(LogLevel.error, "Couldn't update cmm: $e");
     return false;
   } finally {
     if (tmp.existsSync()) tmp.deleteSync();
   }
-  c.out.log(LogLevel.ok, 'Updated final $appVersion → $to (CLI and TUI)');
+  c.out.log(LogLevel.ok, 'Updated cmm $appVersion → $to (CLI and TUI)');
   return true;
 }
 

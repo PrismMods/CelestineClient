@@ -17,10 +17,10 @@ void main() {
     'com.sbrothers.adofai_mod_installer.desktop',
   ).readAsStringSync();
 
-  test('desktop entry has Name=FINAL and the launcher Exec', () {
+  test('desktop entry has Name=Celestine Client and the launcher Exec', () {
     LinuxBundle.writeDesktopEntry('/opt/final app', env: env());
     final e = entry();
-    expect(e, contains('Name=FINAL\n'));
+    expect(e, contains('Name=Celestine Client\n'));
     expect(e, contains('Comment=ADOFAI mod manager\n'));
     expect(e, contains('Exec="/opt/final app/adofai_mod_installer"\n'));
     expect(e, contains('Path=/opt/final app\n'));
@@ -67,8 +67,8 @@ void main() {
     expect(File('${tmp.path}/lib/keep.so').existsSync(), isTrue);
   });
 
-  test('cleanFlutterLeftovers leaves a FINAL folder alone', () {
-    // Every FINAL tarball ships the version.json stub, but no libapp.so.
+  test('cleanFlutterLeftovers leaves a Celestine Client folder alone', () {
+    // Every release tarball ships the version.json stub, but no libapp.so.
     f('final-window');
     f('data/flutter_assets/version.json').writeAsStringSync('{}');
     f('lib/keep.so');

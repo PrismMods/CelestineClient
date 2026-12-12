@@ -1,15 +1,16 @@
 #!/bin/bash
-# Build FINAL and try it as the installed app (macOS, Apple Silicon).
+# Build Celestine Client and try it as the installed app (macOS, Apple Silicon).
 #
 #   app/macos/dev.sh test      dart analyze + unit tests (core, cli), then deploy
-#   app/macos/dev.sh deploy    build, smoke-test, install in place of the FINAL in Applications, open it
+#   app/macos/dev.sh deploy    build, smoke-test, install in place of the Celestine Client in Applications, open it
 #   app/macos/dev.sh restore   put back the copy that was installed before the first deploy
 #   app/macos/dev.sh status
 #
 # The first deploy moves the installed copy (found by bundle id in /Applications or ~/Applications) to
-# ~/Library/Application Support/FINAL-dev/ and the test build goes in beside it as FINAL.app (Spotlight finds
+# ~/Library/Application Support/FINAL-dev/ and the test build goes in beside it as CelestineClient.app (Spotlight finds
 # it by bundle id; a Dock icon for an old name needs re-adding); restore moves the old copy back. Test builds run with FINAL_NO_AUTO_UPDATE=1
-# (LSEnvironment), so they never offer to replace themselves with a release. Quit FINAL before each command.
+# (LSEnvironment), so they never offer to replace themselves with a release. Quit Celestine Client before each command.
+# The backup folder and FINAL_DEV_* keep their old names, so a deploy made before the rename still restores.
 # Overrides: FINAL_DEV_APPS=<folders to look in, colon-separated>, FINAL_DEV_STATE=<backup folder>.
 set -euo pipefail
 
@@ -18,15 +19,15 @@ state=${FINAL_DEV_STATE:-"$HOME/Library/Application Support/FINAL-dev"}
 IFS=: read -r -a apps <<<"${FINAL_DEV_APPS:-/Applications:$HOME/Applications}"
 bid=com.sbrothers.adofaiModInstaller
 out=$root/build/dev
-app=$root/build/FINAL.app
+app=$root/build/CelestineClient.app
 
 die() { echo "dev: $*" >&2; exit 1; }
 plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null || true; }
 is_test_build() { [ "$(plist "$1" LSEnvironment:FINAL_NO_AUTO_UPDATE)" = 1 ]; }
 running() { [ "$(osascript -e "application id \"$bid\" is running" 2>/dev/null)" = true ]; }
-need_closed() { if running; then die "FINAL is running; quit it first"; fi; }
+need_closed() { if running; then die "Celestine Client is running; quit it first"; fi; }
 
-# The installed FINAL, else where a first one goes.
+# The installed app, else where a first one goes.
 target() {
     if [ -f "$state/path" ]; then cat "$state/path"; return; fi
     local d a
@@ -35,7 +36,7 @@ target() {
             if [ -d "$a" ] && [ "$(plist "$a" CFBundleIdentifier)" = "$bid" ]; then echo "$a"; return; fi
         done
     done
-    echo "${apps[0]}/FINAL.app"
+    echo "${apps[0]}/CelestineClient.app"
 }
 
 cmd_test() {
@@ -60,13 +61,13 @@ cmd_deploy() {
     codesign --force --deep -s - "$app" 2>/dev/null || die "could not re-sign $app"
 
     echo "== smoke test (a window opens for a moment)"
-    "$app/Contents/MacOS/FINAL" --smoke 2>/dev/null || die "smoke test failed: the window and backend did not talk"
+    "$app/Contents/MacOS/CelestineClient" --smoke 2>/dev/null || die "smoke test failed: the window and backend did not talk"
 
     local dest; dest=$(target)
     if [ ! -f "$state/path" ]; then
         mkdir -p "$state"
         if [ -d "$dest" ] && is_test_build "$dest"; then
-            die "$dest is already a test build but no backup is recorded in $state; delete it or reinstall FINAL"
+            die "$dest is already a test build but no backup is recorded in $state; delete it or reinstall Celestine Client"
         fi
         echo "$dest" >"$state/path"
         if [ -d "$dest" ]; then
@@ -74,7 +75,7 @@ cmd_deploy() {
             mv "$dest" "$state/$(basename "$dest")"
         fi
     fi
-    # Test builds go in as FINAL.app; a test build left under the old name goes.
+    # Test builds go in as CelestineClient.app; a test build left under the old name goes.
     local inst; inst=$(installed)
     if [ "$dest" != "$inst" ] && [ -d "$dest" ] && is_test_build "$dest"; then rm -rf "$dest"; fi
     if [ -d "$inst" ]; then
@@ -87,8 +88,8 @@ cmd_deploy() {
     open "$inst"
 }
 
-# Where the test build goes: FINAL.app beside the installed copy.
-installed() { echo "$(dirname "$(target)")/FINAL.app"; }
+# Where the test build goes: CelestineClient.app beside the installed copy.
+installed() { echo "$(dirname "$(target)")/CelestineClient.app"; }
 
 cmd_restore() {
     need_closed
@@ -104,7 +105,7 @@ cmd_restore() {
         mv "$backup" "$dest"
         echo "restored $dest ($(plist "$dest" CFBundleShortVersionString))"
     else
-        echo "removed the test build; there was no FINAL installed before"
+        echo "removed the test build; there was no Celestine Client installed before"
     fi
     rm -f "$state/path"; rmdir "$state" 2>/dev/null || true
 }
@@ -120,7 +121,7 @@ cmd_status() {
         local b; b="$state/$(basename "$(target)")"
         if [ -d "$b" ]; then echo "backup: $b ($(plist "$b" CFBundleShortVersionString))"; else echo "backup: none (nothing was installed before)"; fi
     fi
-    if running; then echo "FINAL: running"; else echo "FINAL: not running"; fi
+    if running; then echo "Celestine Client: running"; else echo "Celestine Client: not running"; fi
 }
 
 case "${1:-}" in
@@ -128,5 +129,5 @@ case "${1:-}" in
     deploy) cmd_deploy ;;
     restore) cmd_restore ;;
     status) cmd_status ;;
-    *) sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

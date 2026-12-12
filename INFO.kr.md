@@ -23,12 +23,12 @@ MelonLoader와 UMMBridge 플러그인을 설치합니다 (UMM 모드는 UMMBridg
 스크립트는 레지스트리와 `libraryfolders.vdf`를 통해 모든 Steam 라이브러리에서 게임을 자동으로 찾습니다. MelonLoader 모드는 `Mods/`에, UMM 모드는 `UMMMods/`에 설치됩니다. Steam으로 실행 후 **Ctrl+F10**을 누르세요.
 
 > [!Note]
-> macOS와 Linux(x64)에서 GUI 앱과 `final`을 제공합니다. `finaltui`는 터미널 UI를, `finalgui`는 앱을 엽니다. Linux에서는 MelonLoader(권장) 또는 mono로 실행하는 UMM 자체 설치 프로그램을 통한 UMM을 사용할 수 있습니다 (`mono`와 `expect` 필요). Windows는 MelonLoader 스크립트만 제공합니다.
+> macOS와 Linux(x64)에서 GUI 앱과 `cmm`을 제공합니다. `cmmtui`는 터미널 UI를, `cmmgui`는 앱을 엽니다. Linux에서는 MelonLoader(권장) 또는 mono로 실행하는 UMM 자체 설치 프로그램을 통한 UMM을 사용할 수 있습니다 (`mono`와 `expect` 필요). Windows는 MelonLoader 스크립트만 제공합니다.
 
 ## 소스에서 빌드
 
 ```bash
-# macOS: build/FINAL.app (두 백엔드를 모두 지정하면 유니버설)
+# macOS: build/CelestineClient.app (두 백엔드를 모두 지정하면 유니버설)
 app/macos/build.sh --amm-arm64 <path> [--amm-x64 <path>]
 
 # Linux x64: build/Installer-linux.tar.gz (libgtk-3-dev libwebkit2gtk-4.1-dev 필요)
@@ -38,7 +38,7 @@ app/linux/build.sh --amm <path>
 cd cli && dart compile exe bin/amm.dart -o <out>
 ```
 
-빌드를 설치된 앱처럼 써 보려면(macOS, Apple Silicon): `app/macos/dev.sh test`가 단위 테스트, 빌드, 스모크 테스트를 거쳐 응용 프로그램 폴더의 FINAL 자리에 설치합니다(기존 앱은 보관). `app/macos/dev.sh restore`로 기존 앱을 되돌립니다.
+빌드를 설치된 앱처럼 써 보려면(macOS, Apple Silicon): `app/macos/dev.sh test`가 단위 테스트, 빌드, 스모크 테스트를 거쳐 응용 프로그램 폴더의 Celestine Client 자리에 설치합니다(기존 앱은 보관). `app/macos/dev.sh restore`로 기존 앱을 되돌립니다.
 
 ## 버전별 참고 사항
 
