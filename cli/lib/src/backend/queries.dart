@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import '../context.dart';
 import '../loader_commands.dart';
+import '../mod_commands.dart' show targetFor;
 import '../report_command.dart';
 import '../tui.dart';
 import '../update_command.dart';
@@ -23,14 +24,13 @@ bool canOpen(String path) {
   return Directory(path).existsSync() && ext.isEmpty;
 }
 
-/// Where [f]'s game takes mods; [melon] overrides its loader.
-ModTarget _target(GameFacts f, {bool? melon}) => ModTarget(
-  gameRoot: f.gamePath,
-  isV2: f.isV2,
-  gameVersion: f.version,
-  melon: melon ?? f.loader == LoaderKind.melonLoader,
-  platform: f.os,
-);
+/// Mods a reinstall would move, as the installed loader doesn't read their
+/// folder; null when there are none.
+Map<String, Object?>? _stranded(GameFacts f) {
+  if (!f.found || f.loader == LoaderKind.none) return null;
+  final m = ModMove.forLoader(f.gamePath, currentMethod(f));
+  return m.names.isEmpty ? null : {'in': m.from, 'names': m.names};
+}
 
 Future<GameFacts> _game(Ctx c) async {
   final f = await c.facts();
@@ -159,7 +159,23 @@ final Map<String, Query> queries = {
         for (final m in methodChoices(f, preselect: Method.ml).methods) m.name,
       ],
       'missing': missingLoaderFiles(f),
+      // Its files are in the game folder, whether or not it is what runs.
+      'celestine': f.found && CelestineLoader.present(f.gamePath),
+      'stranded': _stranded(f),
+      // Whether Steam starts the loader; null when it needs no launch option
+      // or Steam's settings weren't found.
+      'launch': f.loader == LoaderKind.melonLoader || f.loader == LoaderKind.celestine
+          ? SteamConfig.launchOptionsSet(f.loader)
+          : null,
     };
+  },
+  // Whether Celestine can be downloaded; its repository isn't public yet.
+  'celestineRelease': (c, _) async {
+    try {
+      return await CelestineLoader.available((await c.facts()).os);
+    } catch (_) {
+      return false;
+    }
   },
   'catalog': (c, _) async {
     final f = await c.facts();
@@ -171,11 +187,17 @@ final Map<String, Query> queries = {
     // A mod the loader can't take is listed with the loader it needs, and
     // whether switching to MelonLoader, where this machine offers it, makes
     // it installable. Without a loader there is nothing to switch from.
-    final now = f.found && f.loader != LoaderKind.none ? _target(f) : null;
+    final now = f.found && f.loader != LoaderKind.none ? targetFor(f) : null;
     final ml =
         now != null &&
             methodChoices(f, preselect: Method.ml).methods.contains(Method.ml)
-        ? _target(f, melon: true)
+        ? ModTarget(
+            gameRoot: f.gamePath,
+            isV2: f.isV2,
+            gameVersion: f.version,
+            melon: true,
+            platform: f.os,
+          )
         : null;
     String? need(CatalogEntry e, ModTarget? t) =>
         t == null ? null : ModOps.neededLoader(e, t);
@@ -228,7 +250,7 @@ final Map<String, Query> queries = {
     // recorded mod of the same slug each get their own.
     final ups = cat == null
         ? const <Upgrade>[]
-        : ModOps.upgrades(cat, record, disk, _target(f)).upgrades;
+        : ModOps.upgrades(cat, record, disk, targetFor(f)).upgrades;
     final latest = {for (final u in ups) u.oldPaths.first: u.to};
     // Offline there's no catalog: keep Celestine's last updates.json rather than clearing its dots.
     if (cat != null) await _writeUpdates(f.gamePath, ups);
@@ -278,7 +300,7 @@ final Map<String, Query> queries = {
     return [for (final t in Journal.list(f.gamePath)) t.toJson()];
   },
   'failed': (c, _) async {
-    final r = LoadReport.read((await _game(c)).gamePath);
+    final r = loadReport(await _game(c));
     return {
       'problems': [
         for (final x in r.problems) {'mod': x.mod, 'message': x.message},

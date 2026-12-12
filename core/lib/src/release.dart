@@ -18,8 +18,8 @@ class GithubRelease {
   const GithubRelease(this.tag, this.assets, {this.digests = const {}});
 
   /// Throws on any network or decode failure.
-  static Future<GithubRelease> latest() =>
-      _get(Uri.parse('https://api.github.com/repos/$repo/releases/latest'));
+  static Future<GithubRelease> latest([String slug = repo]) =>
+      _get(Uri.parse('https://api.github.com/repos/$slug/releases/latest'));
 
   /// The release of `[owner]/[name]` tagged [tag]. Throws on any network or
   /// decode failure.

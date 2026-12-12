@@ -120,6 +120,25 @@ void main() {
     expect(o.last, containsPair('code', 0));
   });
 
+  test('uninstalling Celestine beside an idle MelonLoader says uninstalled', () async {
+    File('$game/celestine/Celestine.Core.dll').createSync(recursive: true);
+    final out = <Map<String, dynamic>>[];
+    await serve(
+      Stream.value(jsonEncode({'v': 1, 'id': 1, 'op': 'loaderUninstall', 'args': {}})),
+      (l) => out.add(jsonDecode(l) as Map<String, dynamic>),
+      makeCtx: (o) => env.ctx().copyWith(
+        out: o,
+        facts: () async => env.facts(
+          loader: CelestineLoader.present(game) ? LoaderKind.celestine : LoaderKind.melonLoader,
+        ),
+      ),
+      jobs: jobs,
+    );
+    expect([for (final m in out) ?m['key']], ['uninstalling', 'uninstalled']);
+    expect(env.calls, isEmpty);
+    expect(out.last, containsPair('code', 0));
+  });
+
   test('reinstall that only uninstalls emits no installed key', () async {
     final o = await run(
       'loaderReinstall',
@@ -292,6 +311,36 @@ void main() {
       expect((await run('pendingApply', {'restart': false})).last['code'], 0);
       expect(Directory('$game/Mods/Foo').existsSync(), isFalse);
       expect(ModStore.scanArchived(), hasLength(1));
+    });
+
+    group('play', () {
+      test('starts the game', () async {
+        expect((await run('play', {})).last['code'], 0);
+        expect(GameProcess.isRunning(), isTrue);
+      });
+
+      test('makes the queued changes before the game starts', () async {
+        GameProcess.overrideRunning(true);
+        await run('modOff', {'slug': 'foo'});
+        GameProcess.overrideRunning(false);
+        expect((await run('play', {})).last['code'], 0);
+        expect(Directory('$game/Mods/Foo').existsSync(), isFalse);
+        expect(PendingQueue.load(game), isEmpty);
+        expect(GameProcess.isRunning(), isTrue);
+      });
+
+      test("doesn't start the game when a queued change fails", () async {
+        PendingQueue.add(game, const PendingOp('restore', ['nope']));
+        expect((await run('play', {})).last['code'], 1);
+        expect(GameProcess.isRunning(), isFalse);
+      });
+
+      test('leaves a running game and its queue alone', () async {
+        GameProcess.overrideRunning(true);
+        await run('modOff', {'slug': 'foo'});
+        expect((await run('play', {})).last['code'], 0);
+        expect(PendingQueue.load(game), hasLength(1));
+      });
     });
 
     test('revert undoes a modOff', () async {

@@ -137,14 +137,14 @@ class PickerState {
   }
 }
 
-/// The methods the picker offers on [f]'s machine (Linux: ml only; macOS
+/// The methods the picker offers on [f]'s machine (Linux: no native UMM; macOS
 /// game v2: rosetta only) and the row to start on: [preselect] when offered.
 ({List<Method> methods, int selected}) methodChoices(
   GameFacts f, {
   required Method preselect,
 }) {
   final methods = f.os == 'linux'
-      ? [Method.ml, Method.rosetta]
+      ? [Method.ml, Method.rosetta, Method.celestine]
       : f.isV2
       ? [Method.rosetta]
       : Method.values;
@@ -242,6 +242,7 @@ class _Terminal {
 String _loaderLabel(LoaderKind k) => switch (k) {
   LoaderKind.melonLoader => 'MelonLoader',
   LoaderKind.umm => 'UMM',
+  LoaderKind.celestine => 'Celestine',
   LoaderKind.none => 'no loader',
 };
 

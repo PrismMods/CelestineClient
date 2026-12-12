@@ -191,7 +191,11 @@ class Report {
     }
     if (found) {
       for (final path
-          in LoadReport.pathsOverride ?? LoadReport.candidates(root)) {
+          in [
+            if (facts.loader == LoaderKind.celestine)
+              p.join(root, 'celestine', 'Logs', 'latest.log'),
+            ...LoadReport.pathsOverride ?? LoadReport.candidates(root),
+          ]) {
         if (p.basename(path) == 'Player.log') continue;
         if (_tail(File(path), 1 << 30) case final t?) {
           logs['loader.log'] = t;

@@ -10,6 +10,7 @@
 <header class="bar">
   <span class="title">Celestine Client <span class="sub">for ADOFAI</span></span>
   <nav class="tabs">
+    <button data-tab="home" data-t="tabHome"></button>
     <button data-tab="browse" data-t="tabBrowse"></button>
     <button data-tab="installed" data-t="tabInstalled"></button>
     <button data-tab="loader" data-t="tabLoader"></button>
@@ -20,7 +21,22 @@
 
 <main>
   <div id="notice" class="row" hidden></div>
-  <section id="browse">
+  <!-- Static, so a redraw never takes the focus off Play or repeats its status to a screen reader. -->
+  <section id="home" aria-labelledby="home-title">
+    <picture>
+      <source srcset="celestine-light.webp" media="(prefers-color-scheme: light)">
+      <img src="celestine-dark.webp" width="144" height="144" alt="">
+    </picture>
+    <h1 id="home-title" data-t="gameName"></h1>
+    <p id="home-state" class="dim"></p>
+    <button id="play" class="btn pri" aria-describedby="play-status">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 1.6v12.8c0 .5.5.8.9.5l10-6.4c.4-.2.4-.8 0-1l-10-6.4c-.4-.3-.9 0-.9.5z" fill="currentColor"/></svg>
+      <span id="play-text"></span>
+    </button>
+    <p id="play-status" role="status"></p>
+    <div id="home-rows"></div>
+  </section>
+  <section id="browse" hidden>
     <div class="row head">
       <span id="browse-status" class="dim grow ell"></span>
       <input id="search" type="text" autocomplete="off" spellcheck="false" data-tp="searchMods">

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
@@ -125,6 +126,27 @@ class LoadReport {
       p.join(gameRoot, 'UserLibs', 'Log.txt'),
       if (data != null) p.join(data, 'Managed', 'UnityModManager', 'Log.txt'),
     ];
+  }
+
+  /// What Celestine's own report of its last launch says went wrong; it has no
+  /// source when Celestine hasn't run here.
+  static LoadReport celestine(String gameRoot) {
+    final f = File(p.join(gameRoot, 'celestine', 'load-report.json'));
+    try {
+      final j = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+      return LoadReport([
+        for (final m in j['mods'] as List)
+          if (m case {'id': final String id, 'state': final String state}
+              when state != 'loaded' && state != 'off')
+            LoadProblem(
+              m['name'] as String? ?? id,
+              // An exception comes with its stack; the first line says it.
+              (m['error'] as String? ?? state).split('\n').first.trim(),
+            ),
+      ], sources: [f.path]);
+    } catch (_) {
+      return const LoadReport([]);
+    }
   }
 
   /// Merges the logs in [paths] (default: [candidates]) written during the

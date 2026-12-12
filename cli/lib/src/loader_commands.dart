@@ -39,6 +39,12 @@ bool gameFound(Ctx c, GameFacts f) {
   return f.found;
 }
 
+/// [f]'s load problems, from the loader that runs: Celestine writes its own
+/// report, the others only logs.
+LoadReport loadReport(GameFacts f) => f.loader == LoaderKind.celestine
+    ? LoadReport.celestine(f.gamePath)
+    : LoadReport.read(f.gamePath);
+
 /// `cmm install [--ml|--native|--rosetta] [--dry-run]`. With a loader
 /// present it only prints the status.
 Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
@@ -64,7 +70,7 @@ Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
     case Proceed(:final method, :final confirm):
       if (_showPlan(c, f, null, method, dryRun)) return 0;
       if (confirm != null && !c.out.confirm(confirm, yes: c.yes)) return 1;
-      return _installMethod(c, f, method);
+      return _swap(c, f, null, method);
   }
 }
 
@@ -87,8 +93,7 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
     )) {
       return 1;
     }
-    final code = await _uninstallCurrent(c, f, current);
-    return code != 0 ? code : _installMethod(c, f, current);
+    return _swap(c, f, current, current);
   }
   // Rosetta strips the arm64 slice, so ml/native can't go on until Steam
   // restores it; resolveInstall would refuse, so this comes first.
@@ -140,9 +145,7 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
       )) {
         return 1;
       }
-      final code = await _uninstallCurrent(c, f, current);
-      if (code != 0) return code;
-      return _installMethod(c, f, method);
+      return _swap(c, f, current, method);
   }
 }
 
@@ -176,7 +179,7 @@ Future<int> status(Ctx c) async {
 Future<int> failed(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
-  final r = LoadReport.read(f.gamePath);
+  final r = loadReport(f);
   if (r.sources.isEmpty) {
     c.out.line(
       'No loader logs found. Launch the game once with mods installed.',
@@ -197,12 +200,12 @@ Future<int> failed(Ctx c) async {
 /// What `cmm status` prints, and `cmm install` when a loader is already there.
 void printStatus(Ctx c, GameFacts f, Method current) {
   final missing = missingLoaderFiles(f);
-  final launch = SteamConfig.launchOptionsSet();
+  final launch = SteamConfig.launchOptionsSet(f.loader);
   final archived = ModStore.scanArchived().length;
   final queued = PendingQueue.load(f.gamePath).length;
   final problems = f.loader == LoaderKind.none
       ? 0
-      : LoadReport.read(f.gamePath).problems.length;
+      : loadReport(f).problems.length;
   final rows = [
     ('Game:', f.gamePath),
     (
@@ -215,13 +218,14 @@ void printStatus(Ctx c, GameFacts f, Method current) {
       switch (f.loader) {
         LoaderKind.none => 'none',
         LoaderKind.melonLoader => 'MelonLoader (ml)',
+        LoaderKind.celestine => 'Celestine (celestine)',
         // Linux has no UMM methods to tell apart.
         LoaderKind.umm when f.os == 'linux' => 'Unity Mod Manager',
         LoaderKind.umm => 'Unity Mod Manager (${current.name})',
       },
     ),
     ('Files:', missing.isEmpty ? 'complete' : 'missing: ${missing.join(', ')}'),
-    if (f.loader == LoaderKind.melonLoader)
+    if (f.loader == LoaderKind.melonLoader || f.loader == LoaderKind.celestine)
       (
         'Launch options:',
         launch == null
@@ -268,6 +272,62 @@ Future<int> _runLoaderScript(
   return 0;
 }
 
+/// Removes [from], when there is one, then installs [to].
+Future<int> _swap(Ctx c, GameFacts f, Method? from, Method to) async {
+  if (to == Method.celestine) return _installCelestine(c, f, from);
+  if (from != null) {
+    final code = await _uninstallCurrent(c, f, from, next: to);
+    if (code != 0) return code;
+  }
+  return _installMethod(c, f, to);
+}
+
+/// Downloads Celestine before touching anything, so a failed download leaves
+/// [from] in place. Files already in the game folder do when there is
+/// nothing to download.
+Future<int> _installCelestine(Ctx c, GameFacts f, Method? from) async {
+  const m = Method.celestine;
+  List<int>? zip;
+  Object? why;
+  try {
+    c.out.subtitle('Downloading Celestine…');
+    zip = await CelestineLoader.download(
+      f.os,
+      onProgress: (x) => c.out.progress('celestine', x),
+    );
+  } on Exception catch (e) {
+    why = e;
+  }
+  c.out.clearProgress();
+  if (zip == null) {
+    final reason = why == null
+        ? 'Celestine has no public download yet'
+        : "Couldn't download Celestine";
+    if (!CelestineLoader.present(f.gamePath)) {
+      c.out.log(LogLevel.error, '$reason.');
+      if (why != null) c.out.log(LogLevel.detail, '$why');
+      return 1;
+    }
+    c.out.log(LogLevel.info, '$reason; using the copy in the game folder.');
+  }
+  if (from != null && from != m) {
+    final code = await _uninstallCurrent(c, f, from, next: m);
+    if (code != 0) return code;
+  }
+  if (zip != null) {
+    c.out.line('Installing Celestine into ${f.gamePath}…');
+    try {
+      CelestineLoader.install(f.gamePath, zip);
+    } on Exception catch (e) {
+      c.out.log(LogLevel.error, 'Install failed.');
+      c.out.log(LogLevel.detail, '$e');
+      return 1;
+    }
+  }
+  await _afterInstall(c, f, m);
+  return 0;
+}
+
 Future<int> _installMethod(Ctx c, GameFacts f, Method m) async {
   c.out.line('Installing ${_loaderName(m)} (${m.name}) into ${f.gamePath}…');
   final code = await _runLoaderScript(
@@ -281,21 +341,43 @@ Future<int> _installMethod(Ctx c, GameFacts f, Method m) async {
   return 0;
 }
 
-Future<int> _uninstallCurrent(Ctx c, GameFacts f, Method current) async {
-  final code = await _runLoaderScript(
-    c,
-    InstallScripts.uninstall(current, os: f.os, gamePath: f.gamePath),
-    current,
-    'Uninstall failed.',
-  );
-  if (code != 0) return code;
-  if (current == Method.ml && SteamConfig.launchOptionsSet() == true) {
+/// Removes [current]. Its launch options stay when [next] is about to
+/// replace them, which saves closing Steam twice.
+Future<int> _uninstallCurrent(
+  Ctx c,
+  GameFacts f,
+  Method current, {
+  Method? next,
+}) async {
+  if (current == Method.celestine) {
+    try {
+      CelestineLoader.uninstall(f.gamePath);
+    } on Exception catch (e) {
+      c.out.log(LogLevel.error, 'Uninstall failed.');
+      c.out.log(LogLevel.detail, '$e');
+      return 1;
+    }
+  } else {
+    final code = await _runLoaderScript(
+      c,
+      InstallScripts.uninstall(current, os: f.os, gamePath: f.gamePath),
+      current,
+      'Uninstall failed.',
+    );
+    if (code != 0) return code;
+  }
+  final script = MigrationPlan.launchScript(f.gamePath, current);
+  final replaced =
+      next != null && MigrationPlan.launchScript(f.gamePath, next) != null;
+  if (script != null &&
+      !replaced &&
+      SteamConfig.launchOptionsSet(f.loader) == true) {
     final o = await _editLaunchOptions(c, SteamConfig.clearLaunchOptions);
     if (o == null) {
       c.out.log(
         LogLevel.info,
-        'Remove setup_helper.sh from the game\'s Steam launch options, or it '
-        'won\'t start.',
+        'Remove ${p.basename(script)} from the game\'s Steam launch options, or '
+        'it won\'t start.',
       );
     } else if (o.error != null) {
       c.out.log(LogLevel.error, 'Failed to clear Steam launch options.');
@@ -339,9 +421,10 @@ Future<SteamLaunchOptionsOutcome?> _editLaunchOptions(
   return o;
 }
 
-/// Points Steam's launch options at the MelonLoader helper.
-Future<void> applyLaunchOptions(Ctx c, GameFacts f) async {
-  final helper = p.join(f.gamePath, 'setup_helper.sh');
+/// Points Steam's launch options at [m]'s script; nothing to do without one.
+Future<void> applyLaunchOptions(Ctx c, GameFacts f, Method m) async {
+  final helper = MigrationPlan.launchScript(f.gamePath, m);
+  if (helper == null) return;
   final o = await _editLaunchOptions(
     c,
     () => SteamConfig.setLaunchOptions(helper),
@@ -357,7 +440,7 @@ Future<void> applyLaunchOptions(Ctx c, GameFacts f) async {
   }
 }
 
-/// Launch options (ml), the offer to move mods between `Mods/` and
+/// Launch options (ml, Celestine), the offer to move mods between `Mods/` and
 /// `UMMMods/`, and the record update.
 Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
   final record = AmmRecord.load(f.gamePath);
@@ -386,8 +469,8 @@ Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
     c.out.say(LogLevel.ok, Msg.movedMods, {'n': '${moved.length}'});
   }
 
+  await applyLaunchOptions(c, f, m);
   if (m == Method.ml) {
-    await applyLaunchOptions(c, f);
     move(
       'Move ${mv.names.length} UMM mod(s) from Mods/ to UMMMods/ so UMMBridge loads them?',
     );

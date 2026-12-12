@@ -4,7 +4,11 @@
 // gone), ?mock=nogame, ?mock=offline (the catalog fails), ?mock=closes (the
 // game closes after 8 s, so the queued change applies by itself),
 // ?mock=queued (the game is closed and a change is still queued),
+// ?mock=closed (the game is closed and Play starts it), ?mock=stuck (Play
+// asks Steam, but the game never shows),
 // ?mock=umm (native UMM, so PlanetTweaks asks to switch to MelonLoader),
+// ?mock=celestine (the Celestine loader, with mods left in UMMMods/),
+// ?mock=idle (MelonLoader with Celestine's files beside it, started by neither),
 // ?mock=linux (UMM on Linux, where PlanetTweaks can't be installed).
 
 (() => {
@@ -12,6 +16,9 @@
   const fresh = mode === 'fresh' || mode === 'arm64';
   const linux = mode === 'linux';
   const umm = mode === 'umm' || linux;
+  const celestine = mode === 'celestine';
+  const kinds = { ml: ['melonLoader', 'MelonLoader'], celestine: ['celestine', 'Celestine'] };
+  const kindOf = (method) => kinds[method] ?? ['umm', 'Unity Mod Manager'];
   const home = '/Users/you';
   const game = `${home}/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`;
   const now = Date.now();
@@ -25,12 +32,15 @@
     hasArm64Slice: mode !== 'arm64',
     version: '3.4.0',
     major: 3,
-    loader: fresh ? 'none' : umm ? 'umm' : 'melonLoader',
+    loader: fresh ? 'none' : umm ? 'umm' : celestine ? 'celestine' : 'melonLoader',
     method: 'ml',
-    gameRunning: !fresh && mode !== 'nogame' && mode !== 'queued',
+    gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle'].includes(mode),
     pendingCount: 1,
-    current: fresh ? null : umm ? (linux ? 'rosetta' : 'native') : 'ml',
-    methods: linux ? ['ml', 'rosetta'] : ['ml', 'native', 'rosetta'],
+    current: fresh ? null : umm ? (linux ? 'rosetta' : 'native') : celestine ? 'celestine' : 'ml',
+    methods: linux ? ['ml', 'rosetta', 'celestine'] : ['ml', 'native', 'rosetta', 'celestine'],
+    celestine: celestine || mode === 'idle' || mode === 'fresh',
+    launch: umm || fresh ? null : mode !== 'idle',
+    stranded: celestine ? { in: 'UMMMods', names: ['Facet', 'Topaz'] } : null,
     missing: [],
   };
 
@@ -77,7 +87,7 @@
   // What the backend's ModOps.neededLoader works out from the loader.
   const withLoader = (e) => {
     const ml = state.loader === 'melonLoader';
-    const need = state.loader === 'none' ? null
+    const need = ['none', 'celestine'].includes(state.loader) ? null
       : e.jalib ? (ml && state.os === 'macos' ? null : 'melonloader')
         : e.mlOnly && !ml ? 'melonloader' : null;
     return { ...e, needsLoader: need, loaderFixable: need != null && (!e.jalib || state.os === 'macos') };
@@ -144,19 +154,24 @@
     pending: (id) => (state.found ? reply(id, pending) : notFound(id)),
     branches: (id, a) => (branches[a.slug] ? reply(id, branches[a.slug]) : fail(id, `${a.slug}: not on modlist.org`)),
     openPath: (id) => reply(id, null),
+    celestineRelease: (id) => reply(id, false),
     checkUpdate: (id) => reply(id, { current: '3.0.0', latest: '3.0.1', newer: true }),
     migrationPlan: (id, a) => {
-      const name = a.to === 'ml' ? 'MelonLoader' : 'Unity Mod Manager';
-      const from = state.loader === 'melonLoader' ? 'ml' : state.loader === 'umm' ? 'rosetta' : null;
+      const name = kindOf(a.to)[1];
+      const from = state.current;
+      const script = { ml: 'setup_helper.sh', celestine: 'run.sh' }[a.to];
+      const back = a.to === 'celestine' && state.stranded;
       reply(id, {
         steps: [
-          from && `Uninstall ${from === 'ml' ? 'MelonLoader' : 'Unity Mod Manager'} (${from})`,
-          from === 'ml' && a.to !== 'ml' && 'Clear the Steam launch options',
+          from && !(from === a.to && from === 'celestine') && `Uninstall ${kindOf(from)[1]} (${from})`,
+          ['ml', 'celestine'].includes(from) && !script && 'Clear the Steam launch options',
           `Install ${name} (${a.to})`,
-          a.to === 'ml' && `Set the Steam launch options to "${game}/setup_helper.sh" %command%`,
+          script && `Set the Steam launch options to "${game}/${script}" %command%`,
+          back && `Offer to move 2 mod(s) from UMMMods/ to Mods/: ${back.names.join(', ')}`,
           a.to === 'ml' && 'Offer to move 2 mod(s) from Mods/ to UMMMods/: AdofaiTweaks, XPerfect',
         ].filter(Boolean),
-        warnings: a.to === 'ml' ? [] : ["MelonLoader mods in Mods/ won't load under UMM: Quartz.dll"],
+        ...(back && { moveChoice: { from: 'UMMMods', to: 'Mods', names: back.names } }),
+        warnings: script ? [] : ["MelonLoader mods in Mods/ won't load under UMM: Quartz.dll"],
         ...(a.to === 'ml' && { moveChoice: { from: 'Mods', to: 'UMMMods', names: ['AdofaiTweaks', 'XPerfect'] } }),
       });
     },
@@ -193,26 +208,26 @@
     switch (op) {
       case 'loaderInstall':
       case 'loaderReinstall': {
-        const name = a.method === 'ml' ? 'MelonLoader' : 'Unity Mod Manager';
+        const [loader, name] = kindOf(a.method);
         log('info', `Installing ${name}…`, 'installing', { name });
         steps.push({ event: 'subtitle', text: `Downloading ${name}…` });
         progress(`Downloading ${name}`);
         log('detail', `Extracted to ${game}`);
         if (a.moveMods) log('ok', 'Moved 2 mod(s).', 'movedMods', { n: '2' });
         log('ok', `${name} installed.`, 'installed', { name });
-        if (a.method === 'ml') log('ok', 'Steam launch options set.', 'launchOptionsSet', {});
+        if (loader !== 'umm') log('ok', 'Steam launch options set.', 'launchOptionsSet', {});
         after = () => Object.assign(state, {
-          loader: a.method === 'ml' ? 'melonLoader' : 'umm', current: a.method,
+          loader, current: a.method, launch: loader === 'umm' ? null : true, stranded: a.moveMods ? null : state.stranded,
         });
         break;
       }
       case 'loaderUninstall': {
-        const name = state.loader === 'melonLoader' ? 'MelonLoader' : 'Unity Mod Manager';
+        const name = kindOf(state.current)[1];
         log('info', `Uninstalling ${name}…`, 'uninstalling', { name });
         progress('Removing files');
         log('ok', `${name} uninstalled.`, 'uninstalled', { name });
-        if (state.loader === 'melonLoader') log('ok', 'Cleared Steam launch options.', 'launchOptionsCleared', {});
-        after = () => Object.assign(state, { loader: 'none', current: null });
+        if (state.loader !== 'umm') log('ok', 'Cleared Steam launch options.', 'launchOptionsCleared', {});
+        after = () => Object.assign(state, { loader: 'none', current: null, launch: null, stranded: null });
         break;
       }
       case 'modInstall': {
@@ -298,6 +313,12 @@
         after = () => history.forEach((y) => { if (y.id >= a.id) y.status = 'reverted'; });
         break;
       }
+      case 'play':
+        after = () => {
+          pending = [];
+          if (mode !== 'stuck') setTimeout(() => { state.gameRunning = true; }, 4000);
+        };
+        break;
       case 'pendingApply':
         steps.push({ event: 'progress', label: 'Waiting for ADOFAI to close', fraction: null });
         log('ok', 'install keyviewer');
@@ -337,7 +358,7 @@
 
   const jobs = new Set([
     'loaderInstall', 'loaderReinstall', 'loaderUninstall', 'modInstall', 'modUpgrade', 'modRemove',
-    'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply',
+    'play', 'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply',
   ]);
   let running = false;
 

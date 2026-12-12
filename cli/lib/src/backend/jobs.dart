@@ -87,14 +87,18 @@ Future<int> _loaderInstall(
   if (f.found) {
     // A plain install over a loader only prints the status.
     if (!re && f.loader != LoaderKind.none) {
-      final melon = f.loader == LoaderKind.melonLoader;
-      c.out.say(LogLevel.info, melon ? Msg.skipMelon : Msg.skipUmm);
+      c.out.say(LogLevel.info, switch (f.loader) {
+        LoaderKind.melonLoader => Msg.skipMelon,
+        LoaderKind.celestine => Msg.skipCelestine,
+        _ => Msg.skipUmm,
+      });
       final code = await install(cc, method: m);
       // The old GUI pointed Steam at the helper again over an existing one.
-      if (code == 0 && melon) await applyLaunchOptions(c, f);
+      if (code == 0) await applyLaunchOptions(c, f, currentMethod(f));
       return code;
     }
-    if (InstallScripts.install(m, os: f.os, gamePath: f.gamePath) == null) {
+    if (m != Method.celestine &&
+        InstallScripts.install(m, os: f.os, gamePath: f.gamePath) == null) {
       c.out.say(LogLevel.error, Msg.unsupported, {'name': name});
       return 1;
     }
@@ -113,7 +117,8 @@ Future<int> _loaderUninstall(Ctx c, Map<String, Object?> a) async {
   if (!f.found || f.loader == LoaderKind.none) return uninstall(c);
   final m = currentMethod(f);
   final name = MigrationPlan.loaderName(m);
-  if (InstallScripts.uninstall(m, os: f.os, gamePath: f.gamePath) == null) {
+  if (m != Method.celestine &&
+      InstallScripts.uninstall(m, os: f.os, gamePath: f.gamePath) == null) {
     c.out.say(LogLevel.error, Msg.unsupported, {'name': name});
     return 1;
   }
@@ -121,7 +126,8 @@ Future<int> _loaderUninstall(Ctx c, Map<String, Object?> a) async {
     c,
     name,
     (Msg.uninstalling, Msg.uninstalled, Msg.uninstallFailed),
-    (f) => f.loader == LoaderKind.none,
+    // Another loader's files may have sat beside it, idle.
+    (now) => now.loader != f.loader,
     () => uninstall(c),
   );
 }
@@ -150,6 +156,23 @@ Future<int> _modDelete(Ctx c, Map<String, Object?> a) async {
   ModStore.deleteArchived(entry);
   c.out.log(LogLevel.ok, '${entry.name}: deleted');
   return 0;
+}
+
+/// Home's Play: makes the queued changes, then starts the game through Steam
+/// so its launch options apply. A change that fails keeps the game closed, so
+/// its error is seen. A job, so it never starts the game halfway through
+/// another change.
+Future<int> _play(Ctx c, Map<String, Object?> _) async {
+  final f = await c.facts();
+  if (!gameFound(c, f)) return 1;
+  if (GameProcess.isRunning()) return 0;
+  if (PendingQueue.load(f.gamePath).isNotEmpty) {
+    final code = await pending(c, 'apply');
+    if (code != 0) return code;
+  }
+  if (await GameProcess.launch()) return 0;
+  c.out.say(LogLevel.error, Msg.launchFailed);
+  return 1;
 }
 
 /// The mutating operations the GUI can ask `serve` to run, one at a time.
@@ -192,6 +215,7 @@ final Map<String, Job> jobs = {
       discord: a['discord'] as String? ?? '',
     ),
   ),
+  'play': _job(_play),
   'pendingApply': _job(
     (c, a) => pending(c, 'apply', restart: _optBool(a, 'restart') ?? false),
   ),

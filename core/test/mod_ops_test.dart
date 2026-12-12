@@ -44,12 +44,13 @@ void main() {
     root.deleteSync(recursive: true);
   });
 
-  ModTarget target({bool isV2 = false, bool melon = false, String platform = 'macos'}) =>
+  ModTarget target({bool isV2 = false, bool melon = false, bool celestine = false, String platform = 'macos'}) =>
       ModTarget(
           gameRoot: game,
           isV2: isV2,
           gameVersion: '3.4.0',
           melon: melon,
+          celestine: celestine,
           platform: platform);
 
   final catalog = Catalog.merge([
@@ -302,6 +303,21 @@ void main() {
       await ModOps.install(catalog.find('both')!, target(melon: true));
       expect(requested.single.queryParameters['loader'], 'umm');
       expect(Directory(p.join(game, 'UMMMods', 'Folder')).existsSync(), isTrue);
+    });
+
+    test('Celestine takes every kind, all in Mods/', () async {
+      final t = target(celestine: true);
+      for (final s in ['j', 'mlonly', 'both', 'ours']) {
+        expect(ModOps.neededLoader(catalog.find(s)!, t), isNull);
+      }
+      expect((await ModOps.install(catalog.find('j')!, t)).paths, ['Mods/Folder']);
+      requested.clear();
+      expect((await ModOps.install(catalog.find('mlonly')!, t)).paths, ['Mods/Folder']);
+      expect(requested.single.queryParameters['loader'], 'melonloader');
+      requested.clear();
+      // A mod with both builds comes as its UMM one.
+      expect((await ModOps.install(catalog.find('both')!, t)).paths, ['Mods/Folder']);
+      expect(requested.single.queryParameters['loader'], 'umm');
     });
 
     test('modlist-only loose-file mod lands in <modsDir>/<slug>', () async {

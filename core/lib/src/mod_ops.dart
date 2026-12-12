@@ -21,6 +21,9 @@ class ModTarget {
   final String? gameVersion;
   final bool melon;
 
+  /// Runs Celestine, which loads every kind of mod, all from `Mods/`.
+  final bool celestine;
+
   /// `'macos'` or `'linux'`.
   final String platform;
 
@@ -29,6 +32,7 @@ class ModTarget {
     required this.isV2,
     this.gameVersion,
     required this.melon,
+    this.celestine = false,
     required this.platform,
   });
 }
@@ -128,6 +132,7 @@ class ModOps {
   /// [install] takes it as is. Mirrors the loader refusals in [_fetch] and
   /// [_source] (without a branch).
   static String? neededLoader(CatalogEntry e, ModTarget t) {
+    if (t.celestine) return null;
     if (e.jalib) return t.melon && t.platform == 'macos' ? null : 'melonloader';
     final l = e.ours == null ? e.theirs?.loaders : null;
     if (l == null || t.melon || l.isEmpty || l.contains('umm')) return null;
@@ -164,7 +169,7 @@ class ModOps {
       void Function(double)? onProgress, [ModlistBranch? branch]) async {
     // JALib's patcher needs the fork UMMBridge's detour redirect, which the
     // installer ships (and was tested) on macOS only.
-    if (e.jalib && !(t.melon && t.platform == 'macos')) {
+    if (e.jalib && !t.celestine && !(t.melon && t.platform == 'macos')) {
       throw ModOpsException('${e.slug} depends on JALib, which works only under '
           'MelonLoader on macOS. Switch with `cmm reinstall --ml`.');
     }
@@ -252,7 +257,8 @@ class ModOps {
     String loader;
     String modsDir;
     var native = false;
-    if (t.melon && l.contains('melonloader')) {
+    if (t.melon && l.contains('melonloader') ||
+        t.celestine && l.isNotEmpty && !l.contains('umm')) {
       loader = 'melonloader';
       modsDir = umm;
       native = true;

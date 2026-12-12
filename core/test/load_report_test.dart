@@ -53,6 +53,26 @@ void main() {
     expect(r.umm, (loaded: 1, total: 1));
   });
 
+  test("celestine reads the loader's own report", () {
+    final d = Directory.systemTemp.createTempSync('amm_logs_');
+    addTearDown(() => d.deleteSync(recursive: true));
+    expect(LoadReport.celestine(d.path).sources, isEmpty);
+    final f = File(p.join(d.path, 'celestine', 'load-report.json'))..createSync(recursive: true);
+    f.writeAsStringSync('''
+{"loader":"0.1.0","mods":[
+ {"id":"A","name":"Alpha","state":"loaded","error":null},
+ {"id":"B","name":"Beta","state":"off","error":null},
+ {"id":"C","name":"Gamma","state":"failed","error":"System.Exception: boom\\n  at X.Y()"},
+ {"id":"D","name":"Delta","state":"skipped","error":"needs C, which failed"},
+ {"id":"E","name":null,"state":"unsupported","error":null}]}''');
+    final r = LoadReport.celestine(d.path);
+    expect(r.sources, [f.path]);
+    expect([for (final x in r.problems) '$x'],
+        ['Gamma: System.Exception: boom', 'Delta: needs C, which failed', 'E: unsupported']);
+    f.writeAsStringSync('half a fi');
+    expect(LoadReport.celestine(d.path).problems, isEmpty);
+  });
+
   test('read merges logs from the newest launch and skips stale ones', () {
     final d = Directory.systemTemp.createTempSync('amm_logs_');
     addTearDown(() => d.deleteSync(recursive: true));

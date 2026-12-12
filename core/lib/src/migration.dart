@@ -1,41 +1,66 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
+import 'game_state.dart';
 import 'mod_store.dart';
 import 'models.dart';
 
 /// The mods to carry over when the loader becomes [to]: UMM mods live in
 /// `UMMMods/` under MelonLoader (UMMBridge loads them) and in `Mods/` under
-/// UMM.
+/// UMM and Celestine.
 class ModMove {
   /// `Mods` or `UMMMods`, relative to the game folder.
   final String from;
   final String to;
   final List<String> names;
 
-  /// Left where they are: [to] already has a mod by that name.
+  /// Left where they are: [to] already has that mod.
   final List<String> clashes;
 
   /// Loose MelonLoader DLLs in `Mods/`, which UMM won't load.
   final List<String> melonDlls;
 
+  /// Celestine's own mods in `Mods/`, which no other loader runs.
+  final List<String> celestineMods;
+
   const ModMove(this.from, this.to, this.names,
-      {this.clashes = const [], this.melonDlls = const []});
+      {this.clashes = const [], this.melonDlls = const [], this.celestineMods = const []});
 
   static ModMove forLoader(String gameRoot, Method to) {
     final ml = to == Method.ml;
     final (from, dest) = ml ? ('Mods', 'UMMMods') : ('UMMMods', 'Mods');
     final src = p.join(gameRoot, from);
-    final all = ml ? ModStore.findUmmMods(src) : _folders(src);
-    bool taken(String n) =>
-        FileSystemEntity.typeSync(p.join(gameRoot, dest, n)) !=
-        FileSystemEntityType.notFound;
+    final all = ModStore.findUmmMods(src);
+    // Celestine runs neither of two mods with one id, so a MelonLoader DLL of
+    // the same mod counts too. MelonInfo holds the mod's name as its length,
+    // then itself.
+    final dlls = to != Method.celestine
+        ? const <String>[]
+        : [
+            for (final n in _dlls(p.join(gameRoot, dest)))
+              latin1.decode(File(p.join(gameRoot, dest, n)).readAsBytesSync())
+          ];
+    bool taken(String n) {
+      final id = ModStore.infoField(p.join(src, n), 'Id') ?? n;
+      final name = latin1.decode(utf8.encode(id));
+      return FileSystemEntity.typeSync(p.join(gameRoot, dest, n)) !=
+              FileSystemEntityType.notFound ||
+          dlls.any((d) => d.contains('${String.fromCharCode(name.length)}$name'));
+    }
+
     return ModMove(
       from,
       dest,
       [for (final n in all) if (!taken(n)) n],
       clashes: [for (final n in all) if (taken(n)) n],
-      melonDlls: ml ? const [] : _dlls(p.join(gameRoot, 'Mods')),
+      melonDlls: loaderOf(to) == LoaderKind.umm ? _dlls(p.join(gameRoot, 'Mods')) : const [],
+      celestineMods: to == Method.celestine
+          ? const []
+          : [
+              for (final n in _folders(p.join(gameRoot, 'Mods')))
+                if (File(p.join(gameRoot, 'Mods', n, 'mod.json')).existsSync()) n
+            ],
     );
   }
 
@@ -65,19 +90,32 @@ class MigrationPlan {
 
   const MigrationPlan(this.steps, this.warnings, this.mods);
 
-  static String loaderName(Method m) =>
-      m == Method.ml ? 'MelonLoader' : 'Unity Mod Manager';
+  static String loaderName(Method m) => switch (loaderOf(m)) {
+        LoaderKind.melonLoader => 'MelonLoader',
+        LoaderKind.celestine => 'Celestine',
+        _ => 'Unity Mod Manager',
+      };
+
+  /// The script Steam has to start [m] with; null for UMM, which needs none.
+  static String? launchScript(String gameRoot, Method m) => switch (loaderOf(m)) {
+        LoaderKind.melonLoader => p.join(gameRoot, 'setup_helper.sh'),
+        LoaderKind.celestine => p.join(gameRoot, 'run.sh'),
+        _ => null,
+      };
 
   /// [from] is the installed loader's method, null when there is none.
   static MigrationPlan of(String gameRoot, {Method? from, required Method to}) {
     final mods = ModMove.forLoader(gameRoot, to);
-    final helper = p.join(gameRoot, 'setup_helper.sh');
+    final script = launchScript(gameRoot, to);
     return MigrationPlan(
       [
-        if (from != null) 'Uninstall ${loaderName(from)} (${from.name})',
-        if (from == Method.ml && to != Method.ml) 'Clear the Steam launch options',
+        // Celestine is replaced in place, so its settings stay.
+        if (from != null && !(from == to && to == Method.celestine))
+          'Uninstall ${loaderName(from)} (${from.name})',
+        if (from != null && launchScript(gameRoot, from) != null && script == null)
+          'Clear the Steam launch options',
         'Install ${loaderName(to)} (${to.name})',
-        if (to == Method.ml) 'Set the Steam launch options to "$helper" %command%',
+        if (script != null) 'Set the Steam launch options to "$script" %command%',
         if (mods.names.isNotEmpty)
           'Offer to move ${mods.names.length} mod(s) from ${mods.from}/ to '
               '${mods.to}/: ${mods.names.join(', ')}',
@@ -89,6 +127,9 @@ class MigrationPlan {
         if (mods.melonDlls.isNotEmpty)
           "MelonLoader mods in Mods/ won't load under UMM: "
               '${mods.melonDlls.join(', ')}',
+        if (mods.celestineMods.isNotEmpty)
+          "Celestine mods in Mods/ won't load under ${loaderName(to)}: "
+              '${mods.celestineMods.join(', ')}',
       ],
       mods,
     );

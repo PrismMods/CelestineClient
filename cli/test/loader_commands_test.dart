@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:amm/src/loader_commands.dart';
 import 'package:amm_core/amm_core.dart';
+import 'package:archive/archive.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';
@@ -179,6 +182,7 @@ void main() {
       ..createSync(recursive: true)
       ..writeAsStringSync('{}');
     File('$g/UMMMods/B/new.txt').createSync(recursive: true);
+    File('$g/UMMMods/B/Info.json').writeAsStringSync('{}');
     File('$g/Mods/B/mine.txt').createSync(recursive: true);
     Directory('$g/UMMMods/__MACOSX').createSync();
     Directory('$g/UMMMods/.hidden').createSync();
@@ -355,6 +359,99 @@ void main() {
         gamePath: env.game.path,
       ),
     ]);
+  });
+
+  group('Celestine', () {
+    late File cfg;
+    setUp(() {
+      cfg = File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          '"UserLocalConfigStore" { "Software" { "Valve" '
+          '{ "Steam" { "apps" { "977950" { "LaunchOptions" '
+          r'"\"/old/setup_helper.sh\" %command% -x" } } } } } }',
+        );
+    });
+    String options() => SteamConfig.readLaunchOptions(cfg.readAsStringSync())!;
+    void put() {
+      for (final n in ['celestine/Celestine.Core.dll', 'run.sh']) {
+        File('${env.game.path}/$n').createSync(recursive: true);
+      }
+    }
+
+    void release(bool there) {
+      final pack = Archive()
+        ..addFile(ArchiveFile.string('celestine/Celestine.Core.dll', 'new'))
+        ..addFile(ArchiveFile.string('run.sh', '#!/bin/bash'));
+      httpClient = MockClient((r) async => r.url.host != 'api.github.com'
+          ? http.Response.bytes(ZipEncoder().encodeBytes(pack), 200)
+          : there
+          ? http.Response(
+              jsonEncode({
+                'tag_name': 'v1',
+                'assets': [
+                  {'name': 'celestine-macos.zip', 'browser_download_url': 'https://github.com/c.zip'},
+                ],
+              }),
+              200,
+            )
+          : http.Response('{}', 404));
+    }
+
+    test('switching from MelonLoader downloads it, then points Steam at it', () async {
+      release(true);
+      File('${env.game.path}/UMMMods/A/Info.json').createSync(recursive: true);
+      final f = env.facts(loader: LoaderKind.melonLoader);
+      expect(await reinstall(env.ctx(facts: f), method: Method.celestine), 0);
+      expect(env.calls, [uninst(Method.ml)]);
+      expect(CelestineLoader.present(env.game.path), isTrue);
+      expect(options(), '"${env.game.path}/run.sh" %command% -x');
+      expect(File('${env.game.path}/Mods/A/Info.json').existsSync(), isTrue);
+      expect(record().method, Method.celestine);
+    });
+
+    test('without a release nothing is removed', () async {
+      release(false);
+      final f = env.facts(loader: LoaderKind.melonLoader);
+      expect(await reinstall(env.ctx(facts: f), method: Method.celestine), 1);
+      expect(env.calls, isEmpty);
+      expect(options(), contains('setup_helper.sh'));
+      expect(env.sink.toString(), contains('no public download yet'));
+    });
+
+    test('without a release its files in the game folder are used', () async {
+      release(false);
+      put();
+      final f = env.facts(loader: LoaderKind.melonLoader);
+      expect(await reinstall(env.ctx(facts: f), method: Method.celestine), 0);
+      expect(options(), '"${env.game.path}/run.sh" %command% -x');
+    });
+
+    test('reinstall replaces it in place', () async {
+      release(true);
+      put();
+      final f = env.facts(loader: LoaderKind.celestine);
+      expect(await reinstall(env.ctx(facts: f)), 0);
+      expect(File('${env.game.path}/celestine/Celestine.Core.dll').readAsStringSync(), 'new');
+      expect(Journal.list(env.game.path), hasLength(1));
+    });
+
+    test('uninstall takes it out of the Steam launch options', () async {
+      put();
+      SteamConfig.setLaunchOptions('${env.game.path}/run.sh');
+      final f = env.facts(loader: LoaderKind.celestine);
+      expect(await uninstall(env.ctx(facts: f)), 0);
+      expect(CelestineLoader.present(env.game.path), isFalse);
+      expect(options(), '%command% -x');
+      expect(env.calls, isEmpty);
+    });
+
+    test('status names it and checks its launch options', () async {
+      put();
+      await status(env.ctx(facts: env.facts(loader: LoaderKind.celestine)));
+      expect(env.sink.toString(), contains('Celestine (celestine)'));
+      expect(env.sink.toString(), matches(RegExp('Launch options: +not set')));
+    });
   });
 
   test('uninstall without loader exits 0', () async {

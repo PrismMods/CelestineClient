@@ -1,10 +1,38 @@
 import 'dart:io';
 
+import 'install/celestine_loader.dart';
 import 'models.dart';
 import 'platform/game_paths.dart';
+import 'platform/steam_config.dart';
 import 'package:path/path.dart' as p;
 
-enum LoaderKind { none, melonLoader, umm }
+enum LoaderKind { none, melonLoader, umm, celestine }
+
+/// The loader [m] installs.
+LoaderKind loaderOf(Method m) => switch (m) {
+  Method.ml => LoaderKind.melonLoader,
+  Method.native || Method.rosetta => LoaderKind.umm,
+  Method.celestine => LoaderKind.celestine,
+};
+
+/// Which loader the game starts with, from the files present and the one
+/// Steam's launch options name ([launch]). Celestine and MelonLoader can sit
+/// side by side; the launch options pick which one runs.
+LoaderKind pickLoader({
+  required bool celestine,
+  required bool melon,
+  required bool umm,
+  LoaderKind? launch,
+}) {
+  if (celestine && (launch == LoaderKind.celestine || !melon && !umm)) {
+    return LoaderKind.celestine;
+  }
+  return melon
+      ? LoaderKind.melonLoader
+      : umm
+      ? LoaderKind.umm
+      : LoaderKind.none;
+}
 
 /// A snapshot of the machine and game, the input to the method rules.
 class GameFacts {
@@ -41,11 +69,12 @@ class GameFacts {
       major: await GamePaths.detectGameMajor(),
       appleSilicon: GamePaths.isAppleSilicon(),
       hasArm64Slice: GamePaths.hasArm64Slice(),
-      loader: GamePaths.hasMelonLoader()
-          ? LoaderKind.melonLoader
-          : GamePaths.isUMMInstalled()
-          ? LoaderKind.umm
-          : LoaderKind.none,
+      loader: pickLoader(
+        celestine: CelestineLoader.present(GamePaths.gamePath),
+        melon: GamePaths.hasMelonLoader(),
+        umm: GamePaths.isUMMInstalled(),
+        launch: SteamConfig.launchLoader(),
+      ),
     );
   }
 }
@@ -79,7 +108,7 @@ Decision resolveInstall(
   }
   if (f.os == 'linux') {
     return switch (m) {
-      Method.ml => const Proceed(Method.ml),
+      Method.ml || Method.celestine => Proceed(m),
       // UMM's own installer patches the x64 game; it runs under mono.
       Method.rosetta => const Proceed(
         Method.rosetta,
@@ -91,9 +120,10 @@ Decision resolveInstall(
     };
   }
   if (f.isV2) {
-    if (requested == Method.ml || requested == Method.native) {
+    if (requested != null && requested != Method.rosetta) {
       return const Refuse(
-        'MelonLoader and native UMM are untested on game v2. Use --rosetta.',
+        'MelonLoader, native UMM and Celestine are untested on game v2. '
+        'Use --rosetta.',
       );
     }
     return const Proceed(Method.rosetta);
@@ -101,7 +131,7 @@ Decision resolveInstall(
   if (m == Method.native && !f.appleSilicon) {
     return const Refuse('Native UMM needs an Apple Silicon Mac.');
   }
-  if ((m == Method.ml || m == Method.native) &&
+  if (m != Method.rosetta &&
       f.appleSilicon &&
       !f.hasArm64Slice) {
     return const Refuse(
@@ -130,6 +160,7 @@ Method inferMethod({
   required bool appleSilicon,
   required bool hasArm64Slice,
 }) {
+  if (loader == LoaderKind.celestine) return Method.celestine;
   if (loader == LoaderKind.umm) {
     return isV2 || !appleSilicon || !hasArm64Slice
         ? Method.rosetta
@@ -147,10 +178,7 @@ Method installedMethod({
   required bool appleSilicon,
   required bool hasArm64Slice,
 }) {
-  if (recorded != null &&
-      (recorded == Method.ml) == (loader == LoaderKind.melonLoader)) {
-    return recorded;
-  }
+  if (recorded != null && loaderOf(recorded) == loader) return recorded;
   return inferMethod(
     loader: loader,
     isV2: isV2,
@@ -159,14 +187,25 @@ Method installedMethod({
   );
 }
 
-/// MelonLoader files that are absent under the game folder.
+/// The installed loader's files that are absent under the game folder.
 List<String> missingLoaderFiles(GameFacts f) {
-  if (f.loader != LoaderKind.melonLoader) return [];
-  final bootstrap = f.os == 'macos'
-      ? 'MelonLoader.Bootstrap.dylib'
-      : 'MelonLoader.Bootstrap.so';
+  final lib = f.os == 'macos' ? 'dylib' : 'so';
   return [
-    for (final n in ['MelonLoader', 'setup_helper.sh', 'UMMMods', bootstrap])
+    for (final n in switch (f.loader) {
+      LoaderKind.melonLoader => [
+        'MelonLoader',
+        'setup_helper.sh',
+        'UMMMods',
+        'MelonLoader.Bootstrap.$lib',
+      ],
+      LoaderKind.celestine => [
+        'celestine/Celestine.Core.dll',
+        'celestine/0Harmony.dll',
+        'run.sh',
+        'libdoorstop.$lib',
+      ],
+      _ => const <String>[],
+    })
       if (FileSystemEntity.typeSync(p.join(f.gamePath, n)) ==
           FileSystemEntityType.notFound)
         n,
