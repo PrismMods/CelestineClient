@@ -54,4 +54,25 @@ void main() {
     expect(a, isA<SwitchBranch>());
     expect((a as SwitchBranch).branch, 'public');
   });
+
+  test('adviceFor_olderBuildOfOwnBranch_isUpdateGame', () {
+    // Their own branch's current build fits: they only need Steam's update, even where public fits too.
+    const older = InstalledBuild(buildId: '15900000', branch: 'alpha');
+    for (final fits in [
+      [(3, 3)],
+      [(0, 1), (3, 3)],
+    ]) {
+      final a = adviceFor(c, CompatResult(fits, '16010530', 9, 0, []), older);
+      expect(a, isA<UpdateGame>());
+      expect((a as UpdateGame).build.id, '16010530');
+    }
+  });
+
+  test('adviceFor_branchOfAnotherMajorVersion_isWait', () {
+    // Game v2 and v3 take different loaders: switching between them would leave the player without one.
+    final both = ModCompat(const [Build('1', '2.9.8', 130, 'old'), Build('2', '3.4.0', 150, 'public')],
+        const {'old': '1', 'public': '2'}, const {});
+    final a = adviceFor(both, const CompatResult([(0, 0)], '1', 9, 0, []), const InstalledBuild(buildId: '2', branch: 'public'));
+    expect(a, isA<WaitForUpdate>());
+  });
 }

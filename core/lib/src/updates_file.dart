@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'compat.dart';
+import 'mod_ops.dart';
+import 'mod_store.dart';
 
 /// One mod as Celestine loaded it (celestine/load-report.json).
 class ReportMod {
@@ -32,8 +34,18 @@ class UpdatesFile {
     }
   }
 
-  /// Per loaded mod, keyed by its id as Celestine reports it: `update` when [latest] (catalog id -> newer version)
-  /// names one, and `game`/`branch`/`switch` when its installed version was scanned and doesn't fit [build].
+  /// Mod id -> newer version, under the id each mod has on disk and the one the catalog knows: a mod only
+  /// modlist.org lists has a display name there, and a .dll has no id on disk.
+  static Map<String, String> latestById(String gamePath, List<Upgrade> ups) => {
+        for (final u in ups) ...{
+          u.entry.ours?.id ?? u.entry.name: u.to,
+          for (final path in u.oldPaths) ?ModStore.infoField(p.join(gamePath, path), 'Id'): u.to,
+        },
+      };
+
+  /// Per loaded mod, keyed by its id as Celestine reports it: `update` when [latest] (mod id -> newer version)
+  /// names one not known to miss [build], and `game`/`branch`/`switch`/`updateGame` when its installed version was
+  /// scanned and doesn't fit [build].
   static Map<String, Map<String, Object>> entries({
     required List<ReportMod> report,
     required Map<String, String> latest,
@@ -44,16 +56,22 @@ class UpdatesFile {
     final out = <String, Map<String, Object>>{};
     for (final m in report) {
       final e = <String, Object>{};
-      if (newer[m.id.toLowerCase()] case final u? when u != m.version) e['update'] = u;
-      final r = compat?.result(m.id, m.kind == 'melon' ? 'melon' : 'default', m.version);
-      if (r != null && build != null) {
-        switch (adviceFor(compat!, r, build)) {
-          case SwitchBranch(:final branch, build: final b):
-            e.addAll({'game': gameLabel(b), 'branch': branch, 'switch': true});
-          case WaitForUpdate(build: final b):
-            e.addAll({'game': gameLabel(b), 'branch': b.branch, 'switch': false});
-          case Fits() || NoAdvice():
-        }
+      Advice advice(String version) {
+        final r = compat?.result(m.id, m.kind == 'melon' ? 'melon' : 'default', version);
+        return r == null || build == null ? const NoAdvice() : adviceFor(compat!, r, build);
+      }
+
+      if (newer[m.id.toLowerCase()] case final u? when u != m.version) {
+        if (advice(u) case Fits() || NoAdvice()) e['update'] = u;
+      }
+      switch (advice(m.version)) {
+        case SwitchBranch(:final branch, build: final b):
+          e.addAll({'game': gameLabel(b), 'branch': branch, 'switch': true});
+        case UpdateGame(build: final b):
+          e.addAll({'game': gameLabel(b), 'branch': b.branch, 'switch': false, 'updateGame': true});
+        case WaitForUpdate(build: final b):
+          e.addAll({'game': gameLabel(b), 'branch': b.branch, 'switch': false});
+        case Fits() || NoAdvice():
       }
       if (e.isNotEmpty) out[m.id] = e;
     }
