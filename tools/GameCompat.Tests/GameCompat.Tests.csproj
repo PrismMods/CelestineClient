@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Fixtures/**" />
+    <ProjectReference Include="../GameCompat/GameCompat.csproj" />
+    <!-- Built for their Assembly-CSharp.dll only (Fixture.Dir finds it); never referenced. -->
+    <ProjectReference Include="Fixtures/V1/V1.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="Fixtures/V2/V2.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
