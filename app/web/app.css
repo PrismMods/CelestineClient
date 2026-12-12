@@ -164,7 +164,7 @@ input:not([type="checkbox"], [type="range"]):focus-visible, textarea:focus-visib
 .btn.link:hover:not(:disabled) { background: none; color: var(--text); }
 .btn.link:active:not(:disabled) { background: none; }
 .btn.small { padding: 1px 8px; }
-.btn:disabled, select:disabled { opacity: .45; }
+body:not(.flipping) :is(.btn, select):disabled { opacity: .45; }
 
 /* Body */
 main { isolation: isolate; flex: 1; overflow: hidden auto; display: flex; flex-direction: column; }

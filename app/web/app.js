@@ -64,6 +64,7 @@ const S = {
   card: null, // the slug whose card is open
   picked: null, // while picking several on Installed: the Set of their rows' keys
   steps: [], // the jobs still to run after this one: runJob's arguments
+  flips: new Map(), // a mod row's key: what it is being switched to, until the list says so too
   errors: [], // what went wrong in those that ran
   copied: 0, // the timer while the game folder's button says Copied
   branches: {}, // slug -> 'loading' | [{name, beta, version}]
@@ -238,6 +239,7 @@ function refresh() {
     render();
   });
   const scene = [state];
+  let installed;
   for (const [op, key, fallback] of [
     ['installed', 'installed', null],
     ['history', 'history', []],
@@ -253,9 +255,10 @@ function refresh() {
       }
       render();
     });
-    if (op !== 'installed') scene.push(got);
+    if (op === 'installed') installed = got;
+    else scene.push(got);
   }
-  return { state, scene: Promise.all(scene) };
+  return { state, installed, scene: Promise.all(scene) };
 }
 
 // Keeps the list it has while a new one loads.
@@ -294,6 +297,9 @@ function loadBranches(slug) {
 // ---- Jobs ----
 
 const busy = () => S.job != null && S.job.code == null;
+const FLIPS = { modOn: true, modOff: false };
+// Mods are being switched on or off: more can join the line, and nothing else dims for so short a while.
+const flipping = () => busy() && S.job.op in FLIPS;
 
 async function runJob(op, args, key) {
   if (busy()) return;
@@ -308,6 +314,7 @@ async function runJob(op, args, key) {
   const r = await request(op, args);
   if (!r.ok) {
     S.job = null;
+    S.flips.delete(key);
     S.then = null; // a switch that never ran must not install later
     nextStep(r.error === 'busy' ? t('busy') : r.error);
     render();
@@ -319,7 +326,16 @@ function runEach(steps) {
   if (busy()) return;
   S.picked = null;
   S.steps = steps;
+  for (const [op, , key] of steps) if (op in FLIPS) S.flips.set(key, FLIPS[op]);
   nextStep();
+}
+
+// Switches the mod in row [key] on or off, after those already in line. Its row shows it at once.
+function turn(op, args, key) {
+  if (!busy()) return runEach([[op, args, key]]);
+  S.flips.set(key, FLIPS[op]);
+  S.steps.push([op, args, key]);
+  render();
 }
 
 // A job ended, with [error] or well: starts the next, or after the last shows what went wrong.
@@ -339,7 +355,9 @@ function jobEvent(m) {
     j.code = m.code;
     j.progress = null;
     if (j.starts && j.code === 0) S.starting = Date.now();
-    const { state } = refresh();
+    const { state, installed } = refresh();
+    if (j.code !== 0) S.flips.delete(j.key);
+    else installed.then(() => S.flips.delete(j.key));
     if (j.op.startsWith('loader')) {
       loadCatalog(); // which mods need another loader has changed
       const next = S.then;
@@ -375,7 +393,7 @@ function h(tag, props, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props ?? {})) {
     if (v == null || v === false) continue;
-    if (typeof v === 'function') el.addEventListener(k.slice(2), v);
+    if (typeof v === 'function') (el.handlers ??= {})[k] = el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
   el.append(...kids(children));
@@ -383,6 +401,32 @@ function h(tag, props, ...children) {
 }
 
 const fill = (el, ...children) => el.replaceChildren(...kids(children));
+
+// fill, but changes what is already there instead of replacing it. A replaced row loses its hover, focus and moves for
+// a frame, which flickers. Only for what [h] made: that keeps the handlers where they can be handed over.
+function patch(el, ...children) {
+  const old = [...el.childNodes];
+  const next = kids(children);
+  next.forEach((n, i) => {
+    const o = old[i];
+    const text = n.nodeType ? n.nodeType === Node.TEXT_NODE && n.data : String(n);
+    if (!o) el.append(n);
+    else if (text !== false && o.nodeType === Node.TEXT_NODE) { if (o.data !== text) o.data = text; }
+    else if (text !== false || o.nodeName !== n.nodeName) o.replaceWith(n);
+    else become(o, n);
+  });
+  for (const o of old.slice(next.length)) o.remove();
+}
+
+// Makes [o] the same as [n], an element of the same kind.
+function become(o, n) {
+  for (const { name } of [...o.attributes]) if (!n.hasAttribute(name)) o.removeAttribute(name);
+  for (const { name, value } of n.attributes) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
+  for (const k in o.handlers) o[k] = null;
+  Object.assign(o, o.handlers = n.handlers);
+  patch(o, ...n.childNodes);
+  if (o.nodeName === 'SELECT') o.selectedIndex = n.selectedIndex; // a choice made in it outlives its options' attributes
+}
 const dim = (text, cls = '') => h('div', { class: `dim ${cls}` }, text);
 const label = (text) => h('div', { class: 'label' }, text);
 
@@ -397,12 +441,12 @@ function meter(fraction) {
 
 // The running job's progress in place of [nodes] when the job is [key]'s.
 function slot(key, ...nodes) {
-  if (!busy() || S.job.key !== key) return nodes;
+  if (!busy() || S.job.key !== key || S.flips.has(key)) return nodes;
   const f = S.job.progress?.fraction;
   return h('span', { class: 'prog dim' }, meter(f), f == null ? t('running') : `${Math.round(f * 100)}%`);
 }
 
-const rowClass = (key) => (busy() && S.job.key === key ? 'row sel' : 'row');
+const rowClass = (key) => (busy() && S.job.key === key && !S.flips.has(key) ? 'row sel' : 'row');
 
 function ask(c) {
   S.confirm = c;
@@ -441,6 +485,7 @@ function draw() {
       btn(t('dismiss'), () => { S.notice = null; S.stuck = false; render(); }, 'small', true));
   }
 
+  document.body.classList.toggle('flipping', flipping());
   ({ home: drawHome, browse: drawBrowse, installed: drawInstalled, loader: drawLoader, settings: drawSettings })[S.tab]();
   drawFooter();
   drawReport();
@@ -551,6 +596,9 @@ function motion() {
     const off = { backgroundColor: 'transparent', borderColor: 'var(--dim)' };
     const isOn = row.getAttribute('aria-checked') === 'true';
     change(`switch ${n} ${name}`, isOn, row.querySelector('.dot'), 120, () => (isOn ? [off, on] : [on, off]), 'ease-in-out');
+    // A word says so when the change takes a moment.
+    const word = row.querySelector('.turning');
+    if (word && !still()) word.came ??= word.animate(FADE, { duration: scaled(150), delay: 250, easing: OUT, fill: 'backwards' });
   }
 
   // A card drops out of its row, and fades away.
@@ -1162,7 +1210,11 @@ function loadProblems() {
 // its checkbox: a click anywhere but on its buttons, links and card-opening
 // name, or Space/Enter on the row, flips it. The mark only shows the state.
 function flipRow(role, key, isOn, name, flip, ...children) {
-  const go = () => { if (!busy()) flip(); };
+  const turning = role === 'switch' && S.flips.has(key);
+  // While the game runs the change only joins the queue, so the switch stays.
+  if (turning && !S.state?.gameRunning) isOn = S.flips.get(key);
+  const locked = () => busy() && !flipping();
+  const go = () => { if (!locked() && !turning) flip(); };
   return h('div', {
     class: rowClass(key),
     'data-key': key,
@@ -1170,7 +1222,8 @@ function flipRow(role, key, isOn, name, flip, ...children) {
     role,
     'aria-checked': String(isOn),
     'aria-label': name,
-    'aria-disabled': busy() && 'true',
+    'aria-disabled': locked() && 'true',
+    'aria-busy': turning && 'true',
     onclick: (ev) => { if (!ev.target.closest('button, a, select, [data-card]')) go(); },
     onkeydown: (ev) => {
       if (ev.target !== ev.currentTarget || (ev.key !== ' ' && ev.key !== 'Enter')) return;
@@ -1262,7 +1315,7 @@ function drawInstalled() {
     .sort((a, b) => INSTALLED_SORTS[installedSort](a, b) || byName(a, b));
   const focused = el.contains(document.activeElement) && document.activeElement.dataset.key;
 
-  fill(el,
+  patch(el,
     h('div', { class: 'dim ell' }, statusLine()),
     problems.length > 0 && h('div', { class: 'alert' },
       h('b', {}, tn('failedTitle', problems.length)),
@@ -1305,7 +1358,7 @@ function drawInstalled() {
             ? h('span', { class: 'dim' }, t('undone'))
             : slot('h:' + x.id, btn(t('undo'), () => runJob('revert', { id: x.id }, 'h:' + x.id))))),
         S.history.length === 0 && dim(t('noChanges')))));
-  // The redraw replaced the row or menu being used from the keyboard.
+  // The row or menu being used from the keyboard may have moved.
   if (focused) [...el.querySelectorAll('[data-key]')].find((x) => x.dataset.key === focused)?.focus({ preventScroll: true });
   placeCard(el);
 }
@@ -1318,6 +1371,9 @@ function modName(slug, name) {
   return h('b', { 'data-card': known ? s : null }, name);
 }
 
+const turningText = (key) => S.flips.has(key)
+  && h('span', { class: 'dim turning' }, ' · ', t(S.flips.get(key) ? 'turningOn' : 'turningOff'));
+
 // A turned-off mod: its archive entry, which Remove deletes for good.
 function offRow(a) {
   const remove = () => ask({
@@ -1328,8 +1384,8 @@ function offRow(a) {
     twoStep: true,
     onOk: () => runJob('modDelete', { key: a.key }, a.key),
   });
-  return switchRow(a.key, false, a.name, () => runJob('modOn', { key: a.key }, a.key),
-    h('div', { class: 'grow ell' }, modName(a.slug, a.name), ' ', h('span', { class: 'dim' }, a.version)),
+  return switchRow(a.key, false, a.name, () => turn('modOn', { key: a.key }, a.key),
+    h('div', { class: 'grow ell' }, modName(a.slug, a.name), ' ', h('span', { class: 'dim' }, a.version), turningText(a.key)),
     slot(a.key, btn(t('remove'), remove)));
 }
 
@@ -1358,10 +1414,10 @@ function onRow(m) {
     twoStep: true,
     onOk: () => runJob('modRemove', ref, key),
   });
-  return switchRow(key, true, m.name, () => runJob('modOff', ref, key),
+  return switchRow(key, true, m.name, () => turn('modOff', ref, key),
     h('div', { class: 'grow' },
       h('div', { class: 'ell' }, modName(m.slug, m.name), ' ',
-        h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version)),
+        h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version), turningText(key)),
       // With Update beside it, no other way out: it may say to wait for one.
       adviceWarns(m.advice) && h('div', { class: 'bad small' },
         m.latest && m.advice.kind !== 'misfit' ? t('compatOutdated') : adviceText(m.advice))),
