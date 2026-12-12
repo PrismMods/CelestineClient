@@ -58,6 +58,13 @@ public sealed class GameIndex
 
 public static class Index
 {
+    /// <summary>The game's <c>Releases.releaseNumber</c> constant, or null when the assembly has none.</summary>
+    public static int? Release(string assemblyCSharp)
+    {
+        using var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(assemblyCSharp);
+        return asm.MainModule.GetType("Releases")?.Fields.FirstOrDefault(f => f.Name == "releaseNumber")?.Constant is int r ? r : null;
+    }
+
     static readonly string[] Framework = { "System", "Mono", "mscorlib", "netstandard", "Unity." };
 
     /// <summary>The game's own assemblies plus UnityEngine's; never the BCL, Mono or Unity packages.</summary>

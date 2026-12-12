@@ -19,3 +19,5 @@ public static class GameGeneric
 
 public class GameBase { public float baseField; }
 public class GameItem : GameBase { }
+
+public static class Releases { public const int releaseNumber = 130; }

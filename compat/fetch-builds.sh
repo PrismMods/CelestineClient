@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Downloads the game code of each ADOFAI build in builds.tsv and indexes it into game-api.json.gz.
+#
+#   STEAM_USER=<your steam name> compat/fetch-builds.sh compat/builds.tsv ~/GameBuilds/adofai
+#
+# builds.tsv: "buildid<TAB>manifest<TAB>branch<TAB>date" per build, oldest first, and "#branch<TAB>name<TAB>buildid"
+# for each branch's current build. Builds that share a manifest share one download.
+# DepotDownloader asks for the password itself the first time and remembers the login (-remember-password); this
+# script never sees, stores or passes it. Only the managed DLLs and globalgamemanagers are downloaded (~50 MB each).
+set -euo pipefail
+
+tsv=${1:?usage: STEAM_USER=<name> fetch-builds.sh <builds.tsv> <outRoot>}
+out=${2:?usage: STEAM_USER=<name> fetch-builds.sh <builds.tsv> <outRoot>}
+: "${STEAM_USER:?set STEAM_USER to your Steam account name}"
+here=$(cd "$(dirname "$0")" && pwd)
+dd=${DEPOTDOWNLOADER:-$HOME/GameBuilds/DepotDownloader-3.4.0/DepotDownloader}
+gc="$here/../tools/GameCompat/bin/Release/net8.0/GameCompat.dll"
+app=977950 depot=977952 # macOS depot: the game code is the same on every platform
+
+[ -f "$gc" ] || dotnet build -c Release "$here/../tools/GameCompat" >/dev/null
+mkdir -p "$out"
+list="$out/filelist.txt"
+printf '%s\n' 'regex:.*/Data/Managed/.*\.dll$' 'regex:.*/Data/globalgamemanagers$' > "$list"
+
+index="$out/index-input.tsv"
+: > "$index"
+while IFS=$'\t' read -r id manifest branch date; do
+  case $id in ''|'# '*) continue;; esac # blank lines and "# comments"
+  if [ "$id" = "#branch" ]; then printf '#branch\t%s\t%s\n' "$manifest" "$branch" >> "$index"; continue; fi
+  dir="$out/$manifest"
+  if [ ! -f "$dir/.done" ]; then
+    "$dd" -app $app -depot $depot -manifest "$manifest" -username "$STEAM_USER" -remember-password \
+      -filelist "$list" -dir "$dir"
+    touch "$dir/.done"
+  fi
+  managed=$(dirname "$(find "$dir" -path '*/Data/Managed/Assembly-CSharp.dll' | head -1)")
+  release=$(dotnet "$gc" release "$managed/Assembly-CSharp.dll")
+  # The game's version text sits next to Unity's ("6000.3.25f1") in globalgamemanagers.
+  # ponytail: first bare x.y.z string; read it off the title screen if a build ever gets it wrong.
+  version=$(strings "$managed/../globalgamemanagers" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$manifest" "$version" "$release" "$branch" "$date" "$managed" >> "$index"
+  echo "$id: $version r$release ($branch)"
+done < "$tsv"
+
+dotnet "$gc" index "$index" "${GAME_API:-$here/game-api.json.gz}"

@@ -1,0 +1,21 @@
+# Game compatibility data
+
+- `game-api.json.gz`: every game member (type, method, field) of each ADOFAI Steam build in `builds.tsv`. Built by
+  hand, because it needs a Steam login. CI reads it to work out which builds each mod release fits.
+- `mod-compat.json`: written by CI (`.github/scripts/update_mods.py compat`); FINAL reads it from the `v3` branch.
+
+## Refresh the index after a game update
+
+1. Add the new build to `builds.tsv`: its build id from https://steamdb.info/app/977950/patchnotes/ and its manifest
+   from https://steamdb.info/depot/977952/manifests/. Move the `#branch` lines to the branch's current build.
+2. Run, typing your Steam password when DepotDownloader asks (only the first time):
+
+       STEAM_USER=<your steam name> compat/fetch-builds.sh compat/builds.tsv ~/GameBuilds/adofai
+
+   Builds already downloaded are skipped. It prints each build's version and release, then writes `game-api.json.gz`.
+3. Commit `builds.tsv` and `game-api.json.gz`. The next CI run rescans every mod release against the new index.
+
+DepotDownloader: https://github.com/SteamRE/DepotDownloader/releases (the script looks for it in
+`~/GameBuilds/DepotDownloader-3.4.0/`, or set `DEPOTDOWNLOADER`).
+
+## Checks

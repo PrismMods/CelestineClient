@@ -1,0 +1,23 @@
+# ADOFAI builds to index, oldest first: buildid<TAB>manifest (macOS depot 977952)<TAB>branch<TAB>date.
+# Read from SteamDB on 2026-12-12 (patchnotes for build ids, depot 977952 manifests for manifests). A build whose
+# macOS game files didn't change shares the manifest before it. Without a SteamDB sign-in only the newest 10
+# manifests and 50 builds show, so this starts at 22 July 2026; older builds need the sign-in.
+# Owner: check the lines marked "?" before downloading.
+24341297	6463414331199812201	public	2026-07-22
+24341549	6463414331199812201	public	2026-07-22
+24341764	6463414331199812201	public	2026-07-22
+24341909	6463414331199812201	public	2026-07-22
+24343609	5756966599215381042	public	2026-07-22
+24345264	1088374790351956526	public	2026-07-23
+24397494	3606983167934430243	public	2026-07-26
+26300775	4836958787853742163	public	2026-10-29
+26303019	4836958787853742163	public	2026-10-29
+26311090	8644278305130766898	public	2026-10-30
+# ? manifest seen 30 Oct 16:48, build went live 1 Nov 04:40
+26328570	100846539843204376	public	2026-11-01
+26397875	5637818361193598336	public	2026-11-03
+#branch	public	26397875
+#branch	beta	26397875
+#branch	older	24397494
+# alpha (password-protected, the owner's former install, build 26835838) is not here: DepotDownloader needs
+# -branch alpha -branchpassword, which only the owner can give.

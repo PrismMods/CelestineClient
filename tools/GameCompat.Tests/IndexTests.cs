@@ -55,4 +55,11 @@ public class IndexTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Test] // fetch-builds.sh labels each downloaded build with its release number
+    public void Release_ReadsReleaseNumber()
+    {
+        Assert.That(Index.Release(Path.Combine(Fixture.Dir("V1"), "Assembly-CSharp.dll")), Is.EqualTo(130));
+        Assert.That(Index.Release(Path.Combine(Fixture.Dir("V2"), "Assembly-CSharp.dll")), Is.EqualTo(140));
+    }
 }

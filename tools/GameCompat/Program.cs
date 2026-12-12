@@ -4,6 +4,7 @@
 static int Usage()
 {
     Console.Error.WriteLine("usage: GameCompat index <builds.tsv> <out.json.gz>");
+    Console.Error.WriteLine("       GameCompat release <Assembly-CSharp.dll>");
     Console.Error.WriteLine("       GameCompat check <game-api.json.gz> <modDir> [--recommended <buildid>]");
     return 2;
 }
@@ -11,10 +12,13 @@ static int Usage()
 return args switch
 {
     ["index", var tsv, var output] => IndexCommand(tsv, output),
+    ["release", var dll] => Index.Release(dll) is { } r ? Print(r) : 1,
     ["check", var api, var modDir] => CheckCommand(api, modDir, null),
     ["check", var api, var modDir, "--recommended", var id] => CheckCommand(api, modDir, id),
     _ => Usage(),
 };
+
+static int Print(object o) { Console.WriteLine(o); return 0; }
 
 // builds.tsv: one build per line, "buildid\tmanifest\tversion\trelease\tbranch\tdate\tmanagedDir", in date order;
 // "#branch\t<name>\t<buildid>" lines name each branch's current build.
