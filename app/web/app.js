@@ -167,6 +167,7 @@ function gotState(s) {
   if (s && wasRunning === false && s.gameRunning) gameOpened();
   if (s && wasRunning && !s.gameRunning) shell('show');
   watchGame();
+  sendSpeed();
   if (closed && S.stuck) {
     S.notice = null;
     S.stuck = false;
@@ -464,6 +465,18 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const motionMs = () => (animationMs >= 0 ? animationMs : reduced.matches ? 0 : 150);
 const still = () => motionMs() === 0;
 const scaled = (ms) => ms * motionMs() / 150;
+
+// Celestine's menu and loading screen move at the client's speed. One try for each speed, so a failure isn't repeated.
+let sentSpeed;
+function sendSpeed() {
+  const value = motionMs();
+  const had = S.state?.loaderSettings?.animationMs;
+  if (had == null || had === value || sentSpeed === value) return;
+  sentSpeed = value;
+  request('setLoaderSetting', { key: 'animationMs', value }).then((r) => {
+    if (r.ok && S.state) S.state = { ...S.state, loaderSettings: r.data };
+  });
+}
 const OUT = 'cubic-bezier(.33, 1, .68, 1)';
 const REST = { opacity: 1, transform: 'none' };
 const last = {}; // key: the value the last draw showed, and the move its change started
@@ -531,7 +544,7 @@ function motion() {
 
   // A switch's dot fills or empties. Two copies of a mod share a name, so count them.
   const seen = {};
-  for (const row of document.querySelectorAll('#installed [role="switch"]')) {
+  for (const row of document.querySelectorAll('[role="switch"]')) {
     const name = row.getAttribute('aria-label');
     const n = seen[name] = (seen[name] ?? 0) + 1;
     const on = { backgroundColor: 'var(--acc-fill)', borderColor: 'var(--acc-fill)' };
@@ -1282,7 +1295,7 @@ function drawLoader() {
   if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
   if (!s.found) return fill(el, notFound(s));
   if (S.preview) return fill(el, previewPanel(S.preview));
-  fill(el, s.loader === 'none' ? firstRun(s) : currentLoader(s), checkup(s), gameBox(s), switchLoader(s), goodToKnow());
+  fill(el, s.loader === 'none' ? firstRun(s) : currentLoader(s), checkup(s), loaderSettings(s), gameBox(s), switchLoader(s), goodToKnow());
 }
 
 // What 7th Beat Games' modding rules ask mod tools to tell players.
@@ -1345,6 +1358,26 @@ function checkup(s) {
       ? h('div', { class: 'box dim' }, t('checkupClean'))
       : h('div', { class: 'findings' }, S.doctor.map((x) =>
         h('div', { class: 'box row' }, h('span', { class: 'grow' }, t(x.key, x.args)), remedy(x)))),
+  ];
+}
+
+// Celestine's settings that are the client's to set (LoaderSettings in core/). Saved at once, also while ADOFAI runs.
+function loaderSettings(s) {
+  const now = s.loaderSettings;
+  if (!now) return null;
+  const set = (key, value) => request('setLoaderSetting', { key, value }).then((r) => {
+    if (r.ok) S.state = { ...S.state, loaderSettings: r.data };
+    else S.notice = r.error;
+    render();
+  });
+  const toggle = (key, name, note) => switchRow('setting:' + key, now[key], t(name), () => set(key, !now[key]),
+    h('div', { class: 'grow' }, t(name), dim(t(note))));
+  return [
+    label(t('loaderSettings')),
+    h('div', { class: 'list' },
+      toggle('openOnStart', 'openOnStart', 'openOnStartNote'),
+      toggle('loadingScreen', 'loadingScreen', 'loadingScreenNote'),
+      toggle('detailedLoading', 'detailedLoading', 'detailedLoadingNote')),
   ];
 }
 
@@ -1633,7 +1666,8 @@ function start() {
   $('#set-theme').onchange = (e) => { save('theme', e.target.value); shell('theme-' + e.target.value); };
   shell('theme-' + theme);
   $('#set-motion').oninput = (e) => { save('animationMs', animationMs = Number(e.target.value)); render(); };
-  reduced.onchange = render;
+  $('#set-motion').onchange = sendSpeed;
+  reduced.onchange = () => { sendSpeed(); render(); };
   $('#set-effect').value = effect;
   $('#set-effect').onchange = (e) => save('effect', effect = e.target.value);
   $('#set-hide').checked = hideWhilePlaying;

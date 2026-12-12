@@ -165,6 +165,9 @@ final Map<String, Query> queries = {
       ],
       // Its files are in the game folder, whether or not it is what runs.
       'celestine': f.found && CelestineLoader.present(f.gamePath),
+      'loaderSettings': f.found && f.loader == LoaderKind.celestine
+          ? LoaderSettings.read(f.gamePath)
+          : null,
     };
   },
   // Answers once the game is open, or closed when `open` is false. The page's
@@ -177,6 +180,15 @@ final Map<String, Query> queries = {
       ]);
     }
     return null;
+  },
+  // Also while the game runs: Celestine only reads this file.
+  'setLoaderSetting': (c, a) async {
+    final f = await c.facts();
+    if (!f.found || f.loader != LoaderKind.celestine) {
+      throw 'Celestine is not installed.';
+    }
+    LoaderSettings.set(f.gamePath, '${a['key']}', a['value']);
+    return LoaderSettings.read(f.gamePath);
   },
   // What's wrong with the installation; the page has the words for each key.
   'doctor': (c, _) async => [

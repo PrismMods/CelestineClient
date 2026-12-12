@@ -45,6 +45,7 @@
     current: fresh ? null : umm ? (linux ? 'rosetta' : 'native') : celestine ? 'celestine' : 'ml',
     methods: linux ? ['celestine', 'ml', 'rosetta'] : ['celestine', 'ml', 'native', 'rosetta'],
     celestine: celestine || mode === 'idle' || mode === 'fresh',
+    loaderSettings: celestine ? { animationMs: 150, loadingScreen: true, detailedLoading: false, openOnStart: true } : null,
   };
 
   const finding = (key, args, problem = true, fix = true) => ({ key, args, problem, fix });
@@ -200,6 +201,7 @@
     branches: (id, a) => (branches[a.slug] ? reply(id, branches[a.slug]) : fail(id, `${a.slug}: not on modlist.org`)),
     openPath: (id) => reply(id, null),
     doctor: (id) => reply(id, doctor),
+    setLoaderSetting: (id, a) => reply(id, state.loaderSettings = { ...state.loaderSettings, [a.key]: a.value }),
     celestineRelease: (id) => reply(id, false),
     checkUpdate: (id) => reply(id, { current: '3.0.0', latest: '3.0.1', newer: true }),
     migrationPlan: (id, a) => {

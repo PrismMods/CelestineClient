@@ -151,7 +151,7 @@ void main() {
     expect(await fix(), 1);
     expect(await fixOne(env.ctx(facts: facts()), 'docStranded'), 1);
     expect(file('UMMMods/A/Info.json').existsSync(), isTrue);
-    expect(env.sink.toString(), contains('Close ADOFAI first.'));
+    expect(env.sink.toString(), contains('Close ADOFAI before continuing.'));
   });
 
   test('two copies that both load are a problem; a turned-off one beside is not', () {
@@ -176,7 +176,7 @@ void main() {
     final c = env.ctx(facts: env.facts(loader: LoaderKind.umm));
     hangSteam(env);
     expect(await doctor(c, fix: true), 1);
-    expect(env.sink.toString(), contains('Steam got stuck while closing'));
+    expect(env.sink.toString(), contains('Steam did not close properly'));
     expect(await fixOne(c, Msg.docSteamStuck.name), 0);
     expect(SteamConfig.exiting(), SteamExit.stuck);
 
