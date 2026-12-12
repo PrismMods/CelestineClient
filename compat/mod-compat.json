@@ -176,11 +176,16 @@
   "JipperResourcePack": {
    "default": {
     "1.6.0.1": {
-     "checked": 405,
-     "fits": [],
+     "checked": 395,
+     "fits": [
+      [
+       7,
+       11
+      ]
+     ],
      "missing": [],
-     "recommended": null,
-     "scanned": null,
+     "recommended": "26397875",
+     "scanned": "26397875",
      "unchecked": 1,
      "url": "https://github.com/sbrothers7/JipperResourcePack/releases/download/v1.6.0.1/JipperResourcePack.zip"
     }
@@ -225,7 +230,7 @@
   "Quartz": {
    "default": {
     "2.1.1": {
-     "checked": 586,
+     "checked": 587,
      "fits": [
       [
        0,
@@ -241,7 +246,7 @@
    },
    "melon": {
     "2.1.1": {
-     "checked": 586,
+     "checked": 587,
      "fits": [
       [
        0,
@@ -259,7 +264,7 @@
   "Sapphire": {
    "default": {
     "1.0.0-a11": {
-     "checked": 1735,
+     "checked": 1737,
      "fits": [
       [
        6,
@@ -287,7 +292,7 @@
      "missing": [],
      "recommended": "26397875",
      "scanned": "26397875",
-     "unchecked": 15,
+     "unchecked": 17,
      "url": "https://github.com/coyami-ke/TUFHelper/releases/download/v3.2.0/TUFHelper_3.2.0.OSX.zip"
     }
    }

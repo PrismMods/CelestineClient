@@ -26,6 +26,5 @@ DepotDownloader: https://github.com/SteamRE/DepotDownloader/releases (the script
   call it fits 3.4.0 r150 and recommends 26397875.
 - 2026-12-12, AdofaiTweaks 2.9.3 fits 3.4.0 r150 only: 3.3.1 r148 lacks `one game member`, which 3.4.0 added.
   Its release notes say "up to date with v3.4.0".
-- 2026-12-12, JipperResourcePack 1.6.0.1 shows as fitting none, which is wrong: it ships one
-  `VersionSafe.R<release>.dll` per game release and the scan reads them all together. With only R149 it fits 3.4.0 r150.
-  FINAL shows no advice for it. An override (`"game": {"recommended": "<buildid>"}` in mods.json) would give it one.
+- 2026-12-12, JipperResourcePack 1.6.0.1 fits 3.4.0 r150. It ships one `VersionSafe.R<release>.dll` per game release; the
+  scan checks each build with the one the mod would load there (the highest not above the game's release).
