@@ -165,6 +165,18 @@ void main() {
     expect(ml['current'], 'ml');
   });
 
+  test("setLoaderSetting saves one of Celestine's settings; state shows them", () async {
+    final f = env.facts(loader: LoaderKind.celestine);
+    expect((await ask('state', facts: f))['data']['loaderSettings'], LoaderSettings.defaults);
+    final r = await ask('setLoaderSetting', facts: f, args: {'key': 'animationMs', 'value': 75});
+    expect(r['data'], {...LoaderSettings.defaults, 'animationMs': 75});
+    expect((await ask('state', facts: f))['data']['loaderSettings'], r['data']);
+    expect((await ask('setLoaderSetting', facts: f, args: {'key': 'nope', 'value': 1}))['ok'], false);
+    final ml = env.facts(loader: LoaderKind.melonLoader);
+    expect((await ask('state', facts: ml))['data']['loaderSettings'], null);
+    expect((await ask('setLoaderSetting', facts: ml, args: {'key': 'animationMs', 'value': 0}))['ok'], false);
+  });
+
   test('catalog marks modlist mods', () async {
     final r = await ask(
       'catalog',

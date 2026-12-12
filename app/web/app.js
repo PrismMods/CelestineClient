@@ -389,17 +389,20 @@ function draw() {
 // compares what is on the page with the last draw and moves only what changed; a redraw meanwhile carries a move on.
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
+// [ms] at the animation speed set on the Loader tab, which Celestine's menu follows too; 0: no motion.
+const pace = (ms) => (still.matches ? 0 : Math.round(ms * (S.state?.loaderSettings?.animationMs ?? 150) / 150));
 const OUT = 'cubic-bezier(.33, 1, .68, 1)';
 const REST = { opacity: 1, transform: 'none' };
 const last = {}; // key: the value the last draw showed, and the move its change started
 
 // Moves [el] when [value] isn't what the last draw showed for [key]. [frames] gets the old value; null: no move.
-function change(key, value, el, ms, frames, easing = OUT) {
+function change(key, value, el, length, frames, easing = OUT) {
+  const ms = pace(length);
   const now = performance.now();
   const was = last[key];
   if (!was || was.value !== value) last[key] = { value, at: now, frames: was ? frames(was.value) : null };
   const { at, frames: f } = last[key];
-  if (el && f && !still.matches && now - at < ms) el.animate(f, { duration: ms, easing }).currentTime = now - at;
+  if (el && f && now - at < ms) el.animate(f, { duration: ms, easing }).currentTime = now - at;
 }
 
 const depth = () => ['home', 'browse', 'installed', 'loader'].indexOf(S.tab)
@@ -413,7 +416,7 @@ function motion() {
 
   // A switch's dot fills or empties. Two copies of a mod share a name, so count them.
   const seen = {};
-  for (const row of document.querySelectorAll('#installed [role="switch"]')) {
+  for (const row of document.querySelectorAll('[role="switch"]')) {
     const name = row.getAttribute('aria-label');
     const n = seen[name] = (seen[name] ?? 0) + 1;
     const on = { backgroundColor: 'var(--acc-fill)', borderColor: 'var(--acc-fill)' };
@@ -426,12 +429,12 @@ function motion() {
   const card = $('.card');
   change('card', card && S.card, card, 150,
     () => card && [{ opacity: 0, transform: `translateY(${card.dataset.up ? 6 : -6}px)` }, REST]);
-  if (!card && openCard?.tab === S.tab && !still.matches) {
+  if (!card && openCard?.tab === S.tab && pace(150)) {
     const { el } = openCard;
     el.inert = true;
     $(`#${S.tab} .list`)?.append(el);
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: OUT, fill: 'forwards' });
-    setTimeout(() => el.remove(), 150);
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pace(150), easing: OUT, fill: 'forwards' });
+    setTimeout(() => el.remove(), pace(150));
   }
   openCard = card && { el: card, tab: S.tab };
 
@@ -454,20 +457,20 @@ function show(el, on) {
     clearTimeout(closing.get(el));
     for (const a of el.getAnimations({ subtree: true })) a.cancel();
     el.hidden = el.inert = false;
-    if (still.matches) return;
-    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: OUT });
+    if (!pace(220)) return;
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: pace(220), easing: OUT });
     // Once the dialog is filled in.
-    queueMicrotask(() => dialog()?.animate([{ transform: low }, { transform: 'none' }], { duration: 220, easing: OUT }));
+    queueMicrotask(() => dialog()?.animate([{ transform: low }, { transform: 'none' }], { duration: pace(220), easing: OUT }));
   } else if (!el.hidden && !el.inert) {
     el.inert = true;
-    if (still.matches) { el.hidden = true; return; }
-    const end = { duration: 160, easing: OUT, fill: 'forwards' };
+    if (!pace(160)) { el.hidden = true; return; }
+    const end = { duration: pace(160), easing: OUT, fill: 'forwards' };
     dialog()?.animate([{ transform: 'none' }, { transform: low }], end);
     el.animate([{ opacity: 1 }, { opacity: 0 }], end);
     closing.set(el, setTimeout(() => {
       el.hidden = true;
       for (const a of el.getAnimations({ subtree: true })) a.cancel();
-    }, 160));
+    }, pace(160)));
   }
 }
 
@@ -926,7 +929,7 @@ function drawLoader() {
   if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
   if (!s.found) return fill(el, notFound(s));
   if (S.preview) return fill(el, previewPanel(S.preview));
-  fill(el, s.loader === 'none' ? firstRun(s) : currentLoader(s), checkup(s), gameBox(s), switchLoader(s), goodToKnow());
+  fill(el, s.loader === 'none' ? firstRun(s) : currentLoader(s), checkup(s), loaderSettings(s), gameBox(s), switchLoader(s), goodToKnow());
 }
 
 // What 7th Beat Games' modding rules ask mod tools to tell players.
@@ -989,6 +992,31 @@ function checkup(s) {
       ? h('div', { class: 'box dim' }, t('checkupClean'))
       : h('div', { class: 'findings' }, S.doctor.map((x) =>
         h('div', { class: 'box row' }, h('span', { class: 'grow' }, t(x.key, x.args)), remedy(x)))),
+  ];
+}
+
+// Celestine's settings that are the client's to set (LoaderSettings in core/). Saved at once, also while ADOFAI runs.
+const SPEEDS = { 0: 'speedOff', 75: 'speedFast', 150: 'speedNormal', 300: 'speedSlow' };
+function loaderSettings(s) {
+  const now = s.loaderSettings;
+  if (!now) return null;
+  const set = (key, value) => request('setLoaderSetting', { key, value }).then((r) => {
+    if (r.ok) S.state = { ...S.state, loaderSettings: r.data };
+    else S.notice = r.error;
+    render();
+  });
+  const toggle = (key, name, note) => switchRow('setting:' + key, now[key], t(name), () => set(key, !now[key]),
+    h('div', { class: 'grow' }, t(name), dim(t(note))));
+  return [
+    label(t('loaderSettings')),
+    h('div', { class: 'list' },
+      toggle('openOnStart', 'openOnStart', 'openOnStartNote'),
+      toggle('detailedLoading', 'detailedLoading', 'detailedLoadingNote'),
+      h('div', { class: 'row' },
+        h('label', { class: 'grow', for: 'animation-speed' }, t('animationSpeed'), dim(t('animationSpeedNote'))),
+        h('select', { id: 'animation-speed', onchange: (ev) => set('animationMs', Number(ev.target.value)) },
+          Object.entries(SPEEDS).map(([ms, key]) =>
+            h('option', { value: ms, selected: Number(ms) === now.animationMs }, t(key)))))),
   ];
 }
 
@@ -1275,8 +1303,8 @@ function start() {
   // What a foldout holds fades in as it opens.
   document.addEventListener('click', (ev) => {
     const d = ev.target.closest('summary')?.parentElement;
-    if (d && !still.matches) requestAnimationFrame(() => {
-      if (d.open) for (const el of [...d.children].slice(1)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: OUT });
+    if (d && pace(150)) requestAnimationFrame(() => {
+      if (d.open) for (const el of [...d.children].slice(1)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: pace(150), easing: OUT });
     });
   });
   addEventListener('focus', refresh); // the game may have started or closed
