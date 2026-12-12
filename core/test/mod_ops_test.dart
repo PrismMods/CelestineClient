@@ -44,11 +44,11 @@ void main() {
     root.deleteSync(recursive: true);
   });
 
-  ModTarget target({bool isV2 = false, bool melon = false, bool celestine = false, String platform = 'macos'}) =>
+  ModTarget target({bool isV2 = false, bool melon = false, bool celestine = false, String platform = 'macos', String? gameVersion = '3.4.0'}) =>
       ModTarget(
           gameRoot: game,
           isV2: isV2,
-          gameVersion: '3.4.0',
+          gameVersion: gameVersion,
           melon: melon,
           celestine: celestine,
           platform: platform);
@@ -129,6 +129,105 @@ void main() {
               contains('no direct download on TUF'))));
     });
 
+    group('a modlist.org file per game version', () {
+      CatalogEntry listed(List<Map<String, String?>> files) => Catalog.merge([], [
+            ModlistMod.fromJson({
+              'slug': 'm',
+              'name': 'M',
+              'latestVersion': {'version': '1', 'files': files},
+            }),
+          ]).find('m')!;
+      // The gameVersion the download asks for.
+      Future<String?> asked(CatalogEntry e, ModTarget t, [ModlistBranch? branch]) async {
+        await ModOps.install(e, t, branch: branch);
+        return requested.last.queryParameters['gameVersion'];
+      }
+
+      // As modlist.org lists it (2026-12-13).
+      final iridium = listed([
+        {'gameVersion': '2.9.5-2.9.8'},
+        {'gameVersion': '>=3.1.0'},
+      ]);
+
+      test("Iridium's listing gives each game its own file", () async {
+        expect(await asked(iridium, target()), '>=3.1.0');
+        expect(await asked(iridium, target(isV2: true, gameVersion: '2.9.8')), '2.9.5-2.9.8');
+      });
+
+      test("a branch goes by its own files' labels", () async {
+        final beta = ModlistBranch.fromJson({
+          '_id': 'b1',
+          'name': 'beta',
+          'latestVersion': {
+            'version': '1-beta3',
+            'files': [
+              {'gameVersion': '2.9.5-2.9.8'},
+              {'gameVersion': '3.1.0-3.4.0'},
+            ],
+          },
+        });
+        expect(await asked(iridium, target(), beta), '3.1.0-3.4.0');
+      });
+
+      for (final (label, covered, not) in [
+        ('2.9.5-2.9.8', ['2.9.5', '2.9.7', '2.9.8'], ['2.9.4', '2.9.10', '3.4.0']),
+        ('>=3.1.0', ['3.1.0', '3.4.0', '3.10.0', '4.0.0'], ['3.0.9', '2.9.8']),
+        ('2.9.8+', ['2.9.8', '3.4.0'], ['2.9.7']),
+        ('3.3.1-3.4.x', ['3.3.1', '3.4.0', '3.4.12'], ['3.3.0', '3.5.0']),
+        ('3.4.0', ['3.4.0'], ['3.4.1', '3.3.0']),
+        ('2.9.5-2.9.8, 3.1.0-3.4.0', ['2.9.6', '3.4.0'], ['3.0.0', '3.4.1']),
+        ('any', [], ['3.4.0']),
+      ]) {
+        test('label $label', () async {
+          final e = listed([
+            {'gameVersion': '1.0.0'},
+            {'gameVersion': label},
+          ]);
+          for (final v in covered) {
+            expect(await asked(e, target(gameVersion: v)), label, reason: v);
+          }
+          // No file for this game: the version itself, as without labels.
+          for (final v in not) {
+            expect(await asked(e, target(gameVersion: v)), v, reason: v);
+          }
+        });
+      }
+
+      test('the label starting nearest the installed version wins', () async {
+        for (final labels in [
+          ['2.9.8+', '>=3.1.0'],
+          ['>=3.1.0', '2.9.8+'],
+        ]) {
+          final e = listed([for (final l in labels) {'gameVersion': l}]);
+          expect(await asked(e, target()), '>=3.1.0');
+          expect(await asked(e, target(gameVersion: '3.0.0')), '2.9.8+');
+        }
+      });
+
+      test("another loader's or platform's file doesn't count", () async {
+        final e = listed([
+          {'loader': 'melonloader', 'gameVersion': '3.4.0'},
+          {'loader': 'umm', 'platform': 'windows', 'gameVersion': '3.3.0-3.4.0'},
+          {'loader': 'umm', 'platform': 'macos', 'gameVersion': '>=3.1.0'},
+        ]);
+        expect(await asked(e, target()), '>=3.1.0');
+        expect(await asked(e, target(melon: true)), '3.4.0');
+        expect(await asked(e, target(platform: 'linux', gameVersion: '3.3.5')), '3.3.5');
+      });
+
+      // Linux tells only the major version.
+      test('an unknown installed version goes by the major one', () async {
+        expect(await asked(iridium, target(gameVersion: null)), '>=3.1.0');
+        expect(await asked(iridium, target(isV2: true, gameVersion: null)), '2.9.5-2.9.8');
+      });
+
+      test('without labels nothing changes', () async {
+        final e = listed([{'loader': 'umm'}]);
+        expect(await asked(e, target()), '3.4.0');
+        expect(await asked(e, target(gameVersion: null)), isNull);
+      });
+    });
+
     group('TUF links', () {
       // [platform]: the latest release's platformDownloadUrls; [assets]: the
       // GitHub release's file names, served from [host].
@@ -181,6 +280,18 @@ void main() {
         requested.clear();
         await ModOps.install(page, target(platform: 'linux'));
         expect(requested.last.toString(), '$dl/TP-linux.zip');
+      });
+
+      // Iridium's release on TUF: one zip per major game version.
+      test("a release's zip for the installed major version wins", () async {
+        const files = ['Iridium_2.1.1+adofai_v2.zip', 'Iridium_2.1.1+adofai_v3.zip'];
+        for (final assets in [files, files.reversed.toList()]) {
+          serveTuf(assets: assets);
+          await ModOps.install(page, target());
+          expect(requested.last.pathSegments.last, 'Iridium_2.1.1+adofai_v3.zip');
+          await ModOps.install(page, target(isV2: true, gameVersion: '2.9.8'));
+          expect(requested.last.pathSegments.last, 'Iridium_2.1.1+adofai_v2.zip');
+        }
       });
 
       test('a release asset outside github.com is refused', () {

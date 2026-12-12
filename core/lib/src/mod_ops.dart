@@ -233,17 +233,17 @@ class ModOps {
     }
     final url = _source(e, t, branch, version).url;
     return ModDownloader.download(
-        e.tufOnly == null ? url : await _tufFile(e.tufOnly!, t.platform),
+        e.tufOnly == null ? url : await _tufFile(e.tufOnly!, t),
         onProgress: onProgress);
   }
 
   /// The file to fetch for TUF mod [m]: its latest release's link for
-  /// [platform] when it has one, else the listed link, with a GitHub release
-  /// page swapped for its .zip.
-  static Future<String> _tufFile(TufMod m, String platform) async {
+  /// [t]'s platform when it has one, else the listed link, with a GitHub
+  /// release page swapped for its .zip.
+  static Future<String> _tufFile(TufMod m, ModTarget t) async {
     var url = m.downloadUrl!;
     try {
-      final mine = await TufClient.platformUrl(m.slug, platform);
+      final mine = await TufClient.platformUrl(m.slug, t.platform);
       if (TufMod.fetchable(mine)) url = mine!;
     } on Exception {
       // The listed link still works.
@@ -265,7 +265,7 @@ class ModOps {
         _ => "Couldn't read ${m.name}'s GitHub release: $x.",
       });
     }
-    final zip = TufClient.pickZip(r.assets.keys, platform);
+    final zip = TufClient.pickZip(r.assets.keys, t.platform, isV2: t.isV2);
     if (zip == null) throw ModOpsException("No .zip in ${m.name}'s GitHub release");
     // GitHub serves release files from github.com; take nothing else.
     final file = Uri.tryParse(r.assets[zip]!);
@@ -335,7 +335,10 @@ class ModOps {
       url: ModlistClient.downloadUri(e.slug,
               loader: loader,
               platform: t.platform,
-              gameVersion: t.gameVersion,
+              gameVersion: ModlistFile.labelFor(branch?.files ?? theirs.files,
+                      t.gameVersion ?? (t.isV2 ? '2' : '3'),
+                      loader: loader, platform: t.platform) ??
+                  t.gameVersion,
               branch: branch?.id)
           .toString(),
       modsDir: modsDir,

@@ -218,12 +218,22 @@ void main() {
 
   test('TufClient.pickZip prefers this platform, else the first zip', () {
     const several = ['A-Windows.zip', 'A-macOS.zip', 'A-linux.zip', 'notes.txt'];
-    expect(TufClient.pickZip(several, 'macos'), 'A-macOS.zip');
-    expect(TufClient.pickZip(several, 'linux'), 'A-linux.zip');
-    expect(TufClient.pickZip(['A-osx.zip', 'A-win.zip'], 'macos'), 'A-osx.zip');
-    expect(TufClient.pickZip(['A-win.zip', 'A-any.zip'], 'linux'), 'A-win.zip');
-    expect(TufClient.pickZip(['README.md', 'Only.ZIP'], 'macos'), 'Only.ZIP');
-    expect(TufClient.pickZip(['A.dll'], 'macos'), isNull);
+    expect(TufClient.pickZip(several, 'macos', isV2: false), 'A-macOS.zip');
+    expect(TufClient.pickZip(several, 'linux', isV2: false), 'A-linux.zip');
+    expect(TufClient.pickZip(['A-osx.zip', 'A-win.zip'], 'macos', isV2: false), 'A-osx.zip');
+    expect(TufClient.pickZip(['A-win.zip', 'A-any.zip'], 'linux', isV2: false), 'A-win.zip');
+    expect(TufClient.pickZip(['README.md', 'Only.ZIP'], 'macos', isV2: false), 'Only.ZIP');
+    expect(TufClient.pickZip(['A.dll'], 'macos', isV2: false), isNull);
+  });
+
+  test("TufClient.pickZip prefers the installed major version, then this platform", () {
+    String? pick(List<String> names, {required bool isV2}) =>
+        TufClient.pickZip(names, 'macos', isV2: isV2);
+    const each = ['A_v2-win.zip', 'A_v2-mac.zip', 'A_V3-win.zip', 'A_V3-mac.zip'];
+    expect(pick(each, isV2: true), 'A_v2-mac.zip');
+    expect(pick(each, isV2: false), 'A_V3-mac.zip');
+    // The mod's own version isn't the game's.
+    expect(pick(['A-win.zip', 'A-v3.1.zip', 'A-v30.zip', 'A-mac.zip'], isV2: false), 'A-mac.zip');
   });
 
   test('TufMod.releasePage reads a GitHub release page link', () {
