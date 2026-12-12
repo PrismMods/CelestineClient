@@ -156,6 +156,13 @@
     ],
   };
 
+  // GitHub releases, newest first.
+  const versions = {
+    quartz: [{ tag: 'v2.1.1', version: '2.1.1' }, { tag: 'v2.1.0', version: '2.1.0' }, { tag: 'v2.0.3', version: '2.0.3' }],
+    sapphire: [{ tag: 'v1.0.0-a11', version: '1.0.0-a11', beta: true }, { tag: 'v1.0.0-a10', version: '1.0.0-a10', beta: true }],
+    xperfect: [{ tag: '3.0.0', version: '3.0.0' }, { tag: '2.4.0', version: '2.4.0' }, { tag: '1.3.1', version: '1.3.1' }],
+  };
+
   const out = (msg, delay) => setTimeout(() => window.amm.receive({ v: 1, ...msg }), delay);
   const reply = (id, data) => out({ id, ok: true, data }, 20 + Math.random() * 200);
   const fail = (id, error) => out({ id, ok: false, error }, 20 + Math.random() * 200);
@@ -170,6 +177,7 @@
     history: (id) => (state.found ? reply(id, history) : notFound(id)),
     failed: (id) => (state.found ? reply(id, fresh ? { problems: [], sources: [], umm: null } : failed) : notFound(id)),
     pending: (id) => (state.found ? reply(id, pending) : notFound(id)),
+    versions: (id, a) => reply(id, versions[a.slug] ?? []),
     branches: (id, a) => (branches[a.slug] ? reply(id, branches[a.slug]) : fail(id, `${a.slug}: not on modlist.org`)),
     openPath: (id) => reply(id, null),
     doctor: (id) => reply(id, doctor),
@@ -264,7 +272,8 @@
           break;
         }
         const e = catalog.entries.find((x) => x.slug === a.slug);
-        const version = a.branch ? branches[a.slug].find((b) => b.name === a.branch).version : e.version;
+        const version = a.branch ? branches[a.slug].find((b) => b.name === a.branch).version
+          : a.version ? versions[a.slug].find((v) => v.tag === a.version).version : e.version;
         log('ok', `${a.slug} ${version}`);
         after = () => {
           // A reinstall (another build) replaces the row.

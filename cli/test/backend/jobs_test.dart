@@ -11,6 +11,38 @@ import 'package:test/test.dart';
 
 import '../helpers.dart';
 
+const _gh = Mod(
+  id: 'Gh',
+  slug: 'gh',
+  url: 'https://x/gh.zip',
+  version: '2.0',
+  repo: 'o/gh',
+  asset: r'^gh-.*\.zip$',
+);
+final _releases = jsonEncode([
+  {
+    'tag_name': 'v2.0',
+    'assets': [
+      {
+        'name': 'gh-2.0.zip',
+        'browser_download_url':
+            'https://github.com/o/gh/releases/download/v2.0/gh-2.0.zip',
+      },
+    ],
+  },
+  {
+    'tag_name': 'v1.0',
+    'prerelease': true,
+    'assets': [
+      {
+        'name': 'gh-1.0.zip',
+        'browser_download_url':
+            'https://github.com/o/gh/releases/download/v1.0/gh-1.0.zip',
+      },
+    ],
+  },
+]);
+
 void main() {
   late TestEnv env;
   late String game;
@@ -68,6 +100,30 @@ void main() {
     );
     expect(AmmRecord.load(game).mods.keys, ['main']);
     expect(Directory('$game/Mods/main').existsSync(), isTrue);
+  });
+
+  test('modInstall with a version installs and records that release', () async {
+    final got = <Uri>[];
+    httpClient = MockClient((req) async {
+      got.add(req.url);
+      if (req.url.host == 'api.github.com') {
+        return http.Response(_releases, 200);
+      }
+      final a = Archive()
+        ..addFile(ArchiveFile.string('gh/Info.json', '{"Id":"gh"}'))
+        ..addFile(ArchiveFile.string('gh/M.dll', 'a'));
+      return http.Response.bytes(ZipEncoder().encodeBytes(a), 200);
+    });
+    final o = await run('modInstall', {
+      'slug': 'gh',
+      'version': 'v1.0',
+    }, catalog: Catalog.merge([_gh], []));
+    expect(
+      o.last,
+      allOf(containsPair('event', 'done'), containsPair('code', 0)),
+    );
+    expect(got.last.path, '/o/gh/releases/download/v1.0/gh-1.0.zip');
+    expect(AmmRecord.load(game).mods['gh']!.version, '1.0');
   });
 
   test('loaderInstall events carry key installing', () async {

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { handle } from './worker.js';
+import { handle, releases } from './worker.js';
 
 const ok = { limit: async () => ({ success: true }) };
-const env = (o = {}) => ({ LIMITER: ok, DISCORD_WEBHOOK: 'https://discord.test/hook', ...o });
+const env = (o = {}) => ({ LIMITER: ok, DISCORD_WEBHOOKS: 'https://discord.test/hook', ...o });
 const goodBody = {
   meta: { final: '1.0', os: 'macos', osVersion: '14', game: { version: '2.9' }, loader: 'bepinex',
     mods: [1, 2, 3], note: 'hi @everyone', discord: 'bob' },
@@ -134,4 +134,70 @@ test('attachment falls back to the gzip over the file limit', async () => {
 test('405 carries Allow: POST', async () => {
   const r = await handle(new Request('https://x.test/report'), env());
   assert.equal(r.headers.get('allow'), 'POST');
+});
+
+test('posts to every webhook; one taking it is enough', async () => {
+  const calls = [];
+  const f = async (url) => { calls.push(url); return new Response(null, { status: url.endsWith('a') ? 500 : 204 }); };
+  const r = await handle(post(gz(goodBody)), env({ DISCORD_WEBHOOKS: 'https://d.test/a, https://d.test/b \n' }), f);
+  assert.equal(r.status, 200);
+  assert.deepEqual(calls, ['https://d.test/a', 'https://d.test/b']);
+  const none = await handle(post(gz(goodBody)), env({ DISCORD_WEBHOOKS: 'https://d.test/a' }), f);
+  assert.equal(none.status, 502);
+});
+
+// ---- releases ----
+
+const MODS = 'https://raw.test/mods.json';
+const renv = { MODS_JSON: MODS, GITHUB_TOKEN: 'tok' };
+const memCache = () => {
+  const m = new Map();
+  return { match: async (k) => m.get(k)?.clone(), put: async (k, r) => { m.set(k, r); } };
+};
+const gh = (status = 200) => {
+  const calls = [];
+  const f = async (url, init) => {
+    calls.push({ url, init });
+    if (url === MODS) return Response.json({ mods: [{ repo: 'Owner/Mod' }, { repo: 'a/b', repoMelon: 'c/melon' }, { id: 'none' }] });
+    return new Response(status === 200 ? '[{"tag_name":"v1"}]' : 'nope', { status });
+  };
+  return { f, calls };
+};
+const get = (path) => new Request(`https://x.test${path}`);
+
+test('releases: only repos named in mods.json, nothing asked of GitHub otherwise', async () => {
+  const { f, calls } = gh();
+  for (const p of ['/releases/evil/repo', '/releases/owner', '/releases/../x/y', '/elsewhere']) {
+    assert.equal((await releases(get(p), renv, f, memCache())).status, 404, p);
+  }
+  assert.ok(calls.every((c) => c.url === MODS));
+});
+
+test("releases: passes GitHub's list through, asked with the token", async () => {
+  const { f, calls } = gh();
+  const r = await releases(get('/releases/owner/mod'), renv, f, memCache());
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), [{ tag_name: 'v1' }]);
+  const c = calls.find((x) => x.url.startsWith('https://api.github.com/'));
+  assert.equal(c.url, 'https://api.github.com/repos/owner/mod/releases?per_page=30');
+  assert.equal(c.init.headers.authorization, 'Bearer tok');
+  assert.equal((await releases(get('/releases/c/melon'), renv, f, memCache())).status, 200);
+});
+
+test('releases: an answer is kept, a failure is not', async () => {
+  const cache = memCache();
+  const { f, calls } = gh();
+  await releases(get('/releases/owner/mod'), renv, f, cache);
+  await releases(get('/releases/owner/mod'), renv, f, cache);
+  assert.equal(calls.length, 2); // mods.json once, GitHub once
+  const bad = gh(403);
+  const c2 = memCache();
+  assert.equal((await releases(get('/releases/owner/mod'), renv, bad.f, c2)).status, 502);
+  await releases(get('/releases/owner/mod'), renv, bad.f, c2);
+  assert.equal(bad.calls.filter((x) => x.url !== MODS).length, 2);
+});
+
+test('releases: 502 when mods.json cannot be read', async () => {
+  const f = async () => new Response('x', { status: 500 });
+  assert.equal((await releases(get('/releases/owner/mod'), renv, f, memCache())).status, 502);
 });

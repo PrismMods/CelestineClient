@@ -200,10 +200,13 @@ void main() {
     expect(got.bodyBytes.take(2), [0x1f, 0x8b]);
   });
 
+  test('the build sends to the Celestine Worker', () {
+    expect(reportEndpoint, 'https://celestine.preluminance.workers.dev/report');
+  });
+
   test('empty endpoint is notSetUp', () async {
-    expect(reportEndpoint, '');
     try {
-      await Report.send(Report({}, {}));
+      await Report.send(Report({}, {}), endpoint: '');
       fail('should throw');
     } on ReportException catch (e) {
       expect(e.failure, ReportFailure.notSetUp);

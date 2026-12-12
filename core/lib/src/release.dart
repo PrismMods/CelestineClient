@@ -33,10 +33,24 @@ class GithubRelease {
           host: 'api.github.com',
           pathSegments: ['repos', owner, name, 'releases', 'tags', tag]));
 
+  /// Where [all] asks first (see [releasesProxy]); tests swap it.
+  static String proxy = releasesProxy;
+
   /// The 30 newest published releases of [slug] (`owner/name`), newest
-  /// first, drafts left out. Throws on any network or decode failure.
+  /// first, drafts left out: from [proxy], or GitHub's API when it has none
+  /// or fails. Throws on any network or decode failure.
   static Future<List<GithubRelease>> all(String slug) async {
-    final uri = Uri.parse('https://api.github.com/repos/$slug/releases?per_page=30');
+    if (proxy.isNotEmpty) {
+      try {
+        return await _list(Uri.parse('$proxy/$slug'));
+      } on Exception {
+        // GitHub may still answer.
+      }
+    }
+    return _list(Uri.parse('https://api.github.com/repos/$slug/releases?per_page=30'));
+  }
+
+  static Future<List<GithubRelease>> _list(Uri uri) async {
     final j = await _json(uri);
     if (j is! List) throw FormatException('Not a list of GitHub releases', uri);
     return [

@@ -95,13 +95,83 @@ export async function handle(request, env, fetchImpl = fetch, limits = {}) {
     form.set('files[0]', new Blob([json], { type: 'application/json' }), `report-${id}.json`);
   }
 
-  try {
-    const r = await fetchImpl(env.DISCORD_WEBHOOK, { method: 'POST', body: form });
-    if (!r.ok) return reply(502);
-  } catch {
-    return reply(502);
+  // Every channel gets it; one taking it is enough.
+  const hooks = (env.DISCORD_WEBHOOKS ?? '').split(/[\s,]+/).filter(Boolean);
+  let sent = false;
+  for (const [i, url] of hooks.entries()) {
+    try {
+      const r = await fetchImpl(url, { method: 'POST', body: form });
+      sent = r.ok || sent;
+      // Discord's own reason, for `wrangler tail`; never the webhook URL.
+      if (!r.ok) console.error(`webhook ${i + 1}: HTTP ${r.status} ${(await r.text()).slice(0, 300)}`);
+    } catch (e) {
+      console.error(`webhook ${i + 1}: ${e}`); // the next channel may still take it
+    }
   }
-  return reply(200, { id });
+  return sent ? reply(200, { id }) : reply(502);
 }
 
-export default { fetch: (r, env) => handle(r, env) };
+// ---- GET /releases/<owner>/<repo>: a mod's GitHub releases, for the app's
+// version picker. Asked with a token and kept an hour, so users never meet
+// GitHub's 60-an-hour limit; only repos mods.json names, so it is no open proxy.
+
+const HOUR = 3600;
+const RELEASES = /^\/releases\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/;
+
+// The cached answer for [key], else [make]'s, kept only when it is a 200.
+async function cached(cache, key, make) {
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const r = await make();
+  if (r.status === 200) await cache.put(key, r.clone());
+  return r;
+}
+
+const keep = (body) =>
+  new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': `max-age=${HOUR}` } });
+
+// The repos mods.json names (lowercase), or null when it can't be read.
+async function listed(env, fetchImpl, cache) {
+  try {
+    const r = await cached(cache, env.MODS_JSON, async () => {
+      const m = await fetchImpl(env.MODS_JSON);
+      return m.ok ? keep(await m.text()) : reply(502);
+    });
+    if (r.status !== 200) return null;
+    const { mods } = await r.json();
+    return new Set(mods.flatMap((m) => [m.repo, m.repoMelon]).filter((s) => typeof s === 'string')
+      .map((s) => s.toLowerCase()));
+  } catch {
+    return null;
+  }
+}
+
+export async function releases(request, env, fetchImpl = fetch, cache = caches.default) {
+  const m = RELEASES.exec(new URL(request.url).pathname);
+  if (!m || m[1].startsWith('.') || m[2].startsWith('.')) return reply(404);
+  const repo = `${m[1]}/${m[2]}`.toLowerCase();
+  const repos = await listed(env, fetchImpl, cache);
+  if (!repos) return reply(502);
+  if (!repos.has(repo)) return reply(404);
+  // ponytail: no rate limit here; the hour's cache means a flood costs GitHub nothing.
+  return cached(cache, `https://releases.celestine/${repo}`, async () => {
+    try {
+      const g = await fetchImpl(`https://api.github.com/repos/${repo}/releases?per_page=30`, {
+        headers: {
+          accept: 'application/vnd.github+json',
+          authorization: `Bearer ${env.GITHUB_TOKEN}`,
+          'user-agent': 'celestine-worker',
+        },
+      });
+      return g.ok ? keep(await g.text()) : reply(502);
+    } catch {
+      return reply(502);
+    }
+  });
+}
+
+export default {
+  fetch: (r, env) => (r.method === 'GET' && new URL(r.url).pathname.startsWith('/releases/')
+    ? releases(r, env)
+    : handle(r, env)),
+};

@@ -42,6 +42,7 @@ const S = {
   category: null,
   card: null, // the slug whose card is open
   branches: {}, // slug -> 'loading' | [{name, beta, version}]
+  versions: {}, // slug -> 'loading' | [{tag, version, beta}], a mod's GitHub releases
   build: {}, // slug -> the branch picked on its row
   historyOpen: false, // Recent changes on Installed
   report: null, // {status: idle | sent | failed | saved, id, error, path}
@@ -168,6 +169,9 @@ function refresh() {
     request(op).then((r) => {
       S[key] = r.ok ? r.data : fallback;
       if (op === 'installed') S.installedError = r.ok ? null : r.error;
+      if (op === 'installed' && r.ok) {
+        for (const m of r.data.on) if (m.slug && m.recorded && !(m.slug in S.versions)) loadVersions(m.slug);
+      }
       render();
     });
   }
@@ -186,6 +190,15 @@ function loadCatalog() {
     } else {
       S.catalogError = r.error;
     }
+    render();
+  });
+}
+
+// Once per mod and session (the Celestine Worker keeps the lists an hour).
+function loadVersions(slug) {
+  S.versions[slug] = 'loading';
+  request('versions', { slug }).then((r) => {
+    S.versions[slug] = r.ok ? r.data : [];
     render();
   });
 }
@@ -824,10 +837,27 @@ function onRow(m) {
     slot(key,
       // Picking another build reinstalls the mod from it (undoable below);
       // only a mod Celestine Client installed, or an unrecorded copy would stay beside it.
-      m.slug && m.recorded && buildPicker(m.slug, m.branch ?? '', (v) =>
-        runJob('modInstall', v ? { slug: m.slug, branch: v } : { slug: m.slug }, key)),
+      m.slug && m.recorded && (buildPicker(m.slug, m.branch ?? '', (v) =>
+        runJob('modInstall', v ? { slug: m.slug, branch: v } : { slug: m.slug }, key)) ?? versionPicker(m, key)),
       m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
       btn(t('remove'), remove)));
+}
+
+// Another release of [m] from its GitHub repo; picking one reinstalls the
+// mod from it, undoable under Recent changes.
+function versionPicker(m, key) {
+  const v = S.versions[m.slug];
+  if (!Array.isArray(v) || v.length < 2) return null;
+  const listed = v.some((x) => x.version === m.version);
+  return h('select', {
+    class: 'build',
+    title: t('changeVersion'),
+    disabled: busy(),
+    onchange: (ev) => runJob('modInstall', { slug: m.slug, version: ev.target.value }, key),
+  },
+  !listed && h('option', { value: '', selected: true, disabled: true }, m.version ?? '?'),
+  v.map((x) => h('option', { value: x.tag, selected: x.version === m.version },
+    x.beta ? `${x.version} (beta)` : x.version)));
 }
 
 // ---- Loader ----

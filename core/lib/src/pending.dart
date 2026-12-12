@@ -116,8 +116,11 @@ class PendingOp {
   final bool beta;
   final String? branch;
 
+  /// The release tag to install, in place of the newest (see [ModOps.versions]).
+  final String? version;
+
   const PendingOp(this.command, this.args,
-      {this.keep = false, this.beta = false, this.branch});
+      {this.keep = false, this.beta = false, this.branch, this.version});
 
   factory PendingOp.fromJson(Map<String, dynamic> j) => PendingOp(
         j['command'] as String,
@@ -125,6 +128,7 @@ class PendingOp {
         keep: j['keep'] as bool? ?? false,
         beta: j['beta'] as bool? ?? false,
         branch: j['branch'] as String?,
+        version: j['version'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -133,6 +137,7 @@ class PendingOp {
         if (keep) 'keep': true,
         if (beta) 'beta': true,
         'branch': ?branch,
+        'version': ?version,
       };
 
   @override
@@ -142,6 +147,7 @@ class PendingOp {
         if (keep) '(keep)',
         if (beta) '(beta)',
         if (branch != null) '(branch $branch)',
+        if (version != null) '($version)',
       ].join(' ');
 }
 

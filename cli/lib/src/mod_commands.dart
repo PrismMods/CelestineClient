@@ -197,17 +197,45 @@ Future<ModlistBranch?> _branch(Ctx c, String slug, String? want) async {
   return b;
 }
 
+/// The release of [e] tagged [tag]. Null after printing why when there is
+/// none or the releases can't be fetched.
+Future<ModVersion?> _version(
+  Ctx c,
+  CatalogEntry e,
+  ModTarget t,
+  String tag,
+) async {
+  final List<ModVersion> all;
+  try {
+    all = await ModOps.versions(e, t);
+  } on Exception catch (x) {
+    c.out.log(LogLevel.error, "${e.slug}: couldn't fetch its releases: $x");
+    return null;
+  }
+  final v = all.where((v) => v.tag == tag).firstOrNull;
+  if (v == null) c.out.log(LogLevel.error, '${e.slug} has no release $tag.');
+  return v;
+}
+
 /// `cmm install --mod <slug>... [--beta|--branch <name>]` (`cmm mi`). The
-/// branch applies to the mods asked for, not to their dependencies.
+/// branch, or the GUI's release [version] (a tag), applies to the mods asked
+/// for, not to their dependencies.
 Future<int> modinstall(
   Ctx c,
   List<String> slugs, {
   bool beta = false,
   String? branch,
+  String? version,
 }) async {
   final f = await _readyGame(c);
   if (f == null) return 1;
-  final op = PendingOp('install', slugs, beta: beta, branch: branch);
+  final op = PendingOp(
+    'install',
+    slugs,
+    beta: beta,
+    branch: branch,
+    version: version,
+  );
   if (queueIfRunning(c, f.gamePath, op)) return 0;
   final cat = await c.catalog();
   for (final w in cat.warnings) {
@@ -231,19 +259,36 @@ Future<int> modinstall(
       branches[e.slug] = b;
     }
   }
+  final target = targetFor(f);
+  final versions = <String, ModVersion>{};
+  if (version != null) {
+    for (final e in plan.order) {
+      if (!asked.contains(e.slug)) continue;
+      final v = await _version(c, e, target, version);
+      if (v == null) return 1;
+      versions[e.slug] = v;
+    }
+  }
   String label(CatalogEntry e) => !asked.contains(e.slug)
       ? '${e.slug} (dependency)'
-      : branches[e.slug] == null
-      ? e.slug
-      : '${e.slug} (${branches[e.slug]!.name})';
+      : branches[e.slug] != null
+      ? '${e.slug} (${branches[e.slug]!.name})'
+      : versions[e.slug] != null
+      ? '${e.slug} ${versions[e.slug]!.version}'
+      : e.slug;
   c.out.line('Installing: ${plan.order.map(label).join(', ')}');
-  final target = targetFor(f);
   var failed = false;
   for (final e in plan.order) {
     final ok = await _step(
       c,
       e.slug,
-      (p) => ModOps.install(e, target, onProgress: p, branch: branches[e.slug]),
+      (p) => ModOps.install(
+        e,
+        target,
+        onProgress: p,
+        branch: branches[e.slug],
+        version: versions[e.slug],
+      ),
       (r) {
         record.mods[e.slug] = r;
         record.save(f.gamePath);
