@@ -183,8 +183,12 @@ final Map<String, Query> queries = {
       'methods': [
         for (final m in methodChoices(f, preselect: Method.ml).methods) m.name,
       ],
-      // Its files are in the game folder, whether or not it is what runs.
-      'celestine': f.found && CelestineLoader.present(f.gamePath),
+      // Its files are in the game folder, whether or not it is what runs, or
+      // the app has its own copy.
+      'celestine':
+          f.found &&
+          (CelestineLoader.present(f.gamePath) ||
+              CelestineLoader.bundled(f.os) != null),
       'loaderSettings': f.found && f.loader == LoaderKind.celestine
           ? LoaderSettings.read(f.gamePath)
           : null,
@@ -220,7 +224,7 @@ final Map<String, Query> queries = {
         'fix': x.fix != null,
       },
   ],
-  // Whether Celestine can be downloaded; its repository isn't public yet.
+  // Whether Celestine can be had; its repository isn't public yet.
   'celestineRelease': (c, _) async {
     try {
       return await CelestineLoader.available((await c.facts()).os);

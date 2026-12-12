@@ -15,17 +15,20 @@ final package = zip({
   'celestine/Fonts/SUIT-Bold.ttf': 'f',
   'libdoorstop.dylib': 'd',
   'run.sh': '#!/bin/bash',
+  'Play without Steam.command': '#!/bin/bash',
 });
 
 void main() {
   late Directory root;
   late http.Client saved;
+  final bundleDir = CelestineLoader.bundleDir;
   setUp(() {
     saved = httpClient;
     root = Directory.systemTemp.createTempSync('celestine_test');
   });
   tearDown(() {
     httpClient = saved;
+    CelestineLoader.bundleDir = bundleDir;
     root.deleteSync(recursive: true);
   });
   File file(String rel) => File(p.join(root.path, rel));
@@ -41,7 +44,8 @@ void main() {
     expect(file('celestine/Celestine.Core.dll').readAsStringSync(), 'new');
     expect(file('celestine/Fonts/SUIT-Bold.ttf').existsSync(), isTrue);
     expect(file('celestine/Settings/A.json').existsSync(), isTrue);
-    expect(file('run.sh').statSync().modeString(), 'rwxr-xr-x');
+    expect([for (final f in ['run.sh', 'Play without Steam.command']) file(f).statSync().modeString()],
+        everyElement('rwxr-xr-x'));
   });
 
   test('install refuses a zip that is not Celestine, or reaches elsewhere', () {
@@ -64,7 +68,7 @@ void main() {
     write('Mods/A/Info.json', '{}');
     CelestineLoader.uninstall(root.path);
     expect(CelestineLoader.present(root.path), isFalse);
-    expect([for (final f in ['run.sh', 'run_dev.sh', 'libdoorstop.dylib']) file(f).existsSync()],
+    expect([for (final f in ['run.sh', 'run_dev.sh', 'libdoorstop.dylib', 'Play without Steam.command']) file(f).existsSync()],
         everyElement(isFalse));
     expect(Directory(p.join(root.path, 'celestine')).listSync().map((e) => p.basename(e.path)),
         unorderedEquals(['Settings', 'mods-off.json']));
@@ -91,6 +95,21 @@ void main() {
     test('is null while there is no public release', () async {
       serve(http.Response('{}', 404));
       expect(await CelestineLoader.download('macos'), isNull);
+    });
+    test('uses the copy in the app without a release or a network, and a release over it', () async {
+      CelestineLoader.bundleDir = root.path;
+      file('celestine-macos.zip').writeAsStringSync('bundled');
+      expect(CelestineLoader.bundled('linux'), isNull);
+      serve(http.Response('{}', 404));
+      expect(await CelestineLoader.available('macos'), isTrue);
+      expect(await CelestineLoader.download('macos'), utf8.encode('bundled'));
+      httpClient = MockClient((_) async => throw const SocketException('off'));
+      expect(await CelestineLoader.available('macos'), isTrue);
+      expect(await CelestineLoader.download('macos'), utf8.encode('bundled'));
+      serve(http.Response(release('celestine-macos.zip'), 200));
+      expect(await CelestineLoader.download('macos'), package);
+      serve(http.Response(release('celestine-macos.zip', digest: 'sha256:00'), 200));
+      await expectLater(CelestineLoader.download('macos'), throwsA(isA<ModDownloadException>()));
     });
     test('refuses a file that does not match its checksum', () {
       serve(http.Response(release('celestine-macos.zip', digest: 'sha256:00'), 200));

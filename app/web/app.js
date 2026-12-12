@@ -1125,17 +1125,19 @@ function buildPicker(slug, current, onpick) {
     [x.name, x.version, x.beta && '(beta)'].filter(Boolean).join(' '))));
 }
 
-// A mod the loader can't take: once confirmed, the Loader tab's own switch
-// to MelonLoader (preview, then progress), and the install when it succeeds.
+// A mod the loader can't take: once confirmed, the Loader tab's own switch to
+// Celestine, else MelonLoader (preview, then progress), and the install when it
+// succeeds. Celestine takes every mod MelonLoader does.
 function switchThenInstall(e, install) {
+  const to = hasCelestine(S.state) ? 'celestine' : 'ml';
   ask({
-    text: t('switchAsk', { mod: e.name, from: loaderName(S.state.loader), to: 'MelonLoader' }),
+    text: t('switchAsk', { mod: e.name, from: loaderName(S.state.loader), to: methodLabel(to) }),
     ok: t('switchAndInstall'),
     onOk: () => {
       S.then = install;
       S.tab = 'loader';
       S.card = null;
-      openPreview('ml');
+      openPreview(to);
     },
   });
 }

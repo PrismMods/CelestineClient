@@ -15,12 +15,22 @@ import 'mod_downloader.dart';
 class CelestineLoader {
   static const _repo = 'PrismMods/Celestine';
   static const _core = 'celestine/Celestine.Core.dll';
-  static const _rootFiles = {'run.sh', 'libdoorstop.dylib', 'libdoorstop.so'};
+  static const _scripts = {'run.sh', 'Play without Steam.command', 'Play without Steam.sh'};
+  static const _rootFiles = {..._scripts, 'libdoorstop.dylib', 'libdoorstop.so'};
 
   /// Kept on uninstall: mod settings and which mods are switched off.
   static const _kept = {'Settings', 'mods-off.json'};
 
   static bool present(String gameRoot) => File(p.join(gameRoot, _core)).existsSync();
+
+  /// Where an app build keeps its own copy, `celestine-<os>.zip`.
+  static String bundleDir = p.join(p.dirname(Platform.resolvedExecutable), '..', 'Resources');
+
+  /// The copy that came with the app; null when it came without one.
+  static File? bundled(String os) {
+    final f = File(p.join(bundleDir, 'celestine-$os.zip'));
+    return f.existsSync() ? f : null;
+  }
 
   /// The newest release's zip for [os] and its SHA-256, or null when there is
   /// no public one.
@@ -35,15 +45,25 @@ class CelestineLoader {
     }
   }
 
-  /// Whether [download] has something to fetch.
-  static Future<bool> available(String os) async => await _asset(os) != null;
+  /// Whether [download] has something to give.
+  static Future<bool> available(String os) async =>
+      bundled(os) != null || await _asset(os) != null;
 
-  /// Downloads the newest release for [os]; null when there is no public one.
+  /// The newest release for [os], or the app's own copy when there is no public
+  /// one or it can't be fetched; null with neither.
   static Future<List<int>?> download(String os, {void Function(double)? onProgress}) async {
-    final a = await _asset(os);
-    if (a == null) return null;
-    final bytes = await ModDownloader.download(a.url, onProgress: onProgress);
-    final digest = a.digest;
+    final own = bundled(os);
+    final List<int> bytes;
+    final String? digest;
+    try {
+      final a = await _asset(os);
+      if (a == null) return own?.readAsBytesSync();
+      bytes = await ModDownloader.download(a.url, onProgress: onProgress);
+      digest = a.digest;
+    } on Exception {
+      if (own == null) rethrow;
+      return own.readAsBytesSync();
+    }
     if (digest != null && digest != sha256Hex(bytes)) {
       throw ModDownloadException("Celestine's download doesn't match its checksum.");
     }
@@ -76,7 +96,10 @@ class CelestineLoader {
           ..writeAsBytesSync(bytes);
         tx.put(src.path, p.join(gameRoot, name));
       }
-      final r = Process.runSync('chmod', ['755', p.join(gameRoot, 'run.sh')]);
+      final r = Process.runSync('chmod', [
+        '755',
+        for (final n in files.keys.where(_scripts.contains)) p.join(gameRoot, n),
+      ]);
       if (r.exitCode != 0) throw FileSystemException('${r.stderr}', 'run.sh');
       tx.commit();
     } catch (_) {
