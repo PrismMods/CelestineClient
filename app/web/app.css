@@ -1,6 +1,6 @@
 /* Quiet, as Celestine's menu: tonal fills and space part things instead of hairlines; controls a step lighter than
    the window, fields a step darker, the chosen thing a soft accent tint. Small radii (4px controls, 6px boxes),
-   no shadows, gradients or motion. */
+   no shadows or gradients. Motion is the in-game menu's, short and only on a change: app.js, under Motion. */
 
 :root {
   color-scheme: dark;
@@ -157,7 +157,7 @@ select.build { width: 150px; text-overflow: ellipsis; }
 .btn:disabled, select:disabled { opacity: .45; }
 
 /* Body */
-main { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+main { flex: 1; overflow: hidden auto; display: flex; flex-direction: column; }
 main > * { flex: none; }
 .head { padding: 10px 18px; }
 .body { padding: 6px 18px 14px; }
