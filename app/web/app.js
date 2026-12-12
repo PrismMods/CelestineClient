@@ -1008,7 +1008,7 @@ const adviceText = (a) => a && ({
   fits: a.build && t('compatRecommended', { build: a.build }),
   switch: t('compatSwitch', { installed: a.installed, branch: a.branch }),
   update: t('compatUpdate', { installed: a.installed, build: a.build }),
-  wait: t('compatWait', { build: a.build }),
+  wait: t(a.newer ? 'compatNewer' : 'compatWait', { build: a.build }),
   misfit: t('compatMisfit'),
   unchecked: t('compatUnchecked'),
 }[a.kind]);

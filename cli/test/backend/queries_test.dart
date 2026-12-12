@@ -15,6 +15,7 @@ import '../helpers.dart';
 /// mod-compat.json for these tests: Foo 1.0 fits only public build 2; alpha build 3 is current on alpha.
 final compatJson = jsonEncode({
   'builds': [
+    {'id': '1', 'version': '2.9.8', 'release': 136, 'branch': 'public'},
     {'id': '2', 'version': '3.3.2', 'release': 140, 'branch': 'public'},
     {'id': '3', 'version': '3.4.0', 'release': 150, 'branch': 'alpha'},
   ],
@@ -22,7 +23,12 @@ final compatJson = jsonEncode({
   'mods': {
     'foo': {
       'default': {
-        '1.0': {'fits': [[0, 0]], 'recommended': '2', 'checked': 4, 'unchecked': 1, 'missing': []},
+        '1.0': {'fits': [[1, 1]], 'recommended': '2', 'checked': 4, 'unchecked': 1, 'missing': []},
+      },
+    },
+    'past': {
+      'default': {
+        '1.0': {'fits': [[0, 0]], 'recommended': '1', 'checked': 4, 'unchecked': 0, 'missing': []},
       },
     },
     'old': {
@@ -33,7 +39,7 @@ final compatJson = jsonEncode({
     },
     'melonly': {
       'melon': {
-        '2': {'fits': [[0, 1]], 'recommended': '3', 'checked': 4, 'unchecked': 0, 'missing': []},
+        '2': {'fits': [[1, 2]], 'recommended': '3', 'checked': 4, 'unchecked': 0, 'missing': []},
       },
     },
   },
@@ -332,6 +338,26 @@ void main() {
       'unchecked': 1,
     });
     expect(byslug['bar']['advice'], {'kind': 'unchecked'}, reason: 'a release nobody scanned');
+  });
+
+  test('a mod made for a newer game says so, not to wait', () async {
+    final acf = File('${env.tmp.path}/appmanifest.acf');
+    AppManifest.overridePath = acf.path;
+    addTearDown(() => AppManifest.overridePath = null);
+    httpClient = MockClient((req) async => http.Response(compatJson, 200));
+    Future<Object?> advice(String build, String id) async {
+      acf.writeAsStringSync('"buildid" "$build" "MountedConfig" { "BetaKey" "gone" }');
+      final r = await ask(
+        'catalog',
+        facts: env.facts(loader: LoaderKind.umm),
+        catalog: Catalog.merge([Mod(id: id, slug: id, url: 'u', version: '1.0')], []),
+      );
+      final a = r['data']['entries'][0]['advice'] as Map;
+      return (a['kind'], a['newer']);
+    }
+
+    expect(await advice('1', 'foo'), ('wait', true));
+    expect(await advice('3', 'past'), ('wait', null));
   });
 
   test('catalog advice covers mods only a site lists, by slug', () async {

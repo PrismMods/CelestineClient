@@ -106,7 +106,7 @@
           advice: { kind: 'switch', branch: 'public', build: '3.3.2 r140 (public)', installed: '3.4.0 r150 (alpha)', checked: 412, unchecked: 3 } }),
       entry('sapphire', 'Sapphire', '1.0.0-a11', 'modlist.org', 'Editor helpers for level makers',
         { author: 'Lumi', downloads: 2210, categories: ['editor'],
-          advice: { kind: 'wait', build: '3.5.0 r160 (alpha)', checked: 88, unchecked: 0 } }),
+          advice: { kind: 'wait', build: '3.5.0 r160 (alpha)', newer: true, checked: 88, unchecked: 0 } }),
       entry('keylimiter', 'KeyLimiter', '1.0.0-beta.4', 'modlist.org', 'Limits how many keys you can use in a level',
         { author: 'Kiyo', downloads: 1830, categories: ['gameplay'] }),
       entry('facet', 'Facet', '1.2.0', 'modlist.org', 'Camera and decoration effects',
