@@ -3,62 +3,41 @@
 enum Msg {
   installing('Installing {name}…'),
   installed('{name} installed.'),
-  installFailed('{name} installation failed.'),
+  installFailed('Could not install {name}.'),
   uninstalling('Uninstalling {name}…'),
   uninstalled('{name} uninstalled.'),
-  uninstallFailed('{name} uninstall failed.'),
-  unsupported("{name} isn't supported on this platform yet."),
-  skipMelon('MelonLoader detected — skipping loader install.'),
-  skipUmm('Unity Mod Manager already installed — skipping.'),
-  skipCelestine('Celestine already installed — skipping.'),
+  uninstallFailed('Could not uninstall {name}.'),
+  unsupported('{name} is not yet supported on this platform.'),
+  skipMelon('MelonLoader is already installed. The loader installation was skipped.'),
+  skipUmm('Unity Mod Manager is already installed. The installation was skipped.'),
+  skipCelestine('Celestine is already installed. The installation was skipped.'),
   movedMods('Moved {n} mod(s).'),
-  moveFailed("Couldn't move {name}."),
-  launchOptionsSet('Steam launch options set.'),
-  launchOptionsCleared('Cleared Steam launch options.'),
-  launchOptionsManual(
-    "Couldn't set Steam launch options automatically — set them manually:",
-  ),
-  launchOptionsFailed('Failed to set Steam launch options.'),
-  quitSteam("Steam didn't close."),
-  cleanedUp('Cleaned up after {names}.'),
-  cleanUpFailed("Couldn't clean up after {names}."),
-  closeGame('Close ADOFAI first.'),
-  gameStillOpen(
-    'ADOFAI is still open. It may be asking to save a level: check the game.',
-  ),
-  docSteamStuck(
-    "Steam got stuck while closing, so the game can't start until Steam is "
-    'restarted',
-  ),
+  moveFailed('Could not move {name}.'),
+  launchOptionsSet('The Steam launch options were set.'),
+  launchOptionsCleared('The Steam launch options were cleared.'),
+  launchOptionsManual('The Steam launch options could not be set automatically. Set them manually:'),
+  launchOptionsFailed('Could not set the Steam launch options.'),
+  quitSteam('Steam did not close.'),
+  cleanedUp('Removed the remaining files of {names}.'),
+  cleanUpFailed('Could not remove the remaining files of {names}.'),
+  closeGame('Close ADOFAI before continuing.'),
+  gameStillOpen('ADOFAI is still open. It may be waiting for a level to be saved; check the game window.'),
+  docSteamStuck('Steam did not close properly. The game cannot start until Steam is restarted'),
   docFiles('{loader} is missing files: {files}'),
-  docScript("{file} isn't allowed to run, so the game won't open"),
-  docArm64(
-    "{loader} can't run: the game lost its Apple Silicon part. Verify the "
-    'game files in Steam.',
-  ),
-  docLaunch("Steam doesn't start {loader}, so mods won't load"),
-  docLaunchGone(
-    "Steam is set to start {loader}, which isn't installed. The game may not "
-    'open.',
-  ),
-  docUmm('Unity Mod Manager is still patched into the game beside {loader}'),
-  docStranded("Mods in {from}/ won't load with {loader}: {names}"),
-  docOther("{loader} can't load these mods: {names}"),
-  docDuplicate(
-    '{names} is installed more than once, and every copy loads. Remove the extra one in Installed.',
-  ),
-  docOpen('This change stopped halfway: {name}'),
-  docDuplicateOff(
-    '{names} has a turned-off copy beside the one in use. It does no harm.',
-  ),
-  docLeftovers('{names} left files in the game folder. They do no harm.'),
-  launchFailed("Couldn't open Steam. Start the game from Steam."),
-  launchDirectFailed("Couldn't start ADOFAI without Steam. Open Steam, then try again."),
-  modsCanCrash(
-    'Mods and mod loaders can crash the game or make it unstable. After the '
-    'game updates, uninstall the loader, then install it again once your mods '
-    'support the new version.',
-  );
+  docScript('{file} is not allowed to run, so the game cannot start'),
+  docArm64('{loader} cannot run because the game is missing its Apple Silicon component. Verify the game files in Steam.'),
+  docLaunch('Steam does not start {loader}, so mods will not load'),
+  docLaunchGone('Steam is set to start {loader}, which is not installed. The game may not start.'),
+  docUmm('Unity Mod Manager is still patched into the game alongside {loader}'),
+  docStranded('Mods in {from}/ will not load with {loader}: {names}'),
+  docOther('{loader} cannot load these mods: {names}'),
+  docDuplicate('{names} is installed more than once, and every copy is loaded. Remove the extra copy in Installed.'),
+  docOpen('This change was interrupted: {name}'),
+  docDuplicateOff('{names} has a disabled copy alongside the active one. It is harmless.'),
+  docLeftovers('{names} left files in the game folder. They are harmless.'),
+  launchFailed('Could not open Steam. Start the game from Steam.'),
+  launchDirectFailed('Could not start ADOFAI without Steam. Open Steam, then try again.'),
+  modsCanCrash('Mods and mod loaders may cause the game to crash or become unstable. After a game update, uninstall the mod loader and reinstall it once your mods support the new version.');
 
   const Msg(this.template);
   final String template;
