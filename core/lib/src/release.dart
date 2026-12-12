@@ -15,7 +15,11 @@ class GithubRelease {
   /// SHA-256 (hex) GitHub lists for each asset, by download URL.
   final Map<String, String> digests;
 
-  const GithubRelease(this.tag, this.assets, {this.digests = const {}});
+  /// Marked as a pre-release on GitHub.
+  final bool prerelease;
+
+  const GithubRelease(this.tag, this.assets,
+      {this.digests = const {}, this.prerelease = false});
 
   /// Throws on any network or decode failure.
   static Future<GithubRelease> latest([String slug = repo]) =>
@@ -29,15 +33,32 @@ class GithubRelease {
           host: 'api.github.com',
           pathSegments: ['repos', owner, name, 'releases', 'tags', tag]));
 
-  static Future<GithubRelease> _get(Uri uri) async {
+  /// The 30 newest published releases of [slug] (`owner/name`), newest
+  /// first, drafts left out. Throws on any network or decode failure.
+  static Future<List<GithubRelease>> all(String slug) async {
+    final uri = Uri.parse('https://api.github.com/repos/$slug/releases?per_page=30');
+    final j = await _json(uri);
+    if (j is! List) throw FormatException('Not a list of GitHub releases', uri);
+    return [
+      for (final r in j)
+        if (r is Map && r['draft'] != true) _parse(r, uri),
+    ];
+  }
+
+  static Future<Object?> _json(Uri uri) async {
     final resp = await httpClient
         .get(uri, headers: {'Accept': 'application/vnd.github+json'})
         .timeout(const Duration(seconds: 8));
     if (resp.statusCode >= 400) {
       throw HttpException('HTTP ${resp.statusCode}', uri: uri);
     }
-    // Anything but a release is a FormatException, never a TypeError.
-    final j = jsonDecode(resp.body);
+    return jsonDecode(resp.body);
+  }
+
+  static Future<GithubRelease> _get(Uri uri) async => _parse(await _json(uri), uri);
+
+  // Anything but a release is a FormatException, never a TypeError.
+  static GithubRelease _parse(Object? j, Uri uri) {
     if (j case {'tag_name': final String tag} when j['assets'] is List?) {
       final assets = [
         for (final a in (j['assets'] as List?) ?? const [])
@@ -50,7 +71,7 @@ class GithubRelease {
         for (final (_, u, d) in assets)
           if (d case final String d when d.startsWith('sha256:'))
             u: d.substring(7).toLowerCase(),
-      });
+      }, prerelease: j['prerelease'] == true);
     }
     throw FormatException('Not a GitHub release', uri);
   }

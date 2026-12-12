@@ -71,6 +71,16 @@ class Upgrade {
       this.branch});
 }
 
+/// A release of a mod's GitHub repo that [ModOps.install] can take.
+class ModVersion {
+  final String tag;
+  final String version;
+  final String url;
+  final bool beta;
+
+  const ModVersion(this.tag, this.version, this.url, {this.beta = false});
+}
+
 class UpgradeScan {
   final List<Upgrade> upgrades;
 
@@ -141,13 +151,36 @@ class ModOps {
 
   /// Downloads, then places [e] in one undoable transaction. [branch] picks
   /// a modlist.org branch other than the default (see [ModlistClient.branches]).
+  /// [version] is one of [versions], in place of the newest.
   static Future<RecordEntry> install(CatalogEntry e, ModTarget t,
-      {void Function(double)? onProgress, ModlistBranch? branch}) async {
-    final bytes = await _fetch(e, t, onProgress, branch);
+      {void Function(double)? onProgress, ModlistBranch? branch, ModVersion? version}) async {
+    final bytes = await _fetch(e, t, onProgress, branch, version);
     return _journaled(
         t.gameRoot,
-        'Install ${e.slug} ${_source(e, t, branch).version ?? ''}'.trim(),
-        (tx) => _place(e, t, bytes, tx, branch));
+        'Install ${e.slug} ${_source(e, t, branch, version).version ?? ''}'.trim(),
+        (tx) => _place(e, t, bytes, tx, branch, version));
+  }
+
+  /// The releases of [e]'s GitHub repo with a file for [t], newest first;
+  /// none when mods.json names no repo for it. Throws on a network failure.
+  static Future<List<ModVersion>> versions(CatalogEntry e, ModTarget t) async {
+    final s = e.ours?.releaseSource(isGameV2: t.isV2, isMelonLoader: t.melon);
+    if (s == null) return const [];
+    return [
+      for (final r in await GithubRelease.all(s.repo))
+        if (r.assets.entries
+                .where((a) => s.asset.hasMatch(a.key) && _onGithub(a.value))
+                .firstOrNull
+            case final a?)
+          ModVersion(r.tag, r.tag.replaceFirst(RegExp('^[vV]'), ''), a.value,
+              beta: r.prerelease),
+    ];
+  }
+
+  // GitHub serves release files from github.com; take nothing else.
+  static bool _onGithub(String url) {
+    final u = Uri.tryParse(url);
+    return u != null && u.scheme == 'https' && u.host == 'github.com';
   }
 
   /// Runs [job] in a transaction: committed when it returns, rolled back
@@ -166,7 +199,7 @@ class ModOps {
 
   /// Throws if [e] can't go on [t]; otherwise downloads it.
   static Future<List<int>> _fetch(CatalogEntry e, ModTarget t,
-      void Function(double)? onProgress, [ModlistBranch? branch]) async {
+      void Function(double)? onProgress, [ModlistBranch? branch, ModVersion? version]) async {
     // JALib's patcher needs the fork UMMBridge's detour redirect, which the
     // installer ships (and was tested) on macOS only.
     if (e.jalib && !t.celestine && !(t.melon && t.platform == 'macos')) {
@@ -176,7 +209,7 @@ class ModOps {
     if (!e.visibleOn(t.isV2)) {
       throw ModOpsException("${e.slug} isn't available for game v${t.isV2 ? 2 : 3}.");
     }
-    final url = _source(e, t, branch).url;
+    final url = _source(e, t, branch, version).url;
     return ModDownloader.download(
         e.tufOnly == null ? url : await _tufFile(e.tufOnly!, t.platform),
         onProgress: onProgress);
@@ -221,18 +254,22 @@ class ModOps {
   }
 
   static ({String url, String modsDir, bool melonNative, String? version}) _source(
-      CatalogEntry e, ModTarget t, [ModlistBranch? branch]) {
+      CatalogEntry e, ModTarget t, [ModlistBranch? branch, ModVersion? version]) {
     final umm = p.join(t.gameRoot, 'Mods');
     final melonDir = p.join(t.gameRoot, 'UMMMods');
     final ours = e.ours;
     // A branch is modlist.org's, so it overrides mods.json.
     if (ours != null && branch == null) {
       return (
-        url: ours.resolvedUrl(isGameV2: t.isV2, isMelonLoader: t.melon),
+        url: version?.url ?? ours.resolvedUrl(isGameV2: t.isV2, isMelonLoader: t.melon),
         modsDir: t.melon ? melonDir : umm,
         melonNative: false,
-        version: ours.resolvedVersion(isGameV2: t.isV2, isMelonLoader: t.melon),
+        version: version?.version ??
+            ours.resolvedVersion(isGameV2: t.isV2, isMelonLoader: t.melon),
       );
+    }
+    if (version != null) {
+      throw ModOpsException("${e.slug} has no GitHub releases to pick from.");
     }
     final theirs = e.theirs;
     if (theirs == null && branch != null) {
@@ -286,8 +323,8 @@ class ModOps {
   }
 
   static RecordEntry _place(CatalogEntry e, ModTarget t, List<int> bytes, Tx tx,
-      [ModlistBranch? branch]) {
-    final s = _source(e, t, branch);
+      [ModlistBranch? branch, ModVersion? version]) {
+    final s = _source(e, t, branch, version);
     final placed = ModDownloader.installBytes(bytes,
         // A modlist.org name is free text; its slug is safe as a folder name.
         modId: e.ours?.id ?? e.slug,

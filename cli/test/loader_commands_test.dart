@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:amm/src/loader_commands.dart';
+import 'package:amm/src/msg.dart';
 import 'package:amm_core/amm_core.dart';
 import 'package:archive/archive.dart';
 import 'package:http/http.dart' as http;
@@ -29,7 +30,7 @@ void main() {
     expect(s, contains('Version:        3.4.0'));
     expect(s, contains('Launch options: Steam config not found'));
     expect(s, contains('arm64 slice:    present'));
-    expect(s, isNot(contains('final reinstall')));
+    expect(s, isNot(contains('cmm reinstall')));
   });
 
   test('status shows the loader and mod counts and changes nothing', () async {
@@ -74,7 +75,7 @@ void main() {
     expect(await install(env.ctx(facts: f), method: Method.native), 0);
     expect(
       env.sink.toString(),
-      contains('To switch, run: final reinstall --native'),
+      contains('To switch, run: cmm reinstall --native'),
     );
   });
 
@@ -216,7 +217,7 @@ void main() {
     expect(await status(env.ctx(facts: f)), 0);
     expect(
       env.sink.toString(),
-      contains('1 in the last launch (final failed)'),
+      contains('1 in the last launch (cmm failed)'),
     );
   });
 
@@ -322,7 +323,7 @@ void main() {
       expect(env.calls, [uninst(Method.rosetta)]);
       final s = env.sink.toString();
       expect(s, contains('steam://validate/977950'));
-      expect(s, contains('Then run: final install --ml'));
+      expect(s, contains('Then run: cmm install --ml'));
     },
   );
 
@@ -434,6 +435,38 @@ void main() {
       expect(await reinstall(env.ctx(facts: f)), 0);
       expect(File('${env.game.path}/celestine/Celestine.Core.dll').readAsStringSync(), 'new');
       expect(Journal.list(env.game.path), hasLength(1));
+    });
+
+    test('it is the default, unless it cannot be had', () async {
+      release(true);
+      expect(await install(env.ctx()), 0);
+      expect(record().method, Method.celestine);
+      CelestineLoader.uninstall(env.game.path);
+      release(false);
+      expect(await install(env.ctx()), 0);
+      expect(env.calls, [inst(Method.ml)]);
+      expect(env.sink.toString(), contains('no public download yet; using MelonLoader'));
+    });
+
+    test('a switch cleans up after the other loaders; a reinstall does not', () async {
+      release(true);
+      final idle = File('${env.game.path}/MelonLoader/x')..createSync(recursive: true);
+      final bridge = File('${env.game.path}/Plugins/UMMBridge.dll')..createSync(recursive: true);
+      expect(await reinstall(env.ctx(facts: env.facts(loader: LoaderKind.celestine))), 0);
+      expect(idle.existsSync(), isTrue);
+      // The fake uninstall script leaves everything.
+      expect(await reinstall(env.ctx(facts: env.facts(loader: LoaderKind.umm)), method: Method.celestine), 0);
+      expect((idle.existsSync(), bridge.existsSync()), (false, false));
+      expect(env.sink.toString(), contains('Cleaned up after MelonLoader.'));
+      expect(Journal.list(env.game.path).first.description, 'Clean up after MelonLoader');
+    });
+
+    test('a switch to UMM clears an idle MelonLoader first', () async {
+      put();
+      final idle = File('${env.game.path}/MelonLoader/x')..createSync(recursive: true);
+      env.onScript = () => expect(idle.existsSync(), isFalse);
+      expect(await reinstall(env.ctx(facts: env.facts(loader: LoaderKind.celestine)), method: Method.native), 0);
+      expect(env.calls, [inst(Method.native)]);
     });
 
     test('uninstall takes it out of the Steam launch options', () async {

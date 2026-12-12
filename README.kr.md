@@ -4,7 +4,7 @@ ADOFAI용 모드 로더와 모드를 설치해 주는 작은 네이티브 앱입
 
 [English](README.md) | 한국어
 
-[A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/)용 [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) (UMM) 또는 [MelonLoader](https://melonwiki.xyz/) (v3.x+ 권장)의 가벼운 모드 매니저입니다. 레거시 Unity 2022 빌드 (v2.x)와 현재 Unity 6 빌드 (v3.x+) 모두를 지원합니다.
+[A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/)용 Celestine(v3.x+ 기본 로더, 공개 다운로드가 나오기 전까지는 MelonLoader), [MelonLoader](https://melonwiki.xyz/), [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) (UMM)의 가벼운 모드 매니저입니다. 레거시 Unity 2022 빌드 (v2.x)와 현재 Unity 6 빌드 (v3.x+) 모두를 지원합니다.
 
 > [!Note]
 > JALib을 필요로 하는 모드 (지퍼 리소스펙, PACL, BetterCalibration, 등)는 macOS의 MelonLoader에서 지원됩니다 (Apple Silicon 포함).
@@ -13,7 +13,7 @@ ADOFAI용 모드 로더와 모드를 설치해 주는 작은 네이티브 앱입
 
 https://github.com/sbrothers7/CelestineClient/releases/latest
 
-- macOS: `Installer-macos.zip` (`CelestineClient.app`)
+- macOS: `Installer-macos.zip` (`Celestine Client.app`)
 - Linux (x64): `Installer-linux.tar.gz`. 원하는 곳에 압축을 풀고 `adofai-mod-installer/adofai_mod_installer`를 실행하세요. 처음 실행하면 앱 메뉴에 추가됩니다. GTK 3과 WebKitGTK 4.1이 필요합니다 (요구 사항 참고).
 
 ## 커맨드 라인 (final)
@@ -39,6 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/u
 | `cmm uninstall` | 로더 제거 |
 | `cmm default [method]` | 기본 로더 확인 또는 설정 |
 | `cmm status` | 게임, 로더, 모드 개수 확인 |
+| `cmm doctor` (`--fix`) | 설치 상태 점검 (`--fix`는 가능한 문제를 해결) |
 | `cmm list` / `-l` | 설치된 모드 목록 |
 | `cmm search [text]` / `-s` | 모드 검색 (텍스트 없이 실행하면 모든 모드와 버전, 게임 버전 표시) |
 | `cmm install --mod <mod>` / `mi` | 모드 설치 |
@@ -48,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/u
 | `cmm update` | CLI, TUI, GUI 앱(응용 프로그램 폴더, Linux는 앱 메뉴에 있는 것)을 최신 릴리스로 업데이트 |
 | `cmm auto-update [on\|off]` | 자동 업데이트 확인 또는 설정 (기본값은 켜짐: 하루에 한 번 명령 실행 전에 확인) |
 
-`cmmtui`는 터미널 UI를, `cmmgui`는 Celestine Client 앱을 엽니다 (터미널 UI에서 `c`를 누르면 업데이트를 확인합니다). `-y`를 붙이면 확인을 건너뜁니다. Linux(x64)에서는 네이티브 빌드에서 MelonLoader(권장) 또는 UMM(`--umm`)을 지원하며, UMM에는 `mono`와 `expect`가 필요합니다 (예: `sudo apt install mono-complete expect`).
+`cmmtui`는 터미널 UI를, `cmmgui`는 Celestine Client 앱을 엽니다 (터미널 UI에서 `c`를 누르면 업데이트를 확인합니다). `-y`를 붙이면 확인을 건너뜁니다. Linux(x64)에서는 네이티브 빌드에서 Celestine, MelonLoader 또는 UMM(`--umm`)을 지원하며, UMM에는 `mono`와 `expect`가 필요합니다 (예: `sudo apt install mono-complete expect`).
 
 
 ## 문제 보고 버튼

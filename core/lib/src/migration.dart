@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'game_state.dart';
+import 'install/leftovers.dart';
 import 'mod_store.dart';
 import 'models.dart';
 
@@ -107,6 +108,11 @@ class MigrationPlan {
   static MigrationPlan of(String gameRoot, {Method? from, required Method to}) {
     final mods = ModMove.forLoader(gameRoot, to);
     final script = launchScript(gameRoot, to);
+    final left = {
+      // Uninstalling Celestine leaves only its settings.
+      for (final k in Leftovers.of(gameRoot, loaderOf(to)).keys)
+        if (from == null || k != LoaderKind.celestine || loaderOf(from) != k) k
+    };
     return MigrationPlan(
       [
         // Celestine is replaced in place, so its settings stay.
@@ -119,6 +125,9 @@ class MigrationPlan {
         if (mods.names.isNotEmpty)
           'Offer to move ${mods.names.length} mod(s) from ${mods.from}/ to '
               '${mods.to}/: ${mods.names.join(', ')}',
+        if (from != to && left.isNotEmpty)
+          "Clean up what's left of ${left.map((k) => Leftovers.names[k]).join(' and ')} "
+              '(settings stay, and you can undo it)',
       ],
       [
         if (mods.clashes.isNotEmpty)

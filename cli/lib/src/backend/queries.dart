@@ -4,6 +4,7 @@ import 'package:amm_core/amm_core.dart';
 import 'package:path/path.dart' as p;
 
 import '../context.dart';
+import '../doctor.dart';
 import '../loader_commands.dart';
 import '../mod_commands.dart' show targetFor;
 import '../report_command.dart';
@@ -22,14 +23,6 @@ bool canOpen(String path) {
   final ext = p.extension(p.normalize(path)).toLowerCase();
   if (File(path).existsSync()) return ext == '.log' || ext == '.txt';
   return Directory(path).existsSync() && ext.isEmpty;
-}
-
-/// Mods a reinstall would move, as the installed loader doesn't read their
-/// folder; null when there are none.
-Map<String, Object?>? _stranded(GameFacts f) {
-  if (!f.found || f.loader == LoaderKind.none) return null;
-  final m = ModMove.forLoader(f.gamePath, currentMethod(f));
-  return m.names.isEmpty ? null : {'in': m.from, 'names': m.names};
 }
 
 Future<GameFacts> _game(Ctx c) async {
@@ -158,17 +151,20 @@ final Map<String, Query> queries = {
       'methods': [
         for (final m in methodChoices(f, preselect: Method.ml).methods) m.name,
       ],
-      'missing': missingLoaderFiles(f),
       // Its files are in the game folder, whether or not it is what runs.
       'celestine': f.found && CelestineLoader.present(f.gamePath),
-      'stranded': _stranded(f),
-      // Whether Steam starts the loader; null when it needs no launch option
-      // or Steam's settings weren't found.
-      'launch': f.loader == LoaderKind.melonLoader || f.loader == LoaderKind.celestine
-          ? SteamConfig.launchOptionsSet(f.loader)
-          : null,
     };
   },
+  // What's wrong with the installation; the page has the words for each key.
+  'doctor': (c, _) async => [
+    for (final x in examine(await c.facts()))
+      {
+        'key': x.msg.name,
+        'args': x.args,
+        'problem': x.problem,
+        'fix': x.fix != null,
+      },
+  ],
   // Whether Celestine can be downloaded; its repository isn't public yet.
   'celestineRelease': (c, _) async {
     try {

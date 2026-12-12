@@ -20,6 +20,25 @@ enum Msg {
   ),
   launchOptionsFailed('Failed to set Steam launch options.'),
   quitSteam("Steam didn't close."),
+  cleanedUp('Cleaned up after {names}.'),
+  cleanUpFailed("Couldn't clean up after {names}."),
+  closeGame('Close ADOFAI first.'),
+  docFiles('{loader} is missing files: {files}'),
+  docScript("{file} isn't allowed to run, so the game won't open"),
+  docArm64(
+    "{loader} can't run: the game lost its Apple Silicon part. Verify the "
+    'game files in Steam.',
+  ),
+  docLaunch("Steam doesn't start {loader}, so mods won't load"),
+  docLaunchGone(
+    "Steam is set to start {loader}, which isn't installed. The game may not "
+    'open.',
+  ),
+  docUmm('Unity Mod Manager is still patched into the game beside {loader}'),
+  docStranded("Mods in {from}/ won't load with {loader}: {names}"),
+  docOther("{loader} can't load these mods: {names}"),
+  docOpen('This change stopped halfway: {name}'),
+  docLeftovers('{names} left files in the game folder. They do no harm.'),
   launchFailed("Couldn't open Steam. Start the game from Steam.");
 
   const Msg(this.template);

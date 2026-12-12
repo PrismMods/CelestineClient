@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
 import '../journal.dart';
+import '../mod_store.dart';
 import '../net.dart';
 import '../release.dart';
 import 'mod_downloader.dart';
@@ -86,18 +87,32 @@ class CelestineLoader {
     }
   }
 
+  /// The loader's own files, relative to [gameRoot]; none when only its
+  /// settings are there. The start script and library carry Doorstop's
+  /// names, so without `celestine/` they may be someone else's.
+  static List<String> files(String gameRoot) {
+    final dir = Directory(p.join(gameRoot, 'celestine'));
+    if (!dir.existsSync()) return const [];
+    final own = [
+      for (final e in dir.listSync())
+        if (!_kept.contains(p.basename(e.path)) && !ModStore.isJunk(p.basename(e.path)))
+          'celestine/${p.basename(e.path)}',
+    ];
+    return own.isEmpty
+        ? const []
+        : [
+            ...own..sort(),
+            for (final n in [..._rootFiles, 'run_dev.sh', 'run_x64.sh'])
+              if (File(p.join(gameRoot, n)).existsSync()) n,
+          ];
+  }
+
   /// Removes the loader as one undoable change; settings stay.
   static void uninstall(String gameRoot) {
-    final dir = Directory(p.join(gameRoot, 'celestine'));
     final tx = Journal.begin(gameRoot, 'Remove Celestine');
     try {
-      for (final path in [
-        if (dir.existsSync())
-          for (final e in dir.listSync())
-            if (!_kept.contains(p.basename(e.path))) e.path,
-        for (final n in [..._rootFiles, 'run_dev.sh', 'run_x64.sh']) p.join(gameRoot, n),
-      ]) {
-        tx.remove(path);
+      for (final n in files(gameRoot)) {
+        tx.remove(p.join(gameRoot, n));
       }
       tx.commit();
     } catch (_) {

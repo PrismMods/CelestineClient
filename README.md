@@ -4,7 +4,7 @@ A small native app (about 16 MB on macOS, 8 MB on Linux) that installs a mod loa
 
 English | [한국어](README.kr.md)
 
-A lightweight mod manager for [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) (UMM) or [MelonLoader](https://melonwiki.xyz/) (recommended on v3.x+) on [A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/). Handles both the legacy Unity 2022 build (v2.x) and the current Unity 6 build (v3.x+), and bundles a mod select/installer.
+A lightweight mod manager for Celestine (the default on v3.x+; MelonLoader until Celestine has a public download), [MelonLoader](https://melonwiki.xyz/) or [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) (UMM) on [A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/). Handles both the legacy Unity 2022 build (v2.x) and the current Unity 6 build (v3.x+), and bundles a mod select/installer.
 
 > [!Note]
 > Mods that depend on JALib (JipperResourcePack, PACL, BetterCalibration, etc.) are supported with MelonLoader on macOS, including Apple Silicon.
@@ -13,7 +13,7 @@ A lightweight mod manager for [Unity Mod Manager](https://www.nexusmods.com/site
 
 https://github.com/sbrothers7/CelestineClient/releases/latest
 
-- macOS: `Installer-macos.zip` (`CelestineClient.app`)
+- macOS: `Installer-macos.zip` (`Celestine Client.app`)
 - Linux (x64): `Installer-linux.tar.gz`. Unpack it anywhere and run `adofai-mod-installer/adofai_mod_installer`; the first launch adds it to your app menu. Needs GTK 3 and WebKitGTK 4.1 (see Requirements).
 
 ## Command line (final)
@@ -39,6 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/u
 | `cmm uninstall` | Remove the loader |
 | `cmm default [method]` | Show or set the default loader |
 | `cmm status` | Show the game, loader and mod counts |
+| `cmm doctor` (`--fix`) | Check the installation (`--fix` repairs what it can) |
 | `cmm list` / `-l` | List installed mods |
 | `cmm search [text]` / `-s` | Search the mod list (no text lists every mod with its versions and game versions) |
 | `cmm install --mod <mod>` / `mi` | Install a mod |
@@ -48,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/u
 | `cmm update` | Update the CLI, TUI and GUI app (in Applications, or on Linux the copy in your app menu) to the latest release |
 | `cmm auto-update [on\|off]` | Show or set automatic updates (on by default: final checks once a day before a command) |
 
-`cmmtui` opens the terminal UI (press `c` there to check for updates) and `cmmgui` opens the Celestine Client app. Add `-y` to skip confirmations. On Linux (x64), the native build supports MelonLoader (recommended) or UMM (`--umm`), which needs `mono` and `expect` (e.g. `sudo apt install mono-complete expect`).
+`cmmtui` opens the terminal UI (press `c` there to check for updates) and `cmmgui` opens the Celestine Client app. Add `-y` to skip confirmations. On Linux (x64), the native build supports Celestine, MelonLoader or UMM (`--umm`), which needs `mono` and `expect` (e.g. `sudo apt install mono-complete expect`).
 
 
 ## Report button

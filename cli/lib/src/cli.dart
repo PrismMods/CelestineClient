@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'backend/jobs.dart';
 import 'backend/server.dart';
 import 'context.dart';
+import 'doctor.dart';
 import 'history_commands.dart';
 import 'loader_commands.dart';
 import 'mod_commands.dart';
@@ -36,6 +37,7 @@ Commands:
   history                                     List undoable mod changes
   revert <number>                             Undo a change (and later ones)
   pending [apply [--wait|--restart] | clear]  Changes queued while the game ran
+  doctor [--fix]                              Check the installation; --fix repairs it
   failed                                      Mods that failed in the last launch
   report [--note <text>] [--discord <name>]   Send your logs to the developer
   update                                      Update the CLI, TUI and GUI app
@@ -99,6 +101,7 @@ ArgParser _parser() {
     ..addCommand('revert', cmd())
     ..addCommand('pending', cmd(['wait', 'restart']))
     ..addCommand('failed', cmd())
+    ..addCommand('doctor', cmd(['fix']))
     ..addCommand(
       'report',
       cmd()
@@ -119,7 +122,7 @@ ArgParser _parser() {
 
 Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
   if (!Platform.isMacOS && !Platform.isLinux) {
-    stderr.writeln('final supports macOS and Linux only.');
+    stderr.writeln('cmm supports macOS and Linux only.');
     return 1;
   }
   int usageError(String msg) {
@@ -218,6 +221,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       ),
       'revert' => revert(c, cmd.rest.single),
       'failed' => failed(c),
+      'doctor' => doctor(c, fix: cmd['fix'] as bool),
       'report' => report(
         c,
         note: cmd['note'] as String? ?? '',

@@ -7,7 +7,9 @@ import 'package:path/path.dart' as p;
 /// User settings in `$XDG_CONFIG_HOME/amm/config.json` (else
 /// `~/.config/amm/config.json`).
 class Config {
-  Method defaultMethod = Method.ml;
+  Method get defaultMethod => _chosen ?? Method.celestine;
+  set defaultMethod(Method m) => _chosen = m;
+  Method? _chosen;
 
   /// Whether amm updates itself and the GUI before a command, once a day.
   bool autoUpdate = true;
@@ -34,8 +36,11 @@ class Config {
       final j =
           jsonDecode(File(path(env: env)).readAsStringSync())
               as Map<String, dynamic>;
-      c.defaultMethod =
-          Method.parse(j['default'] as String? ?? '') ?? Method.ml;
+      // Older versions wrote "default": "ml" whether or not it was chosen.
+      final old = j['default'] as String? ?? '';
+      c._chosen = Method.parse(
+        j['loader'] as String? ?? (old == 'ml' ? '' : old),
+      );
       c.autoUpdate = j['autoUpdate'] as bool? ?? true;
       c.lastUpdateCheck = DateTime.tryParse(
         j['lastUpdateCheck'] as String? ?? '',
@@ -49,7 +54,7 @@ class Config {
     f.parent.createSync(recursive: true);
     f.writeAsStringSync(
       jsonEncode({
-        'default': defaultMethod.name,
+        'loader': ?_chosen?.name,
         'autoUpdate': autoUpdate,
         if (lastUpdateCheck != null)
           'lastUpdateCheck': lastUpdateCheck!.toUtc().toIso8601String(),

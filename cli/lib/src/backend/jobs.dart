@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:amm_core/amm_core.dart';
 
 import '../context.dart';
+import '../doctor.dart';
 import '../history_commands.dart';
 import '../loader_commands.dart';
 import '../mod_commands.dart';
@@ -216,6 +217,7 @@ final Map<String, Job> jobs = {
     ),
   ),
   'play': _job(_play),
+  'doctorFix': _job((c, a) => fixOne(c, _str(a, 'key'))),
   'pendingApply': _job(
     (c, a) => pending(c, 'apply', restart: _optBool(a, 'restart') ?? false),
   ),

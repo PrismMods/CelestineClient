@@ -23,12 +23,12 @@ MelonLoader와 UMMBridge 플러그인을 설치합니다 (UMM 모드는 UMMBridg
 스크립트는 레지스트리와 `libraryfolders.vdf`를 통해 모든 Steam 라이브러리에서 게임을 자동으로 찾습니다. MelonLoader 모드는 `Mods/`에, UMM 모드는 `UMMMods/`에 설치됩니다. Steam으로 실행 후 **Ctrl+F10**을 누르세요.
 
 > [!Note]
-> macOS와 Linux(x64)에서 GUI 앱과 `cmm`을 제공합니다. `cmmtui`는 터미널 UI를, `cmmgui`는 앱을 엽니다. Linux에서는 MelonLoader(권장) 또는 mono로 실행하는 UMM 자체 설치 프로그램을 통한 UMM을 사용할 수 있습니다 (`mono`와 `expect` 필요). Windows는 MelonLoader 스크립트만 제공합니다.
+> macOS와 Linux(x64)에서 GUI 앱과 `cmm`을 제공합니다. `cmmtui`는 터미널 UI를, `cmmgui`는 앱을 엽니다. Linux에서는 Celestine, MelonLoader 또는 mono로 실행하는 UMM 자체 설치 프로그램을 통한 UMM을 사용할 수 있습니다 (`mono`와 `expect` 필요). Windows는 MelonLoader 스크립트만 제공합니다.
 
 ## 소스에서 빌드
 
 ```bash
-# macOS: build/CelestineClient.app (두 백엔드를 모두 지정하면 유니버설)
+# macOS: build/Celestine Client.app (두 백엔드를 모두 지정하면 유니버설)
 app/macos/build.sh --amm-arm64 <path> [--amm-x64 <path>]
 
 # Linux x64: build/Installer-linux.tar.gz (libgtk-3-dev libwebkit2gtk-4.1-dev 필요)
@@ -50,7 +50,7 @@ cd cli && dart compile exe bin/amm.dart -o <out>
 
 - **실행 시 자동 업데이트:** 앱은 실행할 때마다 GitHub 릴리스를 확인하고, 새 버전이 있으면 자체적으로 교체합니다 (수동 다운로드 불필요).
 
-- **MelonLoader 지원:** v3.x+에서는 UMM 대신 [MelonLoader](https://melonwiki.xyz/)(권장)를 설치할 수 있습니다 — UMMBridge 플러그인(macOS에서는 JALib 모드가 작동하도록 수정한 modlist.org 포크)을 자동 설치하고, Steam 실행 옵션을 대신 설정하며, 모드를 `UMMMods/`에 설치합니다. UMM이 이미 설치되어 있으면 마이그레이션(UMM 제거, MelonLoader 설치, 기존 UMM 모드를 `UMMMods/`로 이동)을 안내합니다. 전용 MelonLoader 빌드를 제공하는 모드(예: Quartz)는 MelonLoader가 활성 로더일 때 자동으로 해당 빌드를 사용합니다.
+- **MelonLoader 지원:** v3.x+에서는 UMM 대신 [MelonLoader](https://melonwiki.xyz/)를 설치할 수 있습니다 — UMMBridge 플러그인(macOS에서는 JALib 모드가 작동하도록 수정한 modlist.org 포크)을 자동 설치하고, Steam 실행 옵션을 대신 설정하며, 모드를 `UMMMods/`에 설치합니다. UMM이 이미 설치되어 있으면 마이그레이션(UMM 제거, MelonLoader 설치, 기존 UMM 모드를 `UMMMods/`로 이동)을 안내합니다. 전용 MelonLoader 빌드를 제공하는 모드(예: Quartz)는 MelonLoader가 활성 로더일 때 자동으로 해당 빌드를 사용합니다.
 
 - **모드 선택기:** 게임 버전에 맞는 호환 릴리스를 자동으로 선택합니다. v3 호환 릴리스가 없는 모드는 v3.x+에서 숨겨지며, v2 지원이 중단된 모드는 v2.x에서 고정된 이전 빌드로 폴백됩니다.
 

@@ -18,6 +18,7 @@ const S = {
   tab: 'home',
   version: '',
   update: null, // the newer version, when there is one
+  doctor: null, // what's wrong with the installation, once known
   celestine: false, // whether the Celestine loader can be downloaded
   state: null,
   stateError: null,
@@ -162,6 +163,7 @@ function refresh() {
     ['history', 'history', []],
     ['pending', 'queue', []],
     ['failed', 'failed', null],
+    ['doctor', 'doctor', null],
   ]) {
     request(op).then((r) => {
       S[key] = r.ok ? r.data : fallback;
@@ -310,9 +312,10 @@ function draw() {
   for (const b of document.querySelectorAll('[data-tab]')) {
     b.classList.toggle('on', b.dataset.tab === S.tab);
     b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false');
-    // data-t above just reset the text, so the badge never doubles up.
-    const bad = b.dataset.tab === 'loader' && S.doctor?.filter((x) => x.problem).length;
-    if (bad) b.append(h('span', { class: 'badge', title: tn('nProblems', bad) }, String(bad)));
+    // data-t above just reset the text, so a badge never doubles up.
+    const bad = b.dataset.tab === 'loader' ? S.doctor?.filter((x) => x.problem).length
+      : b.dataset.tab === 'installed' && S.installed ? loadProblems().length : 0;
+    if (bad) b.append(h('span', { class: 'badge', title: tn(b.dataset.tab === 'loader' ? 'nProblems' : 'failedTitle', bad) }, String(bad)));
   }
   for (const b of document.querySelectorAll('[data-lang]')) b.classList.toggle('on', b.dataset.lang === lang);
   for (const id of ['home', 'browse', 'installed', 'loader']) $('#' + id).hidden = S.tab !== id;
@@ -382,10 +385,7 @@ function drawHome() {
   const ups = S.installed?.on.filter((m) => m.latest).length ?? 0;
   fill($('#home-rows'), s && !s.found ? notFound(s) : s && [
     s.loader === 'none' && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
-    s.loader !== 'none' && s.missing.length > 0 &&
-      row(t('homeMissing', { loader: loaderName(s.loader) }), btn(t('show'), () => openTab('loader'), '', true)),
-    s.launch === false && s.missing.length === 0 &&
-      row(t('homeNotStarted', { loader: loaderName(s.loader) }), btn(t('show'), () => openTab('loader'), '', true)),
+    (S.doctor ?? []).filter((x) => x.problem).map((x) => row(t(x.key, x.args), remedy(x))),
     failed > 0 && row(tn('failedTitle', failed), btn(t('show'), () => openTab('installed'), '', true)),
     ups > 0 && row(tn('homeUpdates', ups), slot('*', btn(t(ups === 1 ? 'update' : 'updateAll'), () => runJob('modUpgrade', { slugs: [] }, '*')))),
   ]);
@@ -774,11 +774,12 @@ function drawLoader() {
   if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
   if (!s.found) return fill(el, notFound(s));
   if (S.preview) return fill(el, previewPanel(S.preview));
-  fill(el, s.loader === 'none' ? firstRun(s) : currentLoader(s), gameBox(s), switchLoader(s));
+  fill(el, s.loader === 'none' ? firstRun(s) : currentLoader(s), checkup(s), gameBox(s), switchLoader(s));
 }
 
 function currentLoader(s) {
   const name = loaderName(s.loader);
+  const bad = S.doctor?.filter((x) => x.problem).length;
   const uninstall = () => ask({
     text: t('uninstallAsk', { name }),
     ok: t('uninstall'),
@@ -790,15 +791,36 @@ function currentLoader(s) {
     h('div', { class: 'box row' },
       h('div', { class: 'grow' },
         h('span', { class: 'big' }, name), ' ',
-        s.missing.length > 0
-          ? h('span', { class: 'bad' }, '· ' + t('missingFiles', { files: s.missing.join(', ') }))
-          : s.launch === false
-            ? h('span', { class: 'bad' }, '· ' + t('notStarted'))
-            : h('span', { class: 'ok' }, '· ' + t('operational')),
-        s.stranded && h('div', { class: 'dim' },
-          tn('stranded', s.stranded.names.length, { from: s.stranded.in, loader: name }), ' ', s.stranded.names.join(', '))),
+        S.doctor && (bad > 0
+          ? h('span', { class: 'bad' }, '· ' + tn('nProblems', bad))
+          : h('span', { class: 'ok' }, '· ' + t('operational')))),
       s.current && btn(t('reinstall'), () => openPreview(s.current)),
       btn(t('uninstall'), uninstall, 'warn')),
+  ];
+}
+
+// The button that deals with something the doctor found.
+function remedy(x) {
+  const key = 'fix:' + x.key;
+  const run = () => runJob('doctorFix', { key: x.key }, key);
+  if (x.key === 'docArm64') return h('a', { class: 'btn', href: 'steam://validate/977950' }, t('verifySteam'));
+  if (x.key === 'docFiles') {
+    return btn(t('reinstall'), () => { openTab('loader'); openPreview(S.state.current); });
+  }
+  if (!x.fix) return btn(t('show'), () => openTab('installed'), '', true);
+  const steam = x.key === 'docLaunch' || x.key === 'docLaunchGone';
+  return slot(key, btn(t(x.key === 'docLeftovers' ? 'cleanUp' : 'fix'), steam ? () => ask({ text: t('steamRestarts'), ok: t('fix'), onOk: run }) : run));
+}
+
+// Everything the doctor found, harmless leftovers included.
+function checkup(s) {
+  if (!S.doctor || (s.loader === 'none' && S.doctor.length === 0)) return null;
+  return [
+    label(t('checkup')),
+    S.doctor.length === 0
+      ? h('div', { class: 'box dim' }, t('checkupClean'))
+      : h('div', { class: 'findings' }, S.doctor.map((x) =>
+        h('div', { class: 'box row' }, h('span', { class: 'grow' }, t(x.key, x.args)), remedy(x)))),
   ];
 }
 
@@ -821,8 +843,7 @@ function firstRun(s) {
     : [
       s.version ? t('detected', { v: s.version }) : t('notDetected'), ' ', t('chooseLoader'), '\n\n',
       canUmm ? t(ummLine) + '\n' : '',
-      hasCelestine(s) ? t('celestineLine') + '\n' : '',
-      t('melonRecommended'),
+      hasCelestine(s) ? t('melonLine') + '\n' + t('celestineRecommended') : t('melonRecommended'),
     ].join('');
   const choices = v2
     ? [btn(t('proceed'), () => openPreview('rosetta'), 'pri')]
@@ -830,7 +851,10 @@ function firstRun(s) {
       ? [btn(s.os === 'macos' && s.appleSilicon ? t('nativeUmm') : 'UMM', () => openPreview(umm)),
         btn('MelonLoader', () => openPreview('ml'), 'pri')]
       : [btn(t('installMelon'), () => openPreview('ml'), 'pri')];
-  if (!v2 && hasCelestine(s)) choices.splice(-1, 0, btn('Celestine', () => openPreview('celestine')));
+  if (!v2 && hasCelestine(s)) {
+    choices.at(-1).classList.remove('pri');
+    choices.push(btn('Celestine', () => openPreview('celestine'), 'pri'));
+  }
   return [
     label(t('installLoader')),
     h('div', { class: 'box' }, h('div', { class: 'pre' }, text), h('div', { class: 'row' }, choices)),

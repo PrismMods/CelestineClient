@@ -9,6 +9,7 @@
 // ?mock=umm (native UMM, so PlanetTweaks asks to switch to MelonLoader),
 // ?mock=celestine (the Celestine loader, with mods left in UMMMods/),
 // ?mock=idle (MelonLoader with Celestine's files beside it, started by neither),
+// ?mock=sick (everything the doctor can find),
 // ?mock=linux (UMM on Linux, where PlanetTweaks can't be installed).
 
 (() => {
@@ -34,15 +35,32 @@
     major: 3,
     loader: fresh ? 'none' : umm ? 'umm' : celestine ? 'celestine' : 'melonLoader',
     method: 'ml',
-    gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle'].includes(mode),
+    gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle', 'sick'].includes(mode),
     pendingCount: 1,
     current: fresh ? null : umm ? (linux ? 'rosetta' : 'native') : celestine ? 'celestine' : 'ml',
-    methods: linux ? ['ml', 'rosetta', 'celestine'] : ['ml', 'native', 'rosetta', 'celestine'],
+    methods: linux ? ['celestine', 'ml', 'rosetta'] : ['celestine', 'ml', 'native', 'rosetta'],
     celestine: celestine || mode === 'idle' || mode === 'fresh',
-    launch: umm || fresh ? null : mode !== 'idle',
-    stranded: celestine ? { in: 'UMMMods', names: ['Facet', 'Topaz'] } : null,
-    missing: [],
   };
+
+  const finding = (key, args, problem = true, fix = true) => ({ key, args, problem, fix });
+  const stranded = finding('docStranded', { from: 'UMMMods', loader: 'Celestine', names: 'Facet, Topaz' });
+  const leftovers = finding('docLeftovers', { names: 'MelonLoader' }, false);
+  // ?mock=sick has every finding at once.
+  let doctor = {
+    celestine: [stranded, leftovers],
+    idle: [finding('docLaunch', { loader: 'MelonLoader' }), finding('docLeftovers', { names: 'Celestine' }, false)],
+    sick: [
+      finding('docFiles', { loader: 'MelonLoader', files: 'MelonLoader.Bootstrap.dylib, setup_helper.sh' }),
+      finding('docArm64', { loader: 'MelonLoader' }, true, false),
+      finding('docScript', { file: 'setup_helper.sh' }),
+      finding('docLaunchGone', { loader: 'Celestine' }),
+      finding('docUmm', { loader: 'MelonLoader' }),
+      finding('docStranded', { from: 'Mods', loader: 'MelonLoader', names: 'AdofaiTweaks, BetterCalibration, CourseMod, JALib, JipperResourcePack, KeyLimiter' }),
+      finding('docOther', { loader: 'MelonLoader', names: 'SampleMod' }, true, false),
+      finding('docOpen', { name: 'Upgrade quartz' }, true, false),
+      leftovers,
+    ],
+  }[mode] ?? [];
 
   const tuf = (slug) => ({ tufPage: `https://tuforums.com/mods/${slug}` });
   const entry = (slug, name, version, source, summary, extra = {}) => ({
@@ -154,13 +172,14 @@
     pending: (id) => (state.found ? reply(id, pending) : notFound(id)),
     branches: (id, a) => (branches[a.slug] ? reply(id, branches[a.slug]) : fail(id, `${a.slug}: not on modlist.org`)),
     openPath: (id) => reply(id, null),
+    doctor: (id) => reply(id, doctor),
     celestineRelease: (id) => reply(id, false),
     checkUpdate: (id) => reply(id, { current: '3.0.0', latest: '3.0.1', newer: true }),
     migrationPlan: (id, a) => {
       const name = kindOf(a.to)[1];
       const from = state.current;
       const script = { ml: 'setup_helper.sh', celestine: 'run.sh' }[a.to];
-      const back = a.to === 'celestine' && state.stranded;
+      const back = a.to === 'celestine' && doctor.includes(stranded) && { names: ['Facet', 'Topaz'] };
       reply(id, {
         steps: [
           from && !(from === a.to && from === 'celestine') && `Uninstall ${kindOf(from)[1]} (${from})`,
@@ -168,6 +187,7 @@
           `Install ${name} (${a.to})`,
           script && `Set the Steam launch options to "${game}/${script}" %command%`,
           back && `Offer to move 2 mod(s) from UMMMods/ to Mods/: ${back.names.join(', ')}`,
+          from && from !== a.to && "Clean up what's left of MelonLoader (settings stay, and you can undo it)",
           a.to === 'ml' && 'Offer to move 2 mod(s) from Mods/ to UMMMods/: AdofaiTweaks, XPerfect',
         ].filter(Boolean),
         ...(back && { moveChoice: { from: 'UMMMods', to: 'Mods', names: back.names } }),
@@ -216,9 +236,12 @@
         if (a.moveMods) log('ok', 'Moved 2 mod(s).', 'movedMods', { n: '2' });
         log('ok', `${name} installed.`, 'installed', { name });
         if (loader !== 'umm') log('ok', 'Steam launch options set.', 'launchOptionsSet', {});
-        after = () => Object.assign(state, {
-          loader, current: a.method, launch: loader === 'umm' ? null : true, stranded: a.moveMods ? null : state.stranded,
-        });
+        const swap = state.current !== a.method;
+        if (swap) log('ok', 'Cleaned up after MelonLoader.', 'cleanedUp', { names: 'MelonLoader' });
+        after = () => {
+          Object.assign(state, { loader, current: a.method });
+          doctor = doctor.filter((x) => (x === stranded ? !a.moveMods : x === leftovers && !swap));
+        };
         break;
       }
       case 'loaderUninstall': {
@@ -227,7 +250,10 @@
         progress('Removing files');
         log('ok', `${name} uninstalled.`, 'uninstalled', { name });
         if (state.loader !== 'umm') log('ok', 'Cleared Steam launch options.', 'launchOptionsCleared', {});
-        after = () => Object.assign(state, { loader: 'none', current: null, launch: null, stranded: null });
+        after = () => {
+          Object.assign(state, { loader: 'none', current: null });
+          doctor = [];
+        };
         break;
       }
       case 'modInstall': {
@@ -313,6 +339,10 @@
         after = () => history.forEach((y) => { if (y.id >= a.id) y.status = 'reverted'; });
         break;
       }
+      case 'doctorFix':
+        steps.push({ event: 'subtitle', text: a.key });
+        after = () => { doctor = doctor.filter((x) => x.key !== a.key); };
+        break;
       case 'play':
         after = () => {
           pending = [];
@@ -357,7 +387,7 @@
   }
 
   const jobs = new Set([
-    'loaderInstall', 'loaderReinstall', 'loaderUninstall', 'modInstall', 'modUpgrade', 'modRemove',
+    'doctorFix', 'loaderInstall', 'loaderReinstall', 'loaderUninstall', 'modInstall', 'modUpgrade', 'modRemove',
     'play', 'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply',
   ]);
   let running = false;
