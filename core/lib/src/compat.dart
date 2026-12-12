@@ -107,6 +107,12 @@ class SwitchBranch extends Advice {
   const SwitchBranch(this.branch, this.build);
 }
 
+/// The current build of the player's own branch fits, and theirs is an older one: let Steam update the game.
+class UpdateGame extends Advice {
+  final Build build;
+  const UpdateGame(this.build);
+}
+
 /// No current build fits: [build] is what the mod was made for.
 class WaitForUpdate extends Advice {
   final Build build;
@@ -125,11 +131,16 @@ Advice adviceFor(ModCompat c, CompatResult r, InstalledBuild b) {
   // The recommended build fits by definition: a hand-written one in mods.json may name a build the scan didn't fit.
   bool fits(int i) => r.fitsBuild(i) || c.builds[i].id == r.recommended;
   if (fits(now)) return const Fits();
+  int current(String branch) => c.builds.indexWhere((x) => x.id == c.branches[branch]);
+  final own = current(b.branch);
+  if (own >= 0 && fits(own)) return UpdateGame(c.builds[own]);
+  // Game v2 and v3 take different loaders, so never from one to the other.
+  String major(int i) => c.builds[i].version.split('.').first;
   // Public first: it's the branch every player can switch to.
   final names = c.branches.keys.toList()..sort((a, b) => a == 'public' ? -1 : b == 'public' ? 1 : a.compareTo(b));
   for (final name in names) {
-    final i = c.builds.indexWhere((x) => x.id == c.branches[name]);
-    if (name != b.branch && i >= 0 && fits(i)) return SwitchBranch(name, c.builds[i]);
+    final i = current(name);
+    if (i >= 0 && fits(i) && major(i) == major(now)) return SwitchBranch(name, c.builds[i]);
   }
   final rec = c.builds.where((x) => x.id == r.recommended);
   return rec.isEmpty ? const NoAdvice() : WaitForUpdate(rec.first);

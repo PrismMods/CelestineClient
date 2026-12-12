@@ -82,4 +82,52 @@ void main() {
     File(p.join(game.path, 'celestine', 'load-report.json')).writeAsStringSync('{not json');
     expect(UpdatesFile.reportMods(game.path), isEmpty);
   });
+
+  test('updatesFile_olderBuildOfOwnBranch_saysUpdateGame', () {
+    final e = UpdatesFile.entries(
+      report: const [ReportMod('New', '1.0', 'umm')],
+      latest: const {},
+      compat: ModCompat(c.builds, c.branches, const {
+        'New': {'default': {'1.0': CompatResult([(3, 3)], '16010530', 9, 0, [])}},
+      }),
+      build: const InstalledBuild(buildId: '15900000', branch: 'alpha'),
+    );
+    expect(e['New'], {'game': '3.4.0 r150', 'branch': 'alpha', 'switch': false, 'updateGame': true});
+  });
+
+  test('updatesFile_newerReleaseKnownNotToFit_noDot', () {
+    Map<String, Object>? of(String latest) => UpdatesFile.entries(
+          report: const [ReportMod('A', '1.0', 'umm')],
+          latest: {'A': latest},
+          compat: ModCompat(c.builds, c.branches, const {
+            'A': {
+              'default': {
+                '2.0': CompatResult([(0, 1)], '15800211', 9, 0, []),
+                '2.1': CompatResult([(3, 3)], '16010530', 9, 0, []),
+                '2.2': CompatResult([], null, 0, 4, []),
+              },
+            },
+          }),
+          build: alphaNow,
+        )['A'];
+    expect(of('2.0'), isNull);
+    expect(of('2.1'), {'update': '2.1'});
+    expect(of('2.2'), {'update': '2.2'}, reason: 'nothing known about it');
+    expect(of('2.3'), {'update': '2.3'}, reason: 'not scanned');
+  });
+
+  test('latestById_modlistOnlyMod_usesTheIdOnDisk', () {
+    // modlist.org has a display name and a slug, not the id the mod loads under.
+    File(p.join(game.path, 'Mods', 'Foo', 'Info.json'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"Id":"FooId","Version":"1.0"}');
+    final entry = Catalog.merge([], [const ModlistMod(slug: 'foo', name: 'Foo Mod', version: '1.1')]).entries.single;
+    expect(
+      UpdatesFile.latestById(game.path, [
+        Upgrade(entry: entry, from: '1.0', to: '1.1', oldPaths: const ['Mods/Foo']),
+        Upgrade(entry: entry, from: '1.0', to: '1.1', oldPaths: const ['Mods/Gone.dll']),
+      ]),
+      {'FooId': '1.1', 'Foo Mod': '1.1'},
+    );
+  });
 }
