@@ -12,6 +12,7 @@ public static class Scan
     public static ModUse Mod(IEnumerable<string> dllPaths, GameIndex idx)
     {
         var uses = new HashSet<string>(StringComparer.Ordinal);
+        var reflected = new HashSet<string>(StringComparer.Ordinal); // by name: Harmony targets and lookups
         int unchecked_ = 0, read = 0;
         foreach (var path in dllPaths)
         {
@@ -26,14 +27,19 @@ public static class Scan
                 foreach (var m in module.GetMemberReferences()) uses.Add(Of(m));
                 foreach (var t in module.GetTypes())
                 {
-                    foreach (var target in HarmonyTargets(t)) uses.Add(target);
+                    foreach (var target in HarmonyTargets(t)) reflected.Add(target);
                     foreach (var method in t.Methods.Where(m => m.HasBody))
-                        unchecked_ += Lookups(method.Body.Instructions, uses);
+                        unchecked_ += Lookups(method.Body.Instructions, reflected);
                 }
             }
         }
         if (read == 0) throw new InvalidDataException("no .NET assembly among: " + string.Join(", ", dllPaths));
         uses.RemoveWhere(u => !idx.HasType(TypeOf(u)));
+        // Reflection and Harmony also find members a base type declares; the index lists each member on its own
+        // type only, so a by-name use no build has is counted unchecked rather than missing.
+        // ponytail: no base-type walk; index base types if inherited lookups turn out common.
+        foreach (var r in reflected.Where(r => idx.HasType(TypeOf(r))))
+            if (idx.HasAnywhere(r)) uses.Add(r); else unchecked_++;
         return new ModUse(uses, unchecked_);
     }
 
@@ -42,11 +48,16 @@ public static class Scan
         ? $"N:{g.ElementType.FullName}::{m.Name}"
         : m switch
         {
-            GenericInstanceMethod gm => Signatures.Method(gm.ElementMethod),
-            MethodReference mr => Signatures.Method(mr),
+            GenericInstanceMethod gm => Method(gm.ElementMethod),
+            MethodReference mr => Method(mr),
             FieldReference f => Signatures.Field(f),
             _ => $"N:{m.DeclaringType.FullName}::{m.Name}",
         };
+
+    // A generic method's parameters read !!0 in a mod's reference but T in the game's definition: match it by name.
+    static string Method(MethodReference m) => m.HasGenericParameters || m.Parameters.Any(p => p.ParameterType.ContainsGenericParameter)
+        ? $"N:{m.DeclaringType.FullName}::{m.Name}"
+        : Signatures.Method(m);
 
     static string TypeOf(string use)
     {

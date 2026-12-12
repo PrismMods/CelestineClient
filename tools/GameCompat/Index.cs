@@ -28,6 +28,8 @@ public sealed class GameIndex
             : _members.TryGetValue(member, out var one) ? one : Array.Empty<int[]>())
         .Any(r => r[0] <= buildIndex && buildIndex <= r[1]);
 
+    public bool HasAnywhere(string member) => Enumerable.Range(0, Builds.Count).Any(i => Has(member, i));
+
     public bool HasType(string typeFullName) => _members.ContainsKey("T:" + typeFullName);
 
     Dictionary<string, int[][]>? _byName;

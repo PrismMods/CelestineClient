@@ -11,3 +11,11 @@ public class GameController
 {
     public class State { }
 }
+
+public static class GameGeneric
+{
+    public static T Make<T>(T x) => x;
+}
+
+public class GameBase { public float baseField; }
+public class GameItem : GameBase { }

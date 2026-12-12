@@ -21,5 +21,6 @@
     <ProjectReference Include="Fixtures/ModReflectOnly/ModReflectOnly.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="Fixtures/ModHarmonyAttr/ModHarmonyAttr.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="Fixtures/ModHarmonyEnum/ModHarmonyEnum.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="Fixtures/ModEdges/ModEdges.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

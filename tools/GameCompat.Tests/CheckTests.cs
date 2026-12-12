@@ -80,4 +80,20 @@ public class CheckTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Test] // final review C1: a mod's call to Make<T> reads Make(!!0), the game defines Make(T)
+    public void Check_GenericGameMethodCall_Fits()
+    {
+        var use = Scan.Mod(Fixture.Dll("ModEdges"), Idx);
+        Assert.That(use.Members, Does.Contain("N:GameGeneric::Make"));
+        Assert.That(Solve.For(use, Idx, null).Fits, Is.EqualTo(new[] { new[] { 0, 1 } }));
+    }
+
+    [Test] // final review I1: reflection walks base types; a lookup the index can't place is unchecked, not missing
+    public void Check_InheritedLookup_Unchecked()
+    {
+        var use = Scan.Mod(Fixture.Dll("ModEdges"), Idx);
+        Assert.That(use.Members, Has.None.Contains("baseField"));
+        Assert.That(use.Unchecked, Is.EqualTo(1));
+    }
 }
