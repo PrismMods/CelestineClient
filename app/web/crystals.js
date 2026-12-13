@@ -503,13 +503,13 @@ const drawCrystal = (canvas, spec) => {
 
 // Each one's colours on dark and on light, the second of each showing behind the glass, or the page dulls it, as in
 // logos/render.mjs there. Then the first angle, and its height and where its foot is, as parts of the drawing, at that
-// angle: there it looks as its picture does.
+// angle: there it looks as its picture does. Last, the seconds a turn takes; below 0 it turns the other way.
 const LOOKS = {
-  quartz: [['#e5484d', '#e5484dd6'], ['#d42a31', '#d42a31d6'], 0.6, 0.757, 0.859],
-  topaz: [['#f0703c', '#f0703cd6'], ['#e3622a', '#e3622aa3'], 0.6, 0.645, 0.826],
-  sapphire: [['#3a6ff0', '#3a6ff0d6'], ['#2f64ea', '#2f64eaa3'], 0.6, 0.617, 0.835],
-  amethyst: [['#8b5cf6', '#8b5cf6d6'], ['#7b4cde', '#7b4cdea3'], 0.6, 0.736, 0.868],
-  celestine: [['#78aeda', '#78aedad6'], ['#498dc1', '#498dc1a3'], 0, 0.635, 0.839],
+  quartz: [['#e5484d', '#e5484dd6'], ['#d42a31', '#d42a31d6'], 0.6, 0.757, 0.859, -42],
+  topaz: [['#f0703c', '#f0703cd6'], ['#e3622a', '#e3622aa3'], 0.6, 0.645, 0.826, 56],
+  sapphire: [['#3a6ff0', '#3a6ff0d6'], ['#2f64ea', '#2f64eaa3'], 0.6, 0.617, 0.835, -64],
+  amethyst: [['#8b5cf6', '#8b5cf6d6'], ['#7b4cde', '#7b4cdea3'], 0.6, 0.736, 0.868, 48],
+  celestine: [['#78aeda', '#78aedad6'], ['#498dc1', '#498dc1a3'], 0, 0.635, 0.839, 75],
 };
 const onLight = matchMedia('(prefers-color-scheme: light)');
 const made = {}; // kept: a browser has only a few WebGL drawings at once
@@ -527,7 +527,7 @@ const tick = (now) => {
     const [colour, behind] = look[onLight.matches ? 1 : 0];
     if (it.behind !== behind) el.style.filter = `drop-shadow(0 0 0 ${it.behind = behind})`;
     el.style.transform = `translateY(${-3 - 3 * Math.cos(clock * 0.0007 + i * 1.9)}px)`; // each in its own time
-    draw(look[2] + clock * 0.00028, colour); // a turn in 22 s
+    draw(look[2] + clock * 0.002 * Math.PI / look[5], colour);
   });
 };
 const run = () => { if (!raf && shown.length) raf = requestAnimationFrame(tick); };
