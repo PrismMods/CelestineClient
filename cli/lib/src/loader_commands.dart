@@ -295,7 +295,7 @@ void printStatus(Ctx c, GameFacts f, Method current) {
         'Copy:',
         switch (copy) {
           LoaderCopy.official => 'official, by newman55',
-          LoaderCopy.kkorenn => 'modified by kkorenn',
+          LoaderCopy.kkorenn => 'modified by koren',
           LoaderCopy.neoumm => 'official, by modlist.org',
           LoaderCopy.prism => 'by PrismMods',
         },

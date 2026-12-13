@@ -64,7 +64,7 @@ void main() {
     expect(await status(env.ctx(facts: f)), 0);
     final s = env.sink.toString();
     expect(s, contains('Loader:         MelonLoader 0.7.3 (ml)\n'));
-    expect(s, contains('Copy:           modified by kkorenn\n'));
+    expect(s, contains('Copy:           modified by koren\n'));
   });
 
   test('status without a loader says none', () async {
