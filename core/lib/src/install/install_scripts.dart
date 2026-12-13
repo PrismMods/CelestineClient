@@ -30,7 +30,9 @@ class InstallScripts {
       case 'macos':
         return m == Method.ml
             ? ScriptCall('${_base}macos/$mlSh')
-            : ScriptCall('${_base}macos/$ummSh', [m.name]);
+            // Without the prefix: 2.x apps run the files named adofai-umm*.sh, and they
+            // don't set the launch option official UMM needs.
+            : ScriptCall('${_base}macos/${ummSh.substring('adofai-'.length)}', [m.name]);
       case 'linux':
         // UMM on Linux is the classic patch: the rosetta method, no Rosetta.
         final game = [gamePath ?? GamePaths.gamePath];

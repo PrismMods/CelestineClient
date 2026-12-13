@@ -29,13 +29,17 @@ trap 'rm -f "$tmp"' EXIT
 curl -fL "https://github.com/sbrothers7/CelestineClient/releases/latest/download/amm-$os-$arch" -o "$tmp"
 chmod +x "$tmp"
 mkdir -p "$dir"
-mv "$tmp" "$dir/cmm"
-ln -sf cmm "$dir/cmmtui"
-ln -sf cmm "$dir/cmmgui"
-# The old names, from before the renames.
-rm -f "$dir/amm" "$dir/ammtui" "$dir/final" "$dir/finaltui" "$dir/finalgui"
+# 2.x only answers to its old names.
+case "$("$tmp" help 2>/dev/null | head -1)" in *cmm*) name=cmm ;; *) name=amm ;; esac
+mv "$tmp" "$dir/$name"
+ln -sf "$name" "$dir/${name}tui"
+if [ "$name" = cmm ]; then
+    ln -sf cmm "$dir/cmmgui"
+    # The old names, from before the renames.
+    rm -f "$dir/amm" "$dir/ammtui" "$dir/final" "$dir/finaltui" "$dir/finalgui"
+fi
 
-echo "Installed cmm to $dir"
+echo "Installed $name to $dir"
 case ":$PATH:" in
     *":$dir:"*) exit 0 ;;
 esac
@@ -49,4 +53,4 @@ case "${SHELL##*/}" in
     *) echo "Add this to your shell profile: $line"; exit 0 ;;
 esac
 grep -qsxF "$line" "$rc" || printf '\n# Added by the amm installer\n%s\n' "$line" >> "$rc"
-echo "Added $dir to PATH in $rc. Open a new terminal to use cmm."
+echo "Added $dir to PATH in $rc. Open a new terminal to use $name."

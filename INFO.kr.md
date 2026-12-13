@@ -4,8 +4,8 @@
 
 ```bash
 # macos/ 폴더에서 실행:
-./adofai-umm.sh             # 설치
-./adofai-umm-uninstall.sh   # 제거
+./umm.sh             # 설치
+./umm-uninstall.sh   # 제거
 ```
 
 설치 후, Steam을 통해 게임을 실행하고 UMM 메뉴를 열려면 **Ctrl+F10**을 누르세요.
