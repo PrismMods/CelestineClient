@@ -174,8 +174,9 @@ void main() {
       expect(cmd('macos', LoaderKind.none), ['open', app]);
       expect({
         for (final l in LoaderKind.values)
-          if (!GameProcess.direct(game.path, l, os: 'macos')!.mods) l,
-      }, {LoaderKind.umm});
+          if (GameProcess.direct(game.path, l, os: 'macos')?.mods != true) l,
+      }, {LoaderKind.umm, LoaderKind.neoumm});
+      expect(cmd('macos', LoaderKind.neoumm), isNull); // only through its script
     });
 
     test("Linux runs the game through the loader's script", () {
@@ -185,6 +186,7 @@ void main() {
       final exe = at('ADanceOfFireAndIce');
       File(exe).createSync();
       expect(cmd('linux', LoaderKind.celestine), [at('run.sh'), exe]);
+      expect(cmd('linux', LoaderKind.neoumm), [at('run.sh'), exe]);
       expect(cmd('linux', LoaderKind.melonLoader), [at('setup_helper.sh'), exe]);
       expect(cmd('linux', LoaderKind.umm), [exe]);
       expect(cmd('linux', LoaderKind.none), [exe]);

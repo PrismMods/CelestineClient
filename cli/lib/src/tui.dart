@@ -144,10 +144,16 @@ class PickerState {
   required Method preselect,
 }) {
   final methods = f.os == 'linux'
-      ? [Method.celestine, Method.ml, Method.rosetta]
+      ? [Method.celestine, Method.ml, Method.neoumm, Method.rosetta]
       : f.isV2
       ? [Method.rosetta]
-      : [Method.celestine, Method.ml, Method.native, Method.rosetta];
+      : [
+          Method.celestine,
+          Method.ml,
+          Method.neoumm,
+          Method.native,
+          Method.rosetta,
+        ];
   final i = methods.indexOf(preselect);
   return (methods: methods, selected: i < 0 ? 0 : i);
 }
@@ -243,6 +249,7 @@ String _loaderLabel(LoaderKind k) => switch (k) {
   LoaderKind.melonLoader => 'MelonLoader',
   LoaderKind.umm => 'UMM',
   LoaderKind.celestine => 'Celestine',
+  LoaderKind.neoumm => 'NeoUMM',
   LoaderKind.none => 'no loader',
 };
 

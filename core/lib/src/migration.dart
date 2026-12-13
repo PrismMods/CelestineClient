@@ -4,12 +4,13 @@ import 'package:path/path.dart' as p;
 
 import 'game_state.dart';
 import 'install/leftovers.dart';
+import 'install/neoumm_loader.dart';
 import 'mod_store.dart';
 import 'models.dart';
 
 /// The mods to carry over when the loader becomes [to]: UMM mods live in
 /// `UMMMods/` under MelonLoader (UMMBridge loads them) and in `Mods/` under
-/// UMM and Celestine.
+/// the others. NeoUMM moves them itself when it goes in.
 class ModMove {
   /// `Mods` or `UMMMods`, relative to the game folder.
   final String from;
@@ -19,7 +20,9 @@ class ModMove {
   /// Left where they are: [to] already has that mod.
   final List<String> clashes;
 
-  /// Loose MelonLoader DLLs in `Mods/`, which UMM won't load.
+  /// MelonLoader mods [to] won't load from where they are: under UMM and
+  /// NeoUMM the loose DLLs in `Mods/`, under MelonLoader those with a folder of
+  /// their own and no manifest.json.
   final List<String> melonDlls;
 
   /// Celestine's own mods in `Mods/`, which no other loader runs.
@@ -55,7 +58,19 @@ class ModMove {
       dest,
       [for (final n in all) if (!taken(n)) n],
       clashes: [for (final n in all) if (taken(n)) n],
-      melonDlls: loaderOf(to) == LoaderKind.umm ? _dlls(p.join(gameRoot, 'Mods')) : const [],
+      melonDlls: switch (loaderOf(to)) {
+        LoaderKind.umm || LoaderKind.neoumm => _dlls(p.join(gameRoot, 'Mods')),
+        LoaderKind.melonLoader => [
+          for (final n in _folders(p.join(gameRoot, 'Mods')))
+            if (_dlls(p.join(gameRoot, 'Mods', n)).isNotEmpty &&
+                // Beside its own loose DLL it only holds that mod's files.
+                !File(p.join(gameRoot, 'Mods', '$n.dll')).existsSync() &&
+                !['Info.json', 'info.json', 'mod.json', 'manifest.json'].any(
+                    (f) => File(p.join(gameRoot, 'Mods', n, f)).existsSync()))
+              n,
+        ],
+        _ => const [],
+      },
       celestineMods: to == Method.celestine
           ? const []
           : [
@@ -91,9 +106,29 @@ class MigrationPlan {
 
   const MigrationPlan(this.steps, this.warnings, this.mods);
 
+  /// Says that [names] won't load under [to] (see [ModMove.melonDlls]).
+  static String melonWarning(Method to, List<String> names) => to == Method.ml
+      ? "MelonLoader won't load mods from their own folders in Mods/: ${names.join(', ')}"
+      : "MelonLoader mods in Mods/ won't load under ${loaderName(to)}: ${names.join(', ')}";
+
+  /// NeoUMM's steps in one line per reason, in its own words.
+  static List<String> _said(List<NeoStep> neo) {
+    final by = <(bool, String), List<String>>{};
+    for (final s in neo) {
+      // Its own remarks in brackets tell of its `revert` and folders.
+      final why = s.why.replaceFirst(RegExp(r' \([^()]*\)$'), '');
+      by.putIfAbsent((s.to == null, why), () => []).add(s.from);
+    }
+    return [
+      for (final MapEntry(key: (gone, why), value: names) in by.entries)
+        '${gone ? 'Remove' : 'Move'} ${names.join(', ')} ($why)',
+    ];
+  }
+
   static String loaderName(Method m) => switch (loaderOf(m)) {
         LoaderKind.melonLoader => 'MelonLoader',
         LoaderKind.celestine => 'Celestine',
+        LoaderKind.neoumm => 'NeoUMM',
         _ => 'Unity Mod Manager',
       };
 
@@ -101,7 +136,7 @@ class MigrationPlan {
   /// which needs none.
   static String? launchScript(String gameRoot, Method m) => switch (m) {
         Method.ml => p.join(gameRoot, 'setup_helper.sh'),
-        Method.celestine => p.join(gameRoot, 'run.sh'),
+        Method.celestine || Method.neoumm => p.join(gameRoot, 'run.sh'),
         Method.native => p.join(gameRoot, 'ADanceOfFireAndIce.app', 'umm-run.sh'),
         Method.rosetta => null,
       };
@@ -113,32 +148,38 @@ class MigrationPlan {
     return m == Method.native && !File(script!).existsSync() ? null : script;
   }
 
-  /// [from] is the installed loader's method, null when there is none.
-  static MigrationPlan of(String gameRoot, {Method? from, required Method to}) {
+  /// [from] is the installed loader's method, null when there is none. [neo]
+  /// is what NeoUMM says it will do (see [NeoUmmLoader.plan]).
+  static MigrationPlan of(String gameRoot,
+      {Method? from, required Method to, List<NeoStep> neo = const []}) {
     final mods = ModMove.forLoader(gameRoot, to);
     final script = launchScript(gameRoot, to);
     final melon = to == Method.ml ? ModMove._dlls(p.join(gameRoot, 'Mods')) : const <String>[];
     final left = {
-      // Uninstalling Celestine leaves only its settings.
+      // Uninstalling Celestine leaves only its settings, NeoUMM nothing.
       for (final k in Leftovers.of(gameRoot, loaderOf(to)).keys)
-        if (from == null || k != LoaderKind.celestine || loaderOf(from) != k) k
+        if (from == null || loaderOf(from) != k || k == LoaderKind.melonLoader) k
     };
     return MigrationPlan(
       [
         // Celestine is replaced in place, so its settings stay.
-        if (from != null && !(from == to && to == Method.celestine))
+        if (from != null &&
+            !(from == to && (to == Method.celestine || to == Method.neoumm)) &&
+            // NeoUMM takes MelonLoader out itself; its steps say so.
+            !(from == Method.ml && to == Method.neoumm))
           'Uninstall ${loaderName(from)} (${from.name})',
         if (from != null && installedScript(gameRoot, from) != null && script == null)
           'Clear the Steam launch options',
         'Install ${loaderName(to)} (${to.name})',
+        ..._said(neo),
         if (script != null) 'Set the Steam launch options to "$script" %command%',
         if (mods.names.isNotEmpty && to == Method.ml)
           'Move UMM mods from ${mods.from}/ to ${mods.to}/: ${mods.names.join(', ')}'
-        else if (mods.names.isNotEmpty)
+        else if (mods.names.isNotEmpty && neo.isEmpty)
           'Offer to move ${mods.names.length} mod(s) from ${mods.from}/ to '
               '${mods.to}/: ${mods.names.join(', ')}',
         if (melon.isNotEmpty) 'Keep MelonLoader mods in Mods/: ${melon.join(', ')}',
-        if (from != to && left.isNotEmpty)
+        if (from != to && left.isNotEmpty && neo.isEmpty)
           "Clean up what's left of ${left.map((k) => Leftovers.names[k]).join(', ')} "
               '(settings stay, and you can undo it)',
       ],
@@ -146,9 +187,9 @@ class MigrationPlan {
         if (mods.clashes.isNotEmpty)
           'Left in ${mods.from}/, since ${mods.to}/ has them too: '
               '${mods.clashes.join(', ')}',
-        if (mods.melonDlls.isNotEmpty)
-          "MelonLoader mods in Mods/ won't load under UMM: "
-              '${mods.melonDlls.join(', ')}',
+        // NeoUMM gives them folders when it goes in.
+        if (mods.melonDlls.isNotEmpty && neo.isEmpty)
+          melonWarning(to, mods.melonDlls),
         if (mods.celestineMods.isNotEmpty)
           "Celestine mods in Mods/ won't load under ${loaderName(to)}: "
               '${mods.celestineMods.join(', ')}',

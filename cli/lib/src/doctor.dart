@@ -93,7 +93,14 @@ List<Finding> examine(GameFacts f) {
         },
       ),
     if (other.isNotEmpty)
-      Finding(Msg.docOther, {'loader': name, 'names': other.join(', ')}),
+      Finding(
+        Msg.docOther,
+        {'loader': name, 'names': other.join(', ')},
+        // Only a folder is missing; Celestine's own mods stay.
+        fix: f.loader == LoaderKind.neoumm && mods!.melonDlls.isNotEmpty
+            ? (c) async => foldDlls(c, f) ? 0 : 1
+            : null,
+      ),
     // Which copy to keep is the user's call: Remove in Installed.
     if (twice.isNotEmpty) Finding(Msg.docDuplicate, {'names': twice.join(', ')}),
     for (final (i, t) in live.indexed)

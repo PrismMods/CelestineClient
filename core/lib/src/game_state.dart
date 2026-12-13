@@ -1,33 +1,40 @@
 import 'dart:io';
 
 import 'install/celestine_loader.dart';
+import 'install/neoumm_loader.dart';
 import 'mod_store.dart';
 import 'models.dart';
 import 'platform/game_paths.dart';
 import 'platform/steam_config.dart';
 import 'package:path/path.dart' as p;
 
-enum LoaderKind { none, melonLoader, umm, celestine }
+enum LoaderKind { none, melonLoader, umm, celestine, neoumm }
 
 /// The loader [m] installs.
 LoaderKind loaderOf(Method m) => switch (m) {
   Method.ml => LoaderKind.melonLoader,
   Method.native || Method.rosetta => LoaderKind.umm,
   Method.celestine => LoaderKind.celestine,
+  Method.neoumm => LoaderKind.neoumm,
 };
 
 /// Which loader the game starts with, from the files present and the one
-/// Steam's launch options name ([launch]). Celestine and MelonLoader can sit
-/// side by side; the launch options pick which one runs.
+/// Steam's launch options name ([launch]). Celestine or NeoUMM can sit beside
+/// MelonLoader; the launch options pick which one runs. Those two share a
+/// start script, so only one of them is ever there.
 LoaderKind pickLoader({
   required bool celestine,
   required bool melon,
   required bool umm,
+  bool neoumm = false,
   LoaderKind? launch,
 }) {
-  if (celestine && (launch == LoaderKind.celestine || !melon && !umm)) {
-    return LoaderKind.celestine;
-  }
+  final own = neoumm
+      ? LoaderKind.neoumm
+      : celestine
+      ? LoaderKind.celestine
+      : null;
+  if (own != null && (launch == own || !melon && !umm)) return own;
   return melon
       ? LoaderKind.melonLoader
       : umm
@@ -74,6 +81,7 @@ class GameFacts {
         celestine: CelestineLoader.present(GamePaths.gamePath),
         melon: GamePaths.hasMelonLoader(),
         umm: GamePaths.isUMMInstalled(),
+        neoumm: NeoUmmLoader.present(GamePaths.gamePath),
         launch: SteamConfig.launchLoader(),
       ),
     );
@@ -109,7 +117,7 @@ Decision resolveInstall(
   }
   if (f.os == 'linux') {
     return switch (m) {
-      Method.ml || Method.celestine => Proceed(m),
+      Method.ml || Method.celestine || Method.neoumm => Proceed(m),
       // UMM's own installer patches the x64 game; it runs under mono.
       Method.rosetta => const Proceed(
         Method.rosetta,
@@ -123,7 +131,7 @@ Decision resolveInstall(
   if (f.isV2) {
     if (requested != null && requested != Method.rosetta) {
       return const Refuse(
-        'MelonLoader, native UMM and Celestine are untested on game v2. '
+        'MelonLoader, native UMM, Celestine and NeoUMM are untested on game v2. '
         'Use --rosetta.',
       );
     }
@@ -162,6 +170,7 @@ Method inferMethod({
   required bool hasArm64Slice,
 }) {
   if (loader == LoaderKind.celestine) return Method.celestine;
+  if (loader == LoaderKind.neoumm) return Method.neoumm;
   if (loader == LoaderKind.umm) {
     return isV2 || !appleSilicon || !hasArm64Slice
         ? Method.rosetta
@@ -212,6 +221,11 @@ List<String> missingLoaderFiles(GameFacts f) {
         'celestine/Celestine.Core.dll',
         'celestine/0Harmony.dll',
         'run.sh',
+        'libdoorstop.$lib',
+      ],
+      LoaderKind.neoumm => [
+        'UnityModManager/UnityModManager.dll',
+        'UnityModManager/0Harmony.dll',
         'libdoorstop.$lib',
       ],
       // UMM patched in by an older version of this app has neither.

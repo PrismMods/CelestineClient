@@ -237,6 +237,18 @@ final Map<String, Query> queries = {
       return false;
     }
   },
+  // The version NeoUMM can be updated to; null when it is the newest.
+  'neoummUpdate': (c, _) async {
+    final f = await c.facts();
+    final now = f.loader == LoaderKind.neoumm ? loaderInfo(f).version : null;
+    if (now == null) return null;
+    try {
+      final newest = await NeoUmmLoader.latest();
+      return isNewerVersion(newest, now) ? newest : null;
+    } catch (_) {
+      return null;
+    }
+  },
   'catalog': (c, _) async {
     final f = await c.facts();
     final build = f.found ? await AppManifest.read(f.gamePath) : null;
@@ -427,11 +439,12 @@ final Map<String, Query> queries = {
     if (to == null) throw 'Unknown method: ${args['to']}';
     // As `state` reports it: native UMM must not read "rosetta".
     final from = f.loader == LoaderKind.none ? null : currentMethod(f);
-    final plan = MigrationPlan.of(f.gamePath, from: from, to: to);
+    final plan = await planFor(f, from, to);
     return {
       'steps': plan.steps,
       'warnings': plan.warnings,
-      if (plan.mods.names.isNotEmpty && to != Method.ml)
+      // NeoUMM moves them itself.
+      if (plan.mods.names.isNotEmpty && to != Method.ml && to != Method.neoumm)
         'moveChoice': {
           'from': plan.mods.from,
           'to': plan.mods.to,

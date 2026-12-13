@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../game_state.dart';
+import '../install/neoumm_loader.dart';
 import '../pending.dart';
 import 'game_paths.dart';
 
@@ -374,10 +375,13 @@ class SteamConfig {
   /// The loader script [path] starts; null for a script of the user's own.
   static LoaderKind? _loaderOf(String path) => switch (p.basename(path)) {
         'setup_helper.sh' => LoaderKind.melonLoader,
+        // NeoUMM's script has the same name as Celestine's.
         // run_dev.sh and run_x64.sh come from Celestine's tools/ingame.sh.
         'run.sh' || 'run_dev.sh' || 'run_x64.sh'
             when p.equals(p.dirname(path), GamePaths.gamePath) =>
-          LoaderKind.celestine,
+          p.basename(path) == 'run.sh' && NeoUmmLoader.ownsScript(GamePaths.gamePath)
+              ? LoaderKind.neoumm
+              : LoaderKind.celestine,
         'umm-run.sh' when p.equals(p.dirname(path), GamePaths.gameAppPath) => LoaderKind.umm,
         _ => null,
       };

@@ -66,12 +66,11 @@ void main() {
     expect(info(LoaderKind.umm).copy, LoaderCopy.neoumm);
   });
 
-  test('NeoUMM beside the game is named though no loader is patched in', () {
-    expect(info(LoaderKind.none), (version: null, copy: null));
+  test('NeoUMM gives its version; files it left without a start script do not', () {
     put('UnityModManager/UnityModManager.dll', dll('26.1.2'));
-    expect(info(LoaderKind.none), (version: null, copy: null)); // what UMMBridge leaves
     put('UnityModManager/BepInEx.dll', 'x');
-    expect(info(LoaderKind.none), (version: '26.1.2', copy: LoaderCopy.neoumm));
+    expect(info(LoaderKind.neoumm), (version: '26.1.2', copy: LoaderCopy.neoumm));
+    expect(info(LoaderKind.none), (version: null, copy: null));
   });
 
   test('a missing or unreadable DLL gives no version', () {

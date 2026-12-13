@@ -33,6 +33,7 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/u
 | `cmm install` | 기본 로더 설치 (이미 설치되어 있으면 상태 표시) |
 | `cmm install --ml` / `--native` / `--rosetta` | MelonLoader / UMM 네이티브 / UMM Rosetta 설치 |
 | `cmm install --celestine` | Celestine 설치 (공개 다운로드가 없는 동안에는 게임 폴더에 있는 사본 사용) |
+| `cmm install --neoumm` | [NeoUMM](https://github.com/modlist-org/NeoUMM) 설치 (공식 릴리스에서 받은 자체 설치 프로그램 사용) |
 | `cmm install --umm` | 기존 패치 방식으로 UMM 설치 (`--rosetta`와 같음, Apple Silicon Mac에서만 Rosetta 사용) |
 | `cmm reinstall` | 현재 로더 재설치 |
 | `cmm reinstall --<method>` | 다른 방식으로 재설치 |

@@ -17,11 +17,11 @@ LoaderCopy offeredCopy(Method m) => switch (m) {
   Method.ml => LoaderCopy.kkorenn,
   Method.native || Method.rosetta => LoaderCopy.official,
   Method.celestine => LoaderCopy.prism,
+  Method.neoumm => LoaderCopy.neoumm,
 };
 
 /// The installed loader's version and copy, read from its own files; null
-/// where they don't say. NeoUMM is not a [LoaderKind], so it can come with
-/// [LoaderKind.none].
+/// where they don't say.
 ({String? version, LoaderCopy? copy}) loaderInfo(GameFacts f) {
   if (!f.found) return (version: null, copy: null);
   String at(String rel) => p.join(f.gamePath, rel);
@@ -42,15 +42,20 @@ LoaderCopy offeredCopy(Method m) => switch (m) {
         version: version,
         copy: version != null && ours == version ? LoaderCopy.kkorenn : null,
       );
-    case LoaderKind.none || LoaderKind.umm:
-      final patched = p.join(GamePaths.dataDir, 'Managed', 'UnityModManager');
-      final dir = f.loader == LoaderKind.umm ? patched : at('UnityModManager');
+    case LoaderKind.none:
+      return (version: null, copy: null);
+    case LoaderKind.neoumm:
+      return (
+        version: dllVersion(at('UnityModManager/UnityModManager.dll')),
+        copy: LoaderCopy.neoumm,
+      );
+    case LoaderKind.umm:
+      final dir = p.join(GamePaths.dataDir, 'Managed', 'UnityModManager');
       final version = dllVersion(p.join(dir, 'UnityModManager.dll'));
       // NeoUMM brings its own BepInEx; UMM has none.
       if (File(p.join(dir, 'BepInEx.dll')).existsSync()) {
         return (version: version, copy: LoaderCopy.neoumm);
       }
-      if (f.loader == LoaderKind.none) return (version: null, copy: null);
       // Official UMM starts ADOFAI's mods from the game's own code; kkorenn's
       // installer, which native UMM used to come from, writes the Unity entry
       // point there instead.

@@ -33,6 +33,7 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/u
 | `cmm install` | Install the default loader (or show what is installed) |
 | `cmm install --ml` / `--native` / `--rosetta` | Install MelonLoader / UMM native / UMM Rosetta |
 | `cmm install --celestine` | Install Celestine, or use the copy in the game folder while it has no public download |
+| `cmm install --neoumm` | Install [NeoUMM](https://github.com/modlist-org/NeoUMM) with its own installer, downloaded from its releases |
 | `cmm install --umm` | Install UMM with the classic patch (the same as `--rosetta`; Rosetta only on an Apple Silicon Mac) |
 | `cmm reinstall` | Reinstall the current loader |
 | `cmm reinstall --<method>` | Reinstall with another method |

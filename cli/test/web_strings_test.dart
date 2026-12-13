@@ -100,6 +100,7 @@ void main() {
       }
       write('Mods/Melon.dll');
       write('Mods/Own/mod.json', '{}');
+      write('Mods/Folder/Folder.dll');
       write('MelonLoader/x');
       write('celestine/Celestine.Core.dll');
       final lines = {
@@ -107,9 +108,14 @@ void main() {
           for (final to in Method.values)
             ...[
               MigrationPlan.of(game.path, from: from, to: to),
+              if (to == Method.neoumm)
+                MigrationPlan.of(game.path, from: from, to: to, neo: const [
+                  NeoStep('MelonLoader', null, 'MelonLoader; not needed'),
+                  NeoStep('UMMMods/B', 'Mods/B', 'UMM mods live in Mods/'),
+                ]),
             ].expand((p) => [...p.steps, ...p.warnings]),
       };
-      for (final start in ['Uninstall', 'Clear', 'Set', 'Offer', 'Clean', 'Left', 'Melon', 'Celestine mods']) {
+      for (final start in ['Uninstall', 'Clear', 'Set', 'Offer', 'Clean', 'Left', 'Melon', 'Celestine mods', 'Remove', 'Move UMMMods']) {
         expect(lines.any((l) => l.startsWith(start)), isTrue, reason: start);
       }
       lines.forEach(known);

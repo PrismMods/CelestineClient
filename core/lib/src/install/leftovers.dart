@@ -7,6 +7,7 @@ import '../journal.dart';
 import '../mod_store.dart';
 import '../platform/game_paths.dart';
 import 'celestine_loader.dart';
+import 'neoumm_loader.dart';
 
 /// Files loaders other than the running one left in the game folder. Mods,
 /// settings and anything a loader didn't put there never count. UMM isn't
@@ -16,6 +17,7 @@ class Leftovers {
     LoaderKind.melonLoader: 'MelonLoader',
     LoaderKind.celestine: 'Celestine',
     LoaderKind.umm: 'Unity Mod Manager',
+    LoaderKind.neoumm: 'NeoUMM',
   };
 
   static const _melon = [
@@ -46,9 +48,11 @@ class Leftovers {
     final melon = current == LoaderKind.melonLoader ? const <String>[] : _melonFiles(root);
     final celestine =
         current == LoaderKind.celestine ? const <String>[] : CelestineLoader.files(root);
+    final neo = current == LoaderKind.neoumm ? const <String>[] : NeoUmmLoader.files(root);
     return {
       if (melon.isNotEmpty) LoaderKind.melonLoader: melon,
       if (celestine.isNotEmpty) LoaderKind.celestine: celestine,
+      if (neo.isNotEmpty) LoaderKind.neoumm: neo,
     };
   }
 

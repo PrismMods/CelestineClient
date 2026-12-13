@@ -11,6 +11,7 @@ enum Msg {
   skipMelon('MelonLoader is already installed. The loader installation was skipped.'),
   skipUmm('Unity Mod Manager is already installed. The installation was skipped.'),
   skipCelestine('Celestine is already installed. The installation was skipped.'),
+  skipNeoUmm('NeoUMM is already installed. The installation was skipped.'),
   movedMods('Moved {n} mod(s).'),
   moveFailed('Could not move {name}.'),
   launchOptionsSet('The Steam launch options were set.'),

@@ -13,17 +13,17 @@
 // ?mock=celestine (the Celestine loader, with mods left in UMMMods/),
 // ?mock=idle (MelonLoader with Celestine's files beside it, started by neither),
 // ?mock=sick (everything the doctor can find),
-// ?mock=neoumm (NeoUMM beside the game, which the client doesn't manage),
+// ?mock=neoumm (NeoUMM, with a newer version to update to),
 // ?mock=linux (UMM on Linux, where PlanetTweaks can't be installed).
 
 (() => {
   const mode = new URLSearchParams(location.search).get('mock');
   const neoumm = mode === 'neoumm';
-  const fresh = mode === 'fresh' || mode === 'arm64' || neoumm;
+  const fresh = mode === 'fresh' || mode === 'arm64';
   const linux = mode === 'linux';
   const umm = mode === 'umm' || mode === 'nosteamumm' || linux;
   const celestine = mode === 'celestine';
-  const kinds = { ml: ['melonLoader', 'MelonLoader'], celestine: ['celestine', 'Celestine'] };
+  const kinds = { ml: ['melonLoader', 'MelonLoader'], celestine: ['celestine', 'Celestine'], neoumm: ['neoumm', 'NeoUMM'] };
   const kindOf = (method) => kinds[method] ?? ['umm', 'Unity Mod Manager'];
   const home = '/Users/you';
   const game = `${home}/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`;
@@ -38,17 +38,17 @@
     hasArm64Slice: mode !== 'arm64',
     version: '3.4.0',
     major: 3,
-    loader: fresh ? 'none' : umm ? 'umm' : celestine ? 'celestine' : 'melonLoader',
+    loader: fresh ? 'none' : neoumm ? 'neoumm' : umm ? 'umm' : celestine ? 'celestine' : 'melonLoader',
     loaderVersion: neoumm ? '26.1.2' : fresh ? null : linux ? '0.34.1' : umm ? '0.32.5' : celestine ? '0.1.0' : '0.7.3',
     loaderCopy: neoumm ? 'neoumm' : fresh ? null : linux ? 'official' : celestine ? 'prism' : 'kkorenn',
-    copies: { ml: 'kkorenn', native: 'official', rosetta: 'official', celestine: 'prism' },
+    copies: { ml: 'kkorenn', native: 'official', rosetta: 'official', celestine: 'prism', neoumm: 'neoumm' },
     method: 'ml',
     gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle', 'sick', 'steam', 'nosteam', 'nosteamumm'].includes(mode),
     steam: mode === 'steam' ? 'closing' : null,
     withoutSteam: { nosteam: 'mods', nosteamumm: 'noMods' }[mode] ?? null,
     pendingCount: 1,
-    current: fresh ? null : umm ? (linux ? 'rosetta' : 'native') : celestine ? 'celestine' : 'ml',
-    methods: linux ? ['celestine', 'ml', 'rosetta'] : ['celestine', 'ml', 'native', 'rosetta'],
+    current: fresh ? null : neoumm ? 'neoumm' : umm ? (linux ? 'rosetta' : 'native') : celestine ? 'celestine' : 'ml',
+    methods: linux ? ['celestine', 'ml', 'neoumm', 'rosetta'] : ['celestine', 'ml', 'neoumm', 'native', 'rosetta'],
     celestine: celestine || mode === 'idle' || mode === 'fresh',
     loaderSettings: celestine ? { animationMs: 150, loadingScreen: true, detailedLoading: false, openOnStart: true } : null,
   };
@@ -125,7 +125,7 @@
   // What the backend's ModOps.neededLoader works out from the loader.
   const withLoader = (e) => {
     const ml = state.loader === 'melonLoader';
-    const need = ['none', 'celestine'].includes(state.loader) ? null
+    const need = ['none', 'celestine', 'neoumm'].includes(state.loader) ? null
       : e.jalib ? (ml && state.os === 'macos' ? null : 'melonloader')
         : e.mlOnly && !ml ? 'melonloader' : null;
     return { ...e, needsLoader: need, loaderFixable: need != null && (!e.jalib || state.os === 'macos') };
@@ -212,20 +212,26 @@
     doctor: (id) => reply(id, doctor),
     setLoaderSetting: (id, a) => reply(id, state.loaderSettings = { ...state.loaderSettings, [a.key]: a.value }),
     celestineRelease: (id) => reply(id, false),
+    neoummUpdate: (id) => reply(id, '26.1.5'),
     checkUpdate: (id) => reply(id, { current: '3.0.0', latest: '3.0.1', newer: true }),
     migrationPlan: (id, a) => {
       const name = kindOf(a.to)[1];
       const from = state.current;
-      const script = { ml: 'setup_helper.sh', celestine: 'run.sh', native: 'ADanceOfFireAndIce.app/umm-run.sh' }[a.to];
+      const script = { ml: 'setup_helper.sh', celestine: 'run.sh', neoumm: 'run.sh', native: 'ADanceOfFireAndIce.app/umm-run.sh' }[a.to];
       const back = a.to === 'celestine' && doctor.includes(stranded) && { names: ['Facet', 'Topaz'] };
       reply(id, {
         steps: [
-          from && !(from === a.to && from === 'celestine') && `Uninstall ${kindOf(from)[1]} (${from})`,
-          ['ml', 'celestine'].includes(from) && !script && 'Clear the Steam launch options',
+          from && !(from === a.to && ['celestine', 'neoumm'].includes(from)) && !(from === 'ml' && a.to === 'neoumm') && `Uninstall ${kindOf(from)[1]} (${from})`,
+          ['ml', 'celestine', 'neoumm'].includes(from) && !script && 'Clear the Steam launch options',
           `Install ${name} (${a.to})`,
+          ...(from === 'ml' && a.to === 'neoumm' ? [
+            'Remove MelonLoader, setup_helper.sh, MelonLoader.Bootstrap.dylib (MelonLoader; NeoUMM runs MelonLoader mods itself)',
+            'Move UMMMods/AdofaiTweaks, UMMMods/XPerfect (UMM mods live in Mods/ under NeoUMM)',
+            'Move Mods/Quartz.dll (NeoUMM loads MelonLoader mods from their own folder in Mods/)',
+          ] : []),
           script && `Set the Steam launch options to "${game}/${script}" %command%`,
           back && `Offer to move 2 mod(s) from UMMMods/ to Mods/: ${back.names.join(', ')}`,
-          from && from !== a.to && "Clean up what's left of MelonLoader (settings stay, and you can undo it)",
+          from && from !== a.to && a.to !== 'neoumm' && "Clean up what's left of MelonLoader (settings stay, and you can undo it)",
           a.to === 'ml' && 'Move UMM mods from Mods/ to UMMMods/: AdofaiTweaks, XPerfect',
           a.to === 'ml' && 'Keep MelonLoader mods in Mods/: Quartz.dll',
         ].filter(Boolean),

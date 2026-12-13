@@ -24,6 +24,10 @@ class ModTarget {
   /// Runs Celestine, which loads every kind of mod, all from `Mods/`.
   final bool celestine;
 
+  /// Runs NeoUMM, which loads UMM and MelonLoader mods, each from its own
+  /// folder in `Mods/`.
+  final bool neoumm;
+
   /// `'macos'` or `'linux'`.
   final String platform;
 
@@ -33,6 +37,7 @@ class ModTarget {
     this.gameVersion,
     required this.melon,
     this.celestine = false,
+    this.neoumm = false,
     required this.platform,
   });
 }
@@ -165,9 +170,10 @@ class ModOps {
   /// [_source] (without a branch).
   static String? neededLoader(CatalogEntry e, ModTarget t) {
     if (t.celestine) return null;
+    if (e.jalib && t.neoumm) return null;
     if (e.jalib) return t.melon && t.platform == 'macos' ? null : 'melonloader';
     final l = e.ours == null ? e.theirs?.loaders : null;
-    if (l == null || t.melon || l.isEmpty || l.contains('umm')) return null;
+    if (l == null || t.melon || t.neoumm || l.isEmpty || l.contains('umm')) return null;
     return 'melonloader';
   }
 
@@ -224,7 +230,7 @@ class ModOps {
       void Function(double)? onProgress, [ModlistBranch? branch, ModVersion? version]) async {
     // JALib's patcher needs the fork UMMBridge's detour redirect, which the
     // installer ships (and was tested) on macOS only.
-    if (e.jalib && !t.celestine && !(t.melon && t.platform == 'macos')) {
+    if (e.jalib && !t.celestine && !t.neoumm && !(t.melon && t.platform == 'macos')) {
       throw ModOpsException('${e.slug} depends on JALib, which works only under '
           'MelonLoader on macOS. Switch with `cmm reinstall --ml`.');
     }
@@ -317,7 +323,7 @@ class ModOps {
     String modsDir;
     var native = false;
     if (t.melon && l.contains('melonloader') ||
-        t.celestine && l.isNotEmpty && !l.contains('umm')) {
+        (t.celestine || t.neoumm) && l.isNotEmpty && !l.contains('umm')) {
       loader = 'melonloader';
       modsDir = umm;
       native = true;
@@ -356,6 +362,7 @@ class ModOps {
         gameRoot: t.gameRoot,
         modsDir: s.modsDir,
         melonNative: s.melonNative,
+        ownFolder: t.neoumm,
         tx: tx);
     return RecordEntry(
       source: branch == null ? e.source.label : Source.modlist.label,

@@ -8,6 +8,7 @@ import '../mod_store.dart';
 import '../net.dart';
 import '../release.dart';
 import 'mod_downloader.dart';
+import 'neoumm_loader.dart';
 
 /// Installs and removes the Celestine mod loader: `celestine/`, its start
 /// script and Doorstop's library in the game folder. Steam's launch options
@@ -17,6 +18,9 @@ class CelestineLoader {
   static const _core = 'celestine/Celestine.Core.dll';
   static const _scripts = {'run.sh', 'Play without Steam.command', 'Play without Steam.sh'};
   static const _rootFiles = {..._scripts, 'libdoorstop.dylib', 'libdoorstop.so'};
+
+  /// Doorstop's own names, which NeoUMM uses too.
+  static const _shared = {'run.sh', 'libdoorstop.dylib', 'libdoorstop.so'};
 
   /// Kept on uninstall: mod settings and which mods are switched off.
   static const _kept = {'Settings', 'mods-off.json'};
@@ -112,7 +116,7 @@ class CelestineLoader {
 
   /// The loader's own files, relative to [gameRoot]; none when only its
   /// settings are there. The start script and library carry Doorstop's
-  /// names, so without `celestine/` they may be someone else's.
+  /// names, so they may be NeoUMM's, or without `celestine/` anyone's.
   static List<String> files(String gameRoot) {
     final dir = Directory(p.join(gameRoot, 'celestine'));
     if (!dir.existsSync()) return const [];
@@ -126,7 +130,8 @@ class CelestineLoader {
         : [
             ...own..sort(),
             for (final n in [..._rootFiles, 'run_dev.sh', 'run_x64.sh'])
-              if (File(p.join(gameRoot, n)).existsSync()) n,
+              if (!(NeoUmmLoader.ownsScript(gameRoot) && _shared.contains(n)) &&
+                  File(p.join(gameRoot, n)).existsSync()) n,
           ];
   }
 

@@ -179,8 +179,14 @@ void main() {
 
     fakeGame(env);
     for (final l in LoaderKind.values) {
-      final lost = l == LoaderKind.umm && Platform.isMacOS;
-      expect(await offer(l), lost ? 'noMods' : 'mods', reason: l.name);
+      final want = !Platform.isMacOS
+          ? 'mods'
+          : switch (l) {
+              LoaderKind.umm => 'noMods',
+              LoaderKind.neoumm => null,
+              _ => 'mods',
+            };
+      expect(await offer(l), want, reason: l.name);
     }
     SteamConfig.overrideRunning(true);
     expect(await offer(LoaderKind.celestine), null);
@@ -193,7 +199,7 @@ void main() {
   test('state gives the Loader tab its method and choices', () async {
     final none = (await ask('state'))['data'];
     expect(none['current'], null);
-    expect(none['methods'], ['celestine', 'ml', 'native', 'rosetta']);
+    expect(none['methods'], ['celestine', 'ml', 'neoumm', 'native', 'rosetta']);
     final ml = (await ask(
       'state',
       facts: env.facts(loader: LoaderKind.melonLoader),

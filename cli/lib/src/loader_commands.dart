@@ -7,10 +7,45 @@ import 'msg.dart';
 
 String _loaderName(Method m) => MigrationPlan.loaderName(m);
 
-/// Prints what installing [to] over [from] will do; true when [dryRun],
-/// which stops there.
-bool _showPlan(Ctx c, GameFacts f, Method? from, Method to, bool dryRun) {
-  final plan = MigrationPlan.of(f.gamePath, from: from, to: to);
+/// What installing [to] over [from] will do. NeoUMM's own program is
+/// downloaded to ask it, and throws when it can't go in.
+Future<MigrationPlan> planFor(
+  GameFacts f,
+  Method? from,
+  Method to, {
+  void Function(double)? onProgress,
+}) async => MigrationPlan.of(
+  f.gamePath,
+  from: from,
+  to: to,
+  neo: to == Method.neoumm && from != to
+      ? await NeoUmmLoader.plan(
+          await NeoUmmLoader.program(onProgress: onProgress),
+          f.gamePath,
+        )
+      : const [],
+);
+
+/// Prints what installing [to] over [from] will do. An exit code stops there:
+/// with [dryRun], or when there is no plan to carry out.
+Future<int?> _showPlan(
+  Ctx c,
+  GameFacts f,
+  Method? from,
+  Method to,
+  bool dryRun,
+) async {
+  final MigrationPlan plan;
+  try {
+    if (to == Method.neoumm) c.out.subtitle('Downloading NeoUMM…');
+    plan = await planFor(f, from, to, onProgress: (x) => c.out.progress('neoumm', x));
+  } on Exception catch (e) {
+    c.out.clearProgress();
+    c.out.log(LogLevel.error, "Couldn't prepare ${_loaderName(to)}. Nothing changed.");
+    c.out.log(LogLevel.detail, '$e');
+    return 1;
+  }
+  c.out.clearProgress();
   c.out.line(dryRun ? 'Would:' : 'This will:');
   for (final (i, s) in plan.steps.indexed) {
     c.out.log(LogLevel.detail, '${i + 1}. $s');
@@ -18,8 +53,9 @@ bool _showPlan(Ctx c, GameFacts f, Method? from, Method to, bool dryRun) {
   for (final w in plan.warnings) {
     c.out.log(LogLevel.info, w);
   }
-  if (dryRun) c.out.line('Nothing changed (--dry-run).');
-  return dryRun;
+  if (!dryRun) return null;
+  c.out.line('Nothing changed (--dry-run).');
+  return 0;
 }
 
 /// The installed loader's method: the recorded one unless the loader on
@@ -53,7 +89,7 @@ LoadReport loadReport(GameFacts f) => f.loader == LoaderKind.celestine
     ? LoadReport.celestine(f.gamePath)
     : LoadReport.read(f.gamePath);
 
-/// `cmm install [--ml|--native|--rosetta] [--dry-run]`. With a loader
+/// `cmm install [--ml|--native|--rosetta|--celestine|--neoumm] [--dry-run]`. With a loader
 /// present it only prints the status.
 Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
   final f = await c.facts();
@@ -76,7 +112,7 @@ Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
       c.out.log(LogLevel.error, message);
       return 1;
     case Proceed(:final method, :final confirm):
-      if (_showPlan(c, f, null, method, dryRun)) return 0;
+      if (await _showPlan(c, f, null, method, dryRun) case final code?) return code;
       if (confirm != null && !c.out.confirm(confirm, yes: c.yes)) return 1;
       return _swap(c, f, null, method);
   }
@@ -110,7 +146,7 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
   final current = currentMethod(f);
   final target = method ?? current;
   if (target == current) {
-    if (_showPlan(c, f, current, current, dryRun)) return 0;
+    if (await _showPlan(c, f, current, current, dryRun) case final code?) return code;
     if (!c.out.confirm(
       'Reinstall ${_loaderName(current)} (${current.name})? Mods stay in place.',
       yes: c.yes,
@@ -159,7 +195,7 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
       c.out.log(LogLevel.error, message);
       return 1;
     case Proceed(:final method, :final confirm):
-      if (_showPlan(c, f, current, method, dryRun)) return 0;
+      if (await _showPlan(c, f, current, method, dryRun) case final code?) return code;
       final extra = confirm == null ? '' : ' $confirm';
       if (!c.out.confirm(
         'Switch from ${current.name} to ${method.name}? This uninstalls '
@@ -245,10 +281,10 @@ void printStatus(Ctx c, GameFacts f, Method current) {
     (
       'Loader:',
       switch (f.loader) {
-        _ when info.copy == LoaderCopy.neoumm => 'NeoUMM$version',
         LoaderKind.none => 'none',
         LoaderKind.melonLoader => 'MelonLoader$version (ml)',
         LoaderKind.celestine => 'Celestine$version (celestine)',
+        LoaderKind.neoumm => 'NeoUMM$version (neoumm)',
         // Linux has no UMM methods to tell apart.
         LoaderKind.umm when f.os == 'linux' => 'Unity Mod Manager$version',
         LoaderKind.umm => 'Unity Mod Manager$version (${current.name})',
@@ -260,7 +296,7 @@ void printStatus(Ctx c, GameFacts f, Method current) {
         switch (copy) {
           LoaderCopy.official => 'official, by newman55',
           LoaderCopy.kkorenn => 'modified by kkorenn',
-          LoaderCopy.neoumm => 'not installed by Celestine Client',
+          LoaderCopy.neoumm => 'official, by modlist.org',
           LoaderCopy.prism => 'by PrismMods',
         },
       ),
@@ -324,6 +360,7 @@ Future<int> _swap(Ctx c, GameFacts f, Method? from, Method to) async {
 
 Future<int> _replace(Ctx c, GameFacts f, Method? from, Method to) async {
   if (to == Method.celestine) return _installCelestine(c, f, from);
+  if (to == Method.neoumm) return _installNeoUmm(c, f, from);
   if (from != null) {
     final code = await _uninstallCurrent(c, f, from, next: to);
     if (code != 0) return code;
@@ -384,6 +421,65 @@ Future<int> _installCelestine(Ctx c, GameFacts f, Method? from) async {
     cleanUp(c, f, LoaderKind.celestine);
   }
   return 0;
+}
+
+/// Has NeoUMM's own program replace the loader and move the mods. UMM and
+/// Celestine go first, with their own uninstallers; MelonLoader is left to it,
+/// since it looks there for the libraries each mod uses.
+Future<int> _installNeoUmm(Ctx c, GameFacts f, Method? from) async {
+  const m = Method.neoumm;
+  try {
+    final program = await NeoUmmLoader.program(
+      onProgress: (x) => c.out.progress('neoumm', x),
+    );
+    c.out.clearProgress();
+    final steps = from == m
+        ? const <NeoStep>[]
+        : await NeoUmmLoader.plan(program, f.gamePath);
+    if (from != null && from != m && from != Method.ml) {
+      final code = await _uninstallCurrent(c, f, from, next: m);
+      if (code != 0) return code;
+    }
+    if (from != m && ummBeside(f, m)) {
+      final code = await removeUmm(c, f);
+      if (code != 0) return code;
+    }
+    c.out.line('Installing NeoUMM into ${f.gamePath}…');
+    // Loaded first: loading drops mods whose files are gone.
+    final record = AmmRecord.load(f.gamePath);
+    await NeoUmmLoader.install(program, f.gamePath);
+    record
+      ..follow(steps)
+      ..save(f.gamePath);
+  } on Exception catch (e) {
+    c.out.clearProgress();
+    c.out.log(LogLevel.error, 'Install failed.');
+    c.out.log(LogLevel.detail, '$e');
+    return 1;
+  }
+  foldDlls(c, f);
+  await _afterInstall(c, f, m);
+  if (from != m) cleanUp(c, f, LoaderKind.neoumm);
+  return 0;
+}
+
+/// Gives MelonLoader mods that lie loose in `Mods/` a folder of their own,
+/// which NeoUMM needs. False when that failed.
+bool foldDlls(Ctx c, GameFacts f) {
+  final record = AmmRecord.load(f.gamePath);
+  try {
+    final steps = NeoUmmLoader.foldDlls(f.gamePath);
+    if (steps.isEmpty) return true;
+    record
+      ..follow(steps)
+      ..save(f.gamePath);
+    c.out.say(LogLevel.ok, Msg.movedMods, {'n': '${steps.length}'});
+    return true;
+  } on Exception catch (e) {
+    c.out.log(LogLevel.error, "Couldn't move the mods.");
+    c.out.log(LogLevel.detail, '$e');
+    return false;
+  }
 }
 
 /// Takes out what loaders other than [current] left behind; nothing when the
@@ -450,9 +546,13 @@ Future<int> _uninstallCurrent(
   Method? next,
 }) async {
   if (gameRuns(c)) return 1;
-  if (current == Method.celestine) {
+  // Read first: without the files, NeoUMM's script looks like Celestine's.
+  final started = SteamConfig.launchOptionsSet(f.loader) == true;
+  if (current == Method.celestine || current == Method.neoumm) {
     try {
-      CelestineLoader.uninstall(f.gamePath);
+      current == Method.neoumm
+          ? NeoUmmLoader.uninstall(f.gamePath)
+          : CelestineLoader.uninstall(f.gamePath);
     } on Exception catch (e) {
       c.out.log(LogLevel.error, 'Uninstall failed.');
       c.out.log(LogLevel.detail, '$e');
@@ -470,9 +570,7 @@ Future<int> _uninstallCurrent(
   final script = MigrationPlan.launchScript(f.gamePath, current);
   final replaced =
       next != null && MigrationPlan.launchScript(f.gamePath, next) != null;
-  if (script != null &&
-      !replaced &&
-      SteamConfig.launchOptionsSet(f.loader) == true) {
+  if (script != null && !replaced && started) {
     await clearLaunchOptions(c);
   }
   AmmRecord.load(f.gamePath)
@@ -553,7 +651,7 @@ Future<void> _afterInstall(Ctx c, GameFacts f, Method m) async {
   await applyLaunchOptions(c, f, m);
   final mv = offerMove(c, f, m);
   if (mv.melonDlls.isNotEmpty) {
-    c.out.line("MelonLoader mods in Mods/ won't load under UMM.");
+    c.out.line(MigrationPlan.melonWarning(m, mv.melonDlls));
   }
   AmmRecord.load(f.gamePath)
     ..method = m

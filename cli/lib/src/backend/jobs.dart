@@ -42,7 +42,7 @@ List<String> _strings(Map<String, Object?> a, String k) => switch (a[k]) {
 
 Method _method(Map<String, Object?> a) =>
     Method.parse(_str(a, 'method')) ??
-    (throw _BadArg('"method" must be ml, native, rosetta or umm.'));
+    (throw _BadArg('"method" must be ml, native, rosetta, umm, celestine or neoumm.'));
 
 /// Bad arguments log an error and give code 2; they never throw out.
 Job _job(Future<int> Function(Ctx c, Map<String, Object?> a) body) =>
@@ -91,6 +91,7 @@ Future<int> _loaderInstall(
       c.out.say(LogLevel.info, switch (f.loader) {
         LoaderKind.melonLoader => Msg.skipMelon,
         LoaderKind.celestine => Msg.skipCelestine,
+        LoaderKind.neoumm => Msg.skipNeoUmm,
         _ => Msg.skipUmm,
       });
       final code = await install(cc, method: m);
@@ -99,6 +100,7 @@ Future<int> _loaderInstall(
       return code;
     }
     if (m != Method.celestine &&
+        m != Method.neoumm &&
         InstallScripts.install(m, os: f.os, gamePath: f.gamePath) == null) {
       c.out.say(LogLevel.error, Msg.unsupported, {'name': name});
       return 1;
@@ -119,6 +121,7 @@ Future<int> _loaderUninstall(Ctx c, Map<String, Object?> a) async {
   final m = currentMethod(f);
   final name = MigrationPlan.loaderName(m);
   if (m != Method.celestine &&
+      m != Method.neoumm &&
       InstallScripts.uninstall(m, os: f.os, gamePath: f.gamePath) == null) {
     c.out.say(LogLevel.error, Msg.unsupported, {'name': name});
     return 1;

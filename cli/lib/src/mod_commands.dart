@@ -2,19 +2,19 @@ import 'package:amm_core/amm_core.dart';
 import 'package:path/path.dart' as p;
 
 import 'context.dart';
-import 'loader_commands.dart' show gameFound;
+import 'loader_commands.dart' show foldDlls, gameFound;
 import 'pending_commands.dart';
 
-/// `cmm default [ml|native|rosetta|celestine]`.
+/// `cmm default [ml|native|rosetta|celestine|neoumm]`.
 Future<int> setDefault(Ctx c, String? value) async {
   if (value != null) {
     final m = Method.parse(value);
     if (m == null) {
-      c.out.line('Unknown method "$value". Use ml, native, rosetta, umm or celestine.');
+      c.out.line('Unknown method "$value". Use ml, native, rosetta, umm, celestine or neoumm.');
       return 2;
     }
     if ((await c.facts()).os == 'linux' && m == Method.native) {
-      c.out.log(LogLevel.error, 'On Linux use ml (MelonLoader), umm (UMM) or celestine.');
+      c.out.log(LogLevel.error, 'On Linux use ml (MelonLoader), umm (UMM), celestine or neoumm.');
       return 1;
     }
     c.config.defaultMethod = m;
@@ -133,6 +133,7 @@ ModTarget targetFor(GameFacts f) => ModTarget(
   gameVersion: f.version,
   melon: f.loader == LoaderKind.melonLoader,
   celestine: f.loader == LoaderKind.celestine,
+  neoumm: f.loader == LoaderKind.neoumm,
   platform: f.os,
 );
 
@@ -360,6 +361,8 @@ Future<int> restore(Ctx c, String which) async {
     return 1;
   }
   c.out.log(LogLevel.ok, '${a.name}: restored');
+  // Turned off under another loader, it may have come back as a loose DLL.
+  if (f.loader == LoaderKind.neoumm) foldDlls(c, f);
   return 0;
 }
 
