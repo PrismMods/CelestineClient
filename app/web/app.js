@@ -15,6 +15,7 @@ let lang = ['en', 'ko'].find((l) => l === saved('lang')) ?? (/^ko\b/i.test(navig
 let animationMs = parseInt(saved('animationMs'), 10); // NaN until the player picks one
 let effect = ['rays', 'off'].find((x) => x === saved('effect')) ?? 'line';
 let hideWhilePlaying = saved('hideWhilePlaying') === 'on';
+const icon = ['light', 'dark', 'mono'].find((x) => x === saved('icon')) ?? 'blue';
 const theme = ['light', 'dark'].find((x) => x === saved('theme')) ?? 'system';
 
 // How Browse and Installed can be sorted; equals go by name.
@@ -130,7 +131,7 @@ function request(op, args = {}) {
 }
 
 // Asks the window itself: focusGame, hide, or show after a hide; theme-light, theme-dark or theme-system, which the
-// page's prefers-color-scheme follows.
+// page's prefers-color-scheme follows; icon- and a file's name in icons/, for the app's icon.
 const shell = (what) => window.webkit.messageHandlers.shell.postMessage(what);
 
 // WebKit won't follow a file:// link outside the page's folder, so the backend opens logs and folders.
@@ -1890,6 +1891,11 @@ function start() {
   $('#set-theme').value = theme;
   $('#set-theme').onchange = (e) => { save('theme', e.target.value); shell('theme-' + e.target.value); };
   shell('theme-' + theme);
+  for (const el of document.querySelectorAll('#set-icon input')) {
+    el.checked = el.value === icon;
+    el.onchange = () => { save('icon', el.value); shell('icon-' + el.value); };
+  }
+  shell('icon-' + icon);   // again at each start: an update brings the blue one back
   $('#set-motion').oninput = (e) => { save('animationMs', animationMs = Number(e.target.value)); render(); };
   $('#set-motion').onchange = sendSpeed;
   reduced.onchange = () => { sendSpeed(); render(); };

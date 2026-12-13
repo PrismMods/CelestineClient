@@ -66,6 +66,13 @@
       <select id="set-lang" class="build"><option value="en">English</option><option value="ko">한국어</option></select>
       <label for="set-theme" class="dim" data-t="theme"></label>
       <select id="set-theme" class="build"><option value="system" data-t="themeSystem"></option><option value="light" data-t="themeLight"></option><option value="dark" data-t="themeDark"></option></select>
+      <span id="icon-label" class="dim" data-t="appIcon"></span>
+      <span id="set-icon" class="row" role="radiogroup" aria-labelledby="icon-label">
+        <label><input type="radio" name="icon" value="blue"><img src="icons/blue.png" alt=""><span data-t="iconBlue"></span></label>
+        <label><input type="radio" name="icon" value="light"><img src="icons/light.png" alt=""><span data-t="iconLight"></span></label>
+        <label><input type="radio" name="icon" value="dark"><img src="icons/dark.png" alt=""><span data-t="iconDark"></span></label>
+        <label><input type="radio" name="icon" value="mono"><img src="icons/mono.png" alt=""><span data-t="iconMono"></span></label>
+      </span>
       <label for="set-motion" class="dim" data-t="animation"></label>
       <span class="row"><input id="set-motion" type="range" min="0" max="400" step="50" aria-describedby="motion-hint"><span id="motion-ms"></span><span id="motion-hint" class="dim" data-t="animationHint"></span></span>
       <label for="set-effect" class="dim" data-t="effect"></label>

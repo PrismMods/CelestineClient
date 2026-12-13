@@ -100,6 +100,19 @@ static void on_message(WebKitUserContentManager *m, WebKitJavascriptResult *r, g
   g_output_stream_write_all(to_backend, line, strlen(line), NULL, NULL, NULL);
 }
 
+// The window's, and the applications menu's, which shows icon.png beside this program. An update brings the blue one back.
+static void set_icon(const char *name) {
+  g_autofree char *file = g_strconcat(web_prefix, "icons/", name, ".png", NULL);
+  g_autofree char *dir = g_path_get_dirname(web_prefix);   // …/web
+  g_autofree char *app = g_path_get_dirname(dir);
+  g_autofree char *icon = g_build_filename(app, "icon.png", NULL);
+  g_autofree char *png = NULL;
+  gsize size;
+  if (!g_file_get_contents(file, &png, &size, NULL)) return;
+  g_file_set_contents(icon, png, size, NULL);
+  gtk_window_set_icon_from_file(GTK_WINDOW(window), file, NULL);
+}
+
 // What the page asks of the window itself. Hiding minimizes it, so it can still be reached. There is no focusGame: one
 // app can't bring another's window forward on Wayland, and a new window comes up in front anyway.
 static void on_shell(WebKitUserContentManager *m, WebKitJavascriptResult *r, gpointer u) {
@@ -117,6 +130,8 @@ static void on_shell(WebKitUserContentManager *m, WebKitJavascriptResult *r, gpo
     gtk_settings_reset_property(gtk_settings_get_default(), "gtk-application-prefer-dark-theme");
   } else if (g_str_has_prefix(what, "theme-")) {   // a theme that is itself dark ("Adwaita-dark") stays dark
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", !strcmp(what, "theme-dark"), NULL);
+  } else if (g_str_has_prefix(what, "icon-")) {
+    set_icon(what + strlen("icon-"));
   }
 }
 

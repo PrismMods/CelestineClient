@@ -252,6 +252,13 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
 
 /* Settings: a switch looks like an Installed row's. */
 #settings label > span > span { display: block; }
+#set-icon { gap: 16px; padding: 4px 0; }
+#set-icon label { position: relative; display: grid; justify-items: center; gap: 4px; }
+#set-icon input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; }
+#set-icon img { width: 56px; height: 56px; border: 1px solid transparent; border-radius: var(--r-box); }
+#set-icon input:not(:checked) ~ span { color: var(--dim); }
+#set-icon input:hover + img { border-color: var(--line); }
+#set-icon input:checked + img, #set-icon input:focus-visible + img { border-color: var(--acc); }
 #settings [type="checkbox"] { flex: none; width: 12px; height: 12px; padding: 0; border: 2px solid var(--dim); border-radius: 50%; background: none; }
 #settings [type="checkbox"]:checked { background: var(--acc-fill); border-color: var(--acc-fill); }
 #set-motion { width: 220px; height: 18px; padding: 0; border: 0; background: none; }
