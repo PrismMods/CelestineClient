@@ -1,5 +1,5 @@
 'use strict';
-// The Prism mods' crystals, turning and floating: Home's Crystals effect (app.js). How they are cut and drawn is
+// The Prism mods' crystals, turning, and floating if the player wants: Home's Crystals effect (app.js). How they are cut and drawn is
 // PrismWebsite's site.js, with only the changes a small one in a window needs: change a crystal's shape there first.
 const Crystals = (() => {
 
@@ -513,7 +513,7 @@ const LOOKS = {
 };
 const onLight = matchMedia('(prefers-color-scheme: light)');
 const made = {}; // kept: a browser has only a few WebGL drawings at once
-let shown = [], moves, raf = 0, last = 0, clock = 0;
+let shown = [], moves, floats, raf = 0, last = 0, clock = 0;
 
 const tick = (now) => {
   raf = 0;
@@ -526,7 +526,8 @@ const tick = (now) => {
     const { el, draw, look } = it;
     const [colour, behind] = look[onLight.matches ? 1 : 0];
     if (it.behind !== behind) el.style.filter = `drop-shadow(0 0 0 ${it.behind = behind})`;
-    el.style.transform = `translateY(${-3 - 3 * Math.cos(clock * 0.0007 + i * 1.9)}px)`; // each in its own time
+    // Each in its own time.
+    el.style.transform = floats() ? `translateY(${-3 - 3 * Math.cos(clock * 0.0007 + i * 1.9)}px)` : '';
     draw(look[2] + clock * 0.002 * Math.PI / look[5], colour);
   });
 };
@@ -543,10 +544,11 @@ const hide = (it) => {
   shown = shown.filter((x) => x !== it);
 };
 
-// Puts each [mod, its picture, the picture's height] in motion for as long as [may] says so; where WebGL doesn't work,
-// the pictures stay.
-const show = (list, may) => {
+// Puts each [mod, its picture, the picture's height] in motion for as long as [may] says so, floating too while [float]
+// does; where WebGL doesn't work, the pictures stay.
+const show = (list, may, float) => {
   moves = may;
+  floats = float;
   shown.forEach(hide);
   for (const [mod, picture, height] of list) {
     const it = made[mod] ??= make(mod);

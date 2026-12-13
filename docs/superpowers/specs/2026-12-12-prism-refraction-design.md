@@ -50,8 +50,9 @@ its colour whole in the middle and running into the next. Its name shows above i
   in the spectrum's order. CamDisplay and Facet have none: their marks are a small centred row at the bottom of the
   window, as is a mod newer than the client, as a plain gem in its colour.
 - A crystal's or mark's name slides up under it while the pointer is there, as the line's names do.
-- The crystals, Home's too, turn slowly and float, each at its own speed and some the other way, as on PrismMods' website: `crystals.js` draws
-  them with the website's own code (WebGL). They hold still while the game is open, and stop on the other tabs.
+- The crystals, Home's too, turn slowly, each at its own speed and some the other way, as on PrismMods' website:
+  `crystals.js` draws them with the website's own code (WebGL). With Settings, Floating, off at first, they also float.
+  They hold still while the game is open, and stop on the other tabs.
 - With Animation at Off, or where WebGL doesn't work, they are pictures. Those are in `app/web/crystals`, made from the
   logos: `logos/render.mjs --crystals` in PrismWebsite.
 
