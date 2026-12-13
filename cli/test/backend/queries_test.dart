@@ -532,6 +532,12 @@ void main() {
             branch: 'main',
           ))
         .save(env.game.path);
+    httpClient = MockClient(
+      (_) async => http.Response(
+        '{"mod":{"branches":[{"_id":"m","name":"main","latestVersion":{"version":"3.0.2"}}]}}',
+        200,
+      ),
+    );
     final on = (await ask(
       'installed',
       facts: env.facts(loader: LoaderKind.umm),
@@ -550,7 +556,8 @@ void main() {
     expect(ours['ref'], 'quartz');
     expect(ours['recorded'], true);
     expect(ours['branch'], 'main');
-    expect(ours.containsKey('latest'), isFalse);
+    // From its branch, not the catalog's 2.1.1.
+    expect(ours['latest'], '3.0.2');
   });
 
   test('installed tells Celestine about a newer release', () async {

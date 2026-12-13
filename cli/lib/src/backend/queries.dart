@@ -327,6 +327,18 @@ final Map<String, Query> queries = {
     try {
       cat = await c.catalog();
     } catch (_) {}
+    // What each mod that follows a branch would be updated to; one that can't
+    // be asked has no update for now.
+    final branches = <String, ModlistBranch>{};
+    if (cat != null) {
+      await Future.wait([
+        for (final MapEntry(key: slug, value: e) in record.mods.entries)
+          if (e.branch case final want?)
+            ModlistClient.branches(slug).then((all) {
+              if (ModlistBranch.pick(all, want) case final b?) branches[slug] = b;
+            }, onError: (_) {}),
+      ]);
+    }
     final items = ModOps.installedItems(
       cat ?? Catalog([]),
       record,
@@ -342,7 +354,7 @@ final Map<String, Query> queries = {
     final ups = cat == null
         ? const <Upgrade>[]
         : [
-            for (final u in ModOps.upgrades(cat, record, disk, targetFor(f)).upgrades)
+            for (final u in ModOps.upgrades(cat, record, disk, targetFor(f), branches: branches).upgrades)
               if (_mayFit(_entryAdvice(scans, build, u.entry, u.to, melon: melon))) u,
           ];
     final latest = {for (final u in ups) u.oldPaths.first: u.to};

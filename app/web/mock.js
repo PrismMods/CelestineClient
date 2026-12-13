@@ -325,6 +325,9 @@
         };
         break;
       }
+      case 'modFollow':
+        after = () => { installed.on.find((m) => m.slug === a.slug).branch = a.branch ?? undefined; };
+        break;
       case 'modUpgrade': {
         const todo = installed.on.filter((m) => m.latest && (a.slugs.length === 0 || a.slugs.includes(m.slug)));
         for (const m of todo) {
@@ -450,7 +453,7 @@
   }
 
   const jobs = new Set([
-    'doctorFix', 'loaderInstall', 'loaderReinstall', 'loaderUninstall', 'modInstall', 'modUpgrade', 'modRemove',
+    'doctorFix', 'loaderInstall', 'loaderReinstall', 'loaderUninstall', 'modInstall', 'modFollow', 'modUpgrade', 'modRemove',
     'play', 'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply', 'quitGame', 'restartSteam',
   ]);
   let running = false;

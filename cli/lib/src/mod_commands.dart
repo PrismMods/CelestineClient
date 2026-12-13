@@ -278,26 +278,95 @@ Future<int> modinstall(
       ? '${e.slug} ${versions[e.slug]!.version}'
       : e.slug;
   c.out.line('Installing: ${plan.order.map(label).join(', ')}');
+  // The copy of an asked mod that is there: swapped, so its settings stay and
+  // no second copy does.
+  final there = _there(cat, record, f.gamePath);
   var failed = false;
   for (final e in plan.order) {
+    final branch = branches[e.slug], version = versions[e.slug];
+    final old = asked.contains(e.slug) ? there(e) : null;
     final ok = await _step(
       c,
       e.slug,
-      (p) => ModOps.install(
-        e,
-        target,
-        onProgress: p,
-        branch: branches[e.slug],
-        version: versions[e.slug],
-      ),
+      (p) => old == null
+          ? ModOps.install(
+              e,
+              target,
+              onProgress: p,
+              branch: branch,
+              version: version,
+            )
+          : ModOps.upgrade(
+              Upgrade(
+                entry: e,
+                from: old.version,
+                to: version?.version ?? branch?.version ?? e.version ?? '?',
+                oldPaths: old.paths,
+                branch: branch,
+                version: version,
+              ),
+              target,
+              onProgress: p,
+            ),
       (r) {
-        record.mods[e.slug] = r;
+        // Another version changes nothing about where its updates come from.
+        record.mods[e.slug] = version == null ? r : r.withBranch(old?.branch);
         record.save(f.gamePath);
       },
     );
     failed |= !ok;
   }
   return failed ? 1 : 0;
+}
+
+/// What is installed of a catalog entry: its record, or one made for the copies
+/// put in by hand; null when there is none.
+RecordEntry? Function(CatalogEntry) _there(
+  Catalog cat,
+  AmmRecord record,
+  String gamePath,
+) {
+  final items = ModOps.installedItems(
+    cat,
+    record,
+    ModStore.scanInstalled(),
+    gamePath,
+  );
+  return (e) {
+    if (record.mods[e.slug] case final r?) return r;
+    final copies = [
+      for (final i in items)
+        if (i.slug == e.slug && i.file != null) i,
+    ];
+    if (copies.isEmpty) return null;
+    return RecordEntry(
+      source: e.source.label,
+      version: copies.first.version,
+      paths: [
+        for (final i in copies)
+          p.relative(i.file!.path, from: gamePath).replaceAll(r'\', '/'),
+      ],
+    );
+  };
+}
+
+/// The GUI's "Updates from": [slug] gets its updates from modlist.org's
+/// [branch] from now on (null: the catalog's version). Installs nothing.
+Future<int> follow(Ctx c, String slug, String? branch) async {
+  final f = await c.facts();
+  if (!gameFound(c, f)) return 1;
+  final cat = await c.catalog();
+  final record = AmmRecord.load(f.gamePath);
+  final e = cat.find(slug);
+  final have = e == null ? null : _there(cat, record, f.gamePath)(e);
+  if (have == null) {
+    c.out.log(LogLevel.error, '$slug is not installed.');
+    return 1;
+  }
+  if (branch != null && await _branch(c, e!.slug, branch) == null) return 1;
+  record.mods[e!.slug] = have.withBranch(branch);
+  record.save(f.gamePath);
+  return 0;
 }
 
 /// `cmm mr <name>... [--keep]`.

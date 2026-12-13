@@ -263,7 +263,7 @@ function refresh() {
       S[key] = r.ok ? r.data : fallback;
       if (op === 'installed') S.installedError = r.ok ? null : r.error;
       if (op === 'installed' && r.ok) {
-        for (const m of r.data.on) if (m.slug && m.recorded && !(m.slug in S.versions)) loadVersions(m.slug);
+        for (const m of r.data.on) if (m.slug && !(m.slug in S.versions)) loadVersions(m.slug);
       }
       render();
     });
@@ -1473,16 +1473,14 @@ function onRow(m) {
       adviceWarns(m.advice) && h('div', { class: 'bad small' },
         m.latest && m.advice.kind !== 'misfit' ? t('compatOutdated') : adviceText(m.advice))),
     slot(key,
-      // Picking another build reinstalls the mod from it (undoable below);
-      // only a mod Celestine Client installed, or an unrecorded copy would stay beside it.
-      m.slug && m.recorded && (buildPicker(m.slug, m.branch ?? '', (v) =>
-        runJob('modInstall', v ? { slug: m.slug, branch: v } : { slug: m.slug }, key)) ?? versionPicker(m, key)),
+      // Not for a hand-copied second copy of a mod that is there already: picking swaps the other.
+      m.slug && (m.recorded || !S.installed.on.some((x) => x.recorded && x.slug === m.slug))
+        && [branchPicker(m, key), versionPicker(m, key)],
       m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
       btn(t('remove'), remove)));
 }
 
-// Another release of [m] from its GitHub repo; picking one reinstalls the
-// mod from it, undoable under Recent changes.
+// Another release of [m] from its GitHub repo. Picking one swaps the mod for it, undoable under Recent changes.
 function versionPicker(m, key) {
   const v = S.versions[m.slug];
   if (!Array.isArray(v) || v.length < 2) return null;
@@ -1496,6 +1494,19 @@ function versionPicker(m, key) {
   !listed && h('option', { value: '', selected: true, disabled: true }, m.version ?? '?'),
   v.map((x) => h('option', { value: x.tag, selected: x.version === m.version },
     x.beta ? `${x.version} (beta)` : x.version)));
+}
+
+// Where [m]'s updates come from: the catalog, or one of its modlist.org branches. Picking one installs nothing.
+function branchPicker(m, key) {
+  const b = S.branches[m.slug];
+  if (!Array.isArray(b) || b.length < 2) return null;
+  return h('label', { class: 'row dim' }, t('updatesFrom'), h('select', {
+    class: 'branch',
+    disabled: busy(),
+    onchange: (ev) => runJob('modFollow', { slug: m.slug, branch: ev.target.value || null }, key),
+  },
+  h('option', { value: '', selected: !m.branch }, t('stable')),
+  b.filter((x) => x.version || x.name === m.branch).map((x) => h('option', { value: x.name, selected: x.name === m.branch }, x.name))));
 }
 
 // ---- Loader ----

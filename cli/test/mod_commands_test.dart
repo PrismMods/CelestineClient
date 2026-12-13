@@ -174,6 +174,43 @@ void main() {
     expect(Directory('$game/UMMMods/main').existsSync(), isTrue);
   });
 
+  test('a picked version swaps the copy put in by hand and keeps its settings', () async {
+    Map<String, Object?> release(String tag) => {
+      'tag_name': tag,
+      'assets': [
+        {
+          'name': 'Main.zip',
+          'browser_download_url': 'https://github.com/o/r/releases/download/$tag/Main.zip',
+        },
+      ],
+    };
+    httpClient = MockClient((req) async {
+      if (!req.url.path.endsWith('.zip')) {
+        return http.Response(jsonEncode([release('v2.0'), release('v1.0')]), 200);
+      }
+      final a = Archive()
+        ..addFile(ArchiveFile.string('Main/Info.json', '{"Id":"Main","Version":"1.0"}'))
+        ..addFile(ArchiveFile.string('Main/M.dll', req.url.path));
+      return http.Response.bytes(ZipEncoder().encodeBytes(a), 200);
+    });
+    Directory('$game/UMMMods/Main_2.0').createSync(recursive: true);
+    File('$game/UMMMods/Main_2.0/Info.json').writeAsStringSync('{"Id":"Main","Version":"2.0"}');
+    File('$game/UMMMods/Main_2.0/Old.dll').writeAsStringSync('old');
+    File('$game/UMMMods/Main_2.0/Settings.xml').writeAsStringSync('mine');
+    Directory('$game/UMMMods/Main').createSync();
+    File('$game/UMMMods/Main/Info.json').writeAsStringSync('{"Id":"Main","Version":"2.0"}');
+    File('$game/UMMMods/Main/Settings.xml').writeAsStringSync('mine');
+    final c = Catalog.merge([
+      Mod(id: 'Main', slug: 'main', url: 'https://github.com/o/r/releases/download/v2.0/Main.zip',
+          repo: 'o/r', asset: r'^Main\.zip$', version: '2.0'),
+    ], []);
+    expect(await modinstall(yesCtx(c), ['main'], version: 'v1.0'), 0);
+    expect(AmmRecord.load(game).mods['main']!.version, '1.0');
+    expect(File('$game/UMMMods/Main/M.dll').readAsStringSync(), contains('v1.0'));
+    expect(File('$game/UMMMods/Main/Settings.xml').readAsStringSync(), 'mine');
+    expect(Directory('$game/UMMMods/Main_2.0').existsSync(), isFalse);
+  });
+
   test('mi with unknown slug installs nothing and exits 1', () async {
     serveZips();
     final c = Catalog.merge([], [mod('main')]);
@@ -273,6 +310,24 @@ void main() {
     expect(env.sink.toString(), contains('main 1.9-a → 2.0-a'));
     expect(asked.single['branch'], 'a');
     expect(AmmRecord.load(game).mods['main']!.branch, 'alpha');
+  });
+
+  test('follow changes only where updates come from', () async {
+    final asked = <Map<String, String>>[];
+    serveBranches(asked);
+    Directory('$game/UMMMods/main').createSync(recursive: true);
+    File('$game/UMMMods/main/Info.json').writeAsStringSync('{"Id":"main","Version":"1.0"}');
+    final c = Catalog.merge([], [mod('main', v: '1.0')]);
+    expect(await follow(yesCtx(c), 'main', 'alpha'), 0);
+    final r = AmmRecord.load(game).mods['main']!;
+    expect((r.branch, r.version, r.paths.single), ('alpha', '1.0', 'UMMMods/main'));
+    expect(asked, isEmpty);
+    expect(await follow(yesCtx(c), 'main', 'nope'), 1);
+    expect(await upgrade(yesCtx(c), []), 0);
+    expect(AmmRecord.load(game).mods['main']!.version, '2.0-a');
+    expect(await follow(yesCtx(c), 'main', null), 0);
+    expect(AmmRecord.load(game).mods['main']!.branch, isNull);
+    expect(await follow(yesCtx(c), 'gone', null), 1);
   });
 
   test('mi keeps going after a failed mod and exits 1', () async {

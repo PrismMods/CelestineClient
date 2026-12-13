@@ -85,7 +85,16 @@ input, textarea, select {
 input:hover, textarea:hover, select:hover { border-color: var(--line); }
 input:focus, textarea:focus, select:focus { border-color: var(--acc); }
 textarea { resize: vertical; }
+/* An arrow, or a list looks like a text. */
+select {
+  padding-right: 24px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(-45deg, transparent 50%, var(--dim) 50%);
+  background-position: right 13px top 50%, right 9px top 50%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
 select.build { width: 150px; text-overflow: ellipsis; }
+select.branch { width: 96px; color: var(--text); text-overflow: ellipsis; }
 
 :focus { outline: none; }
 /* One line round what has the focus: a field's own border, else a ring, apart from a control that is blue itself. */

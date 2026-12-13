@@ -38,6 +38,9 @@ class RecordEntry {
   RecordEntry withPaths(List<String> paths) => RecordEntry(
       source: source, version: version, paths: paths, sha256: sha256, branch: branch);
 
+  RecordEntry withBranch(String? branch) => RecordEntry(
+      source: source, version: version, paths: paths, sha256: sha256, branch: branch);
+
   Map<String, dynamic> toJson() => {
         'source': source,
         'version': version,

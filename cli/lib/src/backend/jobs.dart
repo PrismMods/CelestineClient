@@ -203,6 +203,13 @@ final Map<String, Job> jobs = {
       version: a['version'] == null ? null : _str(a, 'version'),
     ),
   ),
+  'modFollow': _job(
+    (c, a) => follow(
+      c,
+      _str(a, 'slug'),
+      a['branch'] == null ? null : _str(a, 'branch'),
+    ),
+  ),
   'modUpgrade': _job((c, a) => upgrade(c, _strings(a, 'slugs'))),
   'modRemove': _job((c, a) => remove(c, [_slugOrName(a)])),
   'modOff': _job(_modOff),

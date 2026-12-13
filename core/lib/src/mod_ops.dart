@@ -68,12 +68,16 @@ class Upgrade {
   /// The modlist.org branch the installed mod follows; null for the default.
   final ModlistBranch? branch;
 
+  /// The release picked in place of the newest, which may be older than [from].
+  final ModVersion? version;
+
   const Upgrade(
       {required this.entry,
       this.from,
       required this.to,
       required this.oldPaths,
-      this.branch});
+      this.branch,
+      this.version});
 }
 
 /// A release of a mod's GitHub repo that [ModOps.install] can take.
@@ -190,18 +194,20 @@ class ModOps {
   }
 
   /// The releases of [e]'s GitHub repo with a file for [t], newest first;
-  /// none when mods.json names no repo for it. Throws on a network failure.
+  /// none when mods.json names no repo for it. A tag that names no version
+  /// (Quartz's `latest-stable`) is left out. Throws on a network failure.
   static Future<List<ModVersion>> versions(CatalogEntry e, ModTarget t) async {
     final s = e.ours?.releaseSource(isGameV2: t.isV2, isMelonLoader: t.melon);
     if (s == null) return const [];
     return [
       for (final r in await GithubRelease.all(s.repo))
-        if (r.assets.entries
-                .where((a) => s.asset.hasMatch(a.key) && _onGithub(a.value))
-                .firstOrNull
-            case final a?)
-          ModVersion(r.tag, r.tag.replaceFirst(RegExp('^[vV]'), ''), a.value,
-              beta: r.prerelease),
+        if (r.tag.contains(RegExp(r'\d')))
+          if (r.assets.entries
+                  .where((a) => s.asset.hasMatch(a.key) && _onGithub(a.value))
+                  .firstOrNull
+              case final a?)
+            ModVersion(r.tag, r.tag.replaceFirst(RegExp('^[vV]'), ''), a.value,
+                beta: r.prerelease),
     ];
   }
 
@@ -663,7 +669,7 @@ class ModOps {
   static Future<RecordEntry> upgrade(Upgrade u, ModTarget t,
       {void Function(double)? onProgress}) async {
     final olds = [for (final path in u.oldPaths) _inside(t.gameRoot, path)];
-    final bytes = await _fetch(u.entry, t, onProgress, u.branch);
+    final bytes = await _fetch(u.entry, t, onProgress, u.branch, u.version);
     // A 200 that isn't a zip must not cost the user the old mod.
     try {
       if (ZipDecoder().decodeBytes(bytes).isEmpty) throw const FormatException();
@@ -671,12 +677,15 @@ class ModOps {
       throw ModDownloadException('The download was not a valid zip archive.');
     }
     return _journaled(
-        t.gameRoot, 'Upgrade ${u.entry.slug} ${u.from ?? '?'} → ${u.to}', (tx) {
+        t.gameRoot,
+        u.version == null || u.from != null && isNewerVersion(u.to, u.from!)
+            ? 'Upgrade ${u.entry.slug} ${u.from ?? '?'} → ${u.to}'
+            : 'Install ${u.entry.slug} ${u.to}', (tx) {
       final saved = [
         for (final abs in olds)
           if (tx.remove(abs) case final backup?) (abs, backup),
       ];
-      final e = _place(u.entry, t, bytes, tx, u.branch);
+      final e = _place(u.entry, t, bytes, tx, u.branch, u.version);
       _restoreUserFiles(saved, t.gameRoot);
       return e;
     });
