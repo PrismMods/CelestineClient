@@ -14,8 +14,8 @@ enum LoaderCopy { official, kkorenn, neoumm, prism }
 /// The copy the install scripts put in for [m] on macOS and Linux.
 LoaderCopy offeredCopy(Method m) => switch (m) {
   // Official MelonLoader has no Apple Silicon build.
-  Method.ml || Method.native => LoaderCopy.kkorenn,
-  Method.rosetta => LoaderCopy.official,
+  Method.ml => LoaderCopy.kkorenn,
+  Method.native || Method.rosetta => LoaderCopy.official,
   Method.celestine => LoaderCopy.prism,
 };
 
@@ -52,7 +52,8 @@ LoaderCopy offeredCopy(Method m) => switch (m) {
       }
       if (f.loader == LoaderKind.none) return (version: null, copy: null);
       // Official UMM starts ADOFAI's mods from the game's own code; kkorenn's
-      // installer writes the Unity entry point there instead.
+      // installer, which native UMM used to come from, writes the Unity entry
+      // point there instead.
       final start = RegExp(
         r'<StartingPoint>\s*\[([^\]]+)\]',
       ).firstMatch(_text(p.join(dir, 'Config.xml')) ?? '')?[1];

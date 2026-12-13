@@ -9,7 +9,7 @@
 // quit when asked, so Force quit is offered), ?mock=steam (Steam hung while
 // closing, seen after 5 s), ?mock=nosteam and ?mock=nosteamumm (Steam is
 // closed, so Play asks; UMM's mods wouldn't load without it),
-// ?mock=umm (native UMM, so PlanetTweaks asks to switch to MelonLoader),
+// ?mock=umm (native UMM in kkorenn's copy, from before the official one, so PlanetTweaks asks to switch to MelonLoader),
 // ?mock=celestine (the Celestine loader, with mods left in UMMMods/),
 // ?mock=idle (MelonLoader with Celestine's files beside it, started by neither),
 // ?mock=sick (everything the doctor can find),
@@ -41,7 +41,7 @@
     loader: fresh ? 'none' : umm ? 'umm' : celestine ? 'celestine' : 'melonLoader',
     loaderVersion: neoumm ? '26.1.2' : fresh ? null : linux ? '0.34.1' : umm ? '0.32.5' : celestine ? '0.1.0' : '0.7.3',
     loaderCopy: neoumm ? 'neoumm' : fresh ? null : linux ? 'official' : celestine ? 'prism' : 'kkorenn',
-    copies: { ml: 'kkorenn', native: 'kkorenn', rosetta: 'official', celestine: 'prism' },
+    copies: { ml: 'kkorenn', native: 'official', rosetta: 'official', celestine: 'prism' },
     method: 'ml',
     gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle', 'sick', 'steam', 'nosteam', 'nosteamumm'].includes(mode),
     steam: mode === 'steam' ? 'closing' : null,
@@ -279,7 +279,7 @@
         after = () => {
           Object.assign(state, {
             loader, current: a.method, loaderCopy: state.copies[a.method],
-            loaderVersion: { ml: '0.7.3', celestine: '0.1.0', native: '0.32.5', rosetta: '0.34.1' }[a.method],
+            loaderVersion: { ml: '0.7.3', celestine: '0.1.0', native: '0.34.0', rosetta: '0.34.0' }[a.method],
           });
           doctor = doctor.filter((x) => (x === stranded ? !a.moveMods : x === leftovers && !swap));
         };
