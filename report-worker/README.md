@@ -3,7 +3,8 @@
 One Cloudflare Worker for Celestine Client:
 
 - `POST /report`: the app's "Report a problem" upload (a gzip of
-  `{meta, logs}`). Checked, then posted as an embed plus the JSON file to every
+  `{meta, logs}`), and the same from a Prism mod's menu, which sends `meta.mod`
+  ("Topaz 1.4.0") in place of the app's `meta.final`. Checked, then posted as an embed plus the JSON file to every
   Discord webhook in `DISCORD_WEBHOOKS` (URLs separated by spaces or commas). Replies
   `{"id": "<8 chars>"}` once any channel takes it. Nothing is stored here, and
   mentions in a report never ping anyone. Limits: 5 MB body, 2 reports a
