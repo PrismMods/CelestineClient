@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'catalog.dart';
 import 'install/mod_downloader.dart';
 import 'journal.dart';
+import 'mod_registry.dart';
 import 'mod_store.dart';
 import 'models.dart';
 import 'modlist.dart';
@@ -47,6 +48,11 @@ class ModOpsException implements Exception {
   ModOpsException(this.message);
   @override
   String toString() => message;
+}
+
+/// [ModOps.remove] found nothing by that name.
+class NotInstalledException extends ModOpsException {
+  NotInstalledException(String slug) : super('No installed mod matches "$slug".');
 }
 
 /// Slugs to install in order (dependencies first) and slugs nobody knows.
@@ -197,7 +203,7 @@ class ModOps {
   /// none when mods.json names no repo for it. A tag that names no version
   /// (Quartz's `latest-stable`) is left out. Throws on a network failure.
   static Future<List<ModVersion>> versions(CatalogEntry e, ModTarget t) async {
-    final s = e.ours?.releaseSource(isGameV2: t.isV2, isMelonLoader: t.melon);
+    final s = e.ours?.releaseSource(isGameV2: t.isV2, isMelonLoader: _melonBuild(e.ours!, t));
     if (s == null) return const [];
     return [
       for (final r in await GithubRelease.all(s.repo))
@@ -287,6 +293,25 @@ class ModOps {
     return file.toString();
   }
 
+  /// Whether [t] gets [m]'s MelonLoader build. Celestine runs both kinds, so
+  /// it gets the newer one.
+  static bool _melonBuild(Mod m, ModTarget t) =>
+      t.melon ||
+      t.celestine &&
+          m.version != null &&
+          m.versionMelon != null &&
+          isNewerVersion(m.versionMelon!, m.version!);
+
+  /// The version [install] would put on [t], which may not be the one
+  /// modlist.org shows; null when it isn't known, or [t] can't take [e].
+  static String? versionFor(CatalogEntry e, ModTarget t) {
+    try {
+      return _source(e, t).version;
+    } on ModOpsException {
+      return null;
+    }
+  }
+
   static ({String url, String modsDir, bool melonNative, String? version}) _source(
       CatalogEntry e, ModTarget t, [ModlistBranch? branch, ModVersion? version]) {
     final umm = p.join(t.gameRoot, 'Mods');
@@ -294,12 +319,13 @@ class ModOps {
     final ours = e.ours;
     // A branch is modlist.org's, so it overrides mods.json.
     if (ours != null && branch == null) {
+      final melon = _melonBuild(ours, t);
       return (
-        url: version?.url ?? ours.resolvedUrl(isGameV2: t.isV2, isMelonLoader: t.melon),
+        url: version?.url ?? ours.resolvedUrl(isGameV2: t.isV2, isMelonLoader: melon),
         modsDir: t.melon ? melonDir : umm,
         melonNative: false,
         version: version?.version ??
-            ours.resolvedVersion(isGameV2: t.isV2, isMelonLoader: t.melon),
+            ours.resolvedVersion(isGameV2: t.isV2, isMelonLoader: melon),
       );
     }
     if (version != null) {
@@ -392,7 +418,7 @@ class ModOps {
     // A path (Mods/X) names one unrecorded copy, so a record entry of the
     // same name is never hit by mistake.
     final byPath = slug.contains('/');
-    final key = byPath ? null : r.mods.keys.where((k) => k.toLowerCase() == s).firstOrNull;
+    var key = byPath ? null : r.mods.keys.where((k) => k.toLowerCase() == s).firstOrNull;
     final rel = <String>[];
     if (byPath) {
       final want = p.normalize(slug).replaceAll(r'\', '/');
@@ -403,18 +429,32 @@ class ModOps {
     } else if (key != null) {
       rel.addAll(r.mods[key]!.paths);
     } else {
+      final shown = <String>[];
       for (final m in ModStore.scanInstalled()) {
+        final at = p.relative(m.path, from: gameRoot).replaceAll(r'\', '/');
         final base = p.basename(m.path);
         final stem = base.toLowerCase().endsWith('.dll')
             ? base.substring(0, base.length - 4)
             : base;
-        final id = m.isDirectory ? ModStore.infoField(m.path, 'Id') : null;
-        if (stem.toLowerCase() == s || id?.toLowerCase() == s) {
-          rel.add(p.relative(m.path, from: gameRoot).replaceAll(r'\', '/'));
+        String? info(String k) =>
+            m.isDirectory ? ModStore.infoField(m.path, k)?.toLowerCase() : null;
+        if (stem.toLowerCase() == s || info('Id') == s) {
+          rel.add(at);
+        } else if (info('DisplayName') == s) {
+          shown.add(at);
         }
       }
+      // Load reports give a mod's display name, which two mods may share.
+      if (rel.isEmpty) rel.addAll(shown);
+      // A recorded mod goes as a whole, so turning it on brings its record back.
+      key = rel.map(r.ownerSlug).nonNulls.firstOrNull;
+      if (key != null) {
+        rel
+          ..clear()
+          ..addAll(r.mods[key]!.paths);
+      }
     }
-    if (rel.isEmpty) throw ModOpsException('No installed mod matches "$slug".');
+    if (rel.isEmpty) throw NotInstalledException(slug);
     final abss = [for (final path in rel) _inside(gameRoot, path)];
     if (keep && key != null) {
       ModStore.archiveRecorded(name ?? key, key, r.mods[key]!, abss, gameRoot,
@@ -568,15 +608,23 @@ class ModOps {
   static bool _differs(String latest, String? have) =>
       have == null || (_bare(latest) != _bare(have) && !isNewerVersion(have, latest));
 
+  /// The version [rec]'s own Info.json gives, when it is past the recorded one:
+  /// someone copied a newer version over it. Null otherwise.
+  // ponytail: compares only the numbers, so beta 1 over alpha 12 goes unseen.
+  static String? _copiedOver(RecordEntry rec, String gameRoot) {
+    final had = rec.version;
+    if (had == null || rec.paths.length != 1) return null;
+    final own = ModStore.infoField(p.join(gameRoot, rec.paths.single), 'Version');
+    if (own == null) return null;
+    String numbers(String v) => RegExp(r'\d+').allMatches(v).map((m) => m[0]).join('.');
+    return isNewerVersion(numbers(own), numbers(had)) ? own : null;
+  }
+
   /// The version an upgrade would install; null when [upgrade] would refuse.
   static String? _latest(CatalogEntry e, ModTarget t, [ModlistBranch? branch]) {
     // JALib updates its own mods at runtime, past the catalog's version.
     if (e.jalib || !e.visibleOn(t.isV2)) return null;
-    try {
-      return _source(e, t, branch).version;
-    } on ModOpsException {
-      return null;
-    }
+    return branch?.version ?? versionFor(e, t);
   }
 
   /// [branches] holds, by slug, the branch each recorded mod that follows
@@ -595,6 +643,9 @@ class ModOps {
       if (kv.value.branch != null && b == null) continue;
       final latest = _latest(e, t, b);
       if (latest != null && _differs(latest, have)) {
+        // Equal, not newer: a mod's own number may run ahead of the catalog's.
+        final own = _copiedOver(kv.value, t.gameRoot);
+        if (own != null && _bare(own) == _bare(latest)) continue;
         ups.add(Upgrade(
             entry: e, from: have, to: latest, oldPaths: kv.value.paths, branch: b));
       }
@@ -641,8 +692,12 @@ class ModOps {
       if (owner != null) {
         if (!seen.add(owner)) continue;
         final e = c.find(owner);
+        final rec = r.mods[owner]!;
         items.add(InstalledItem(
-            name: e?.name ?? owner, slug: owner, version: r.mods[owner]!.version, entry: e));
+            name: e?.name ?? owner,
+            slug: owner,
+            version: _copiedOver(rec, gameRoot) ?? rec.version,
+            entry: e));
         continue;
       }
       final e = _match(c, m);

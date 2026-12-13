@@ -10,7 +10,7 @@
 // closing, seen after 5 s), ?mock=nosteam and ?mock=nosteamumm (Steam is
 // closed, so Play asks; UMM's mods wouldn't load without it),
 // ?mock=umm (native UMM in kkorenn's copy, from before the official one, so PlanetTweaks asks to switch to MelonLoader),
-// ?mock=celestine (the Celestine loader, with mods left in UMMMods/),
+// ?mock=celestine (the Celestine loader with a newer version to update to, and mods left in UMMMods/),
 // ?mock=idle (MelonLoader with Celestine's files beside it, started by neither),
 // ?mock=sick (everything the doctor can find),
 // ?mock=neoumm (NeoUMM, with a newer version to update to),
@@ -52,6 +52,9 @@
     celestine: celestine || mode === 'idle' || mode === 'fresh',
     loaderSettings: celestine ? { animationMs: 150, loadingScreen: true, detailedLoading: false, openOnStart: true } : null,
   };
+
+  // ?mock=neoumm and ?mock=celestine have a newer loader to update to.
+  const newerLoader = { neoumm: '26.1.5', celestine: '0.2.0' }[mode] ?? null;
 
   const finding = (key, args, problem = true, fix = true) => ({ key, args, problem, fix });
   const stranded = finding('docStranded', { from: 'UMMMods', loader: 'Celestine', names: 'Facet, Topaz' });
@@ -137,6 +140,8 @@
   const installed = state.found && !fresh ? {
     on: [
       { slug: 'adofaitweaks', ref: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3', recorded: true },
+      // Switched off in Celestine's menu.
+      { slug: 'coursemod', ref: 'Mods/CourseMod', name: 'Course Mod', version: '1.2.4', recorded: false, offInGame: true },
       { slug: 'quartz', ref: 'quartz', prism: 'quartz', name: 'Quartz', version: '2.1.1', recorded: true },
       { slug: 'sapphire', ref: 'sapphire', prism: 'sapphire', name: 'Sapphire', version: '1.0.0-a10', recorded: true },
       { slug: 'xperfect', ref: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0', recorded: true,
@@ -215,7 +220,8 @@
     doctor: (id) => reply(id, doctor),
     setLoaderSetting: (id, a) => reply(id, state.loaderSettings = { ...state.loaderSettings, [a.key]: a.value }),
     celestineRelease: (id) => reply(id, false),
-    neoummUpdate: (id) => reply(id, '26.1.5'),
+    loaderVersions: (id) => reply(id, { ml: '0.7.3', native: '0.34.2', rosetta: '0.34.2', neoumm: '26.1.5', celestine: '1.0.0' }),
+    newerLoader: (id) => reply(id, [newerLoader, null].find((v) => v !== state.loaderVersion)),
     checkUpdate: (id) => reply(id, { current: '3.0.0', latest: '3.0.1', newer: true }),
     migrationPlan: (id, a) => {
       const name = kindOf(a.to)[1];
@@ -224,7 +230,7 @@
       const back = a.to === 'celestine' && doctor.includes(stranded) && { names: ['Facet', 'Topaz'] };
       reply(id, {
         steps: [
-          from && !(from === a.to && ['celestine', 'neoumm'].includes(from)) && !(from === 'ml' && a.to === 'neoumm') && `Uninstall ${kindOf(from)[1]} (${from})`,
+          from && !(from === a.to && from !== 'rosetta') && !(from === 'ml' && a.to === 'neoumm') && `Uninstall ${kindOf(from)[1]} (${from})`,
           ['ml', 'celestine', 'neoumm'].includes(from) && !script && 'Clear the Steam launch options',
           `Install ${name} (${a.to})`,
           ...(from === 'ml' && a.to === 'neoumm' ? [
@@ -273,6 +279,9 @@
     const on = (ref) => installed.on.find((m) => m.ref === ref);
 
     switch (op) {
+      case 'loaderUpdate':
+        a = { method: state.current };
+        // falls through
       case 'loaderInstall':
       case 'loaderReinstall': {
         const [loader, name] = kindOf(a.method);
@@ -288,7 +297,7 @@
         after = () => {
           Object.assign(state, {
             loader, current: a.method, loaderCopy: state.copies[a.method],
-            loaderVersion: { ml: '0.7.3', celestine: '0.1.0', native: '0.34.0', rosetta: '0.34.0' }[a.method],
+            loaderVersion: op === 'loaderUpdate' ? newerLoader : { ml: '0.7.3', celestine: '0.1.0', native: '0.34.0', rosetta: '0.34.0' }[a.method],
           });
           doctor = doctor.filter((x) => (x === stranded ? !a.moveMods : x === leftovers && !swap));
         };
@@ -359,6 +368,12 @@
         break;
       }
       case 'modOn': {
+        const inGame = a.name && installed.on.find((m) => m.ref === a.name);
+        if (inGame) {
+          log('ok', `${a.name}: turned on in Celestine`);
+          after = () => delete inGame.offInGame;
+          break;
+        }
         const x = installed.off.find((o) => o.key === a.key);
         log('ok', `${x.name}: restored`);
         after = () => {
@@ -453,7 +468,7 @@
   }
 
   const jobs = new Set([
-    'doctorFix', 'loaderInstall', 'loaderReinstall', 'loaderUninstall', 'modInstall', 'modFollow', 'modUpgrade', 'modRemove',
+    'doctorFix', 'loaderInstall', 'loaderReinstall', 'loaderUpdate', 'loaderUninstall', 'modInstall', 'modFollow', 'modUpgrade', 'modRemove',
     'play', 'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply', 'quitGame', 'restartSteam',
   ]);
   let running = false;

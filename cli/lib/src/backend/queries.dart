@@ -188,12 +188,8 @@ final Map<String, Query> queries = {
       'methods': [
         for (final m in methodChoices(f, preselect: Method.ml).methods) m.name,
       ],
-      // Its files are in the game folder, whether or not it is what runs, or
-      // the app has its own copy.
-      'celestine':
-          f.found &&
-          (CelestineLoader.present(f.gamePath) ||
-              CelestineLoader.bundled(f.os) != null),
+      // Its files are in the game folder, whether or not it is what runs.
+      'celestine': f.found && CelestineLoader.present(f.gamePath),
       'loaderSettings': f.found && f.loader == LoaderKind.celestine
           ? LoaderSettings.read(f.gamePath)
           : null,
@@ -229,7 +225,7 @@ final Map<String, Query> queries = {
         'fix': x.fix != null,
       },
   ],
-  // Whether Celestine can be had; its repository isn't public yet.
+  // Whether Celestine has a release for this system.
   'celestineRelease': (c, _) async {
     try {
       return await CelestineLoader.available((await c.facts()).os);
@@ -237,17 +233,27 @@ final Map<String, Query> queries = {
       return false;
     }
   },
-  // The version NeoUMM can be updated to; null when it is the newest.
-  'neoummUpdate': (c, _) async {
-    final f = await c.facts();
-    final now = f.loader == LoaderKind.neoumm ? loaderInfo(f).version : null;
-    if (now == null) return null;
+  // The version the loader can be updated to; null when it is the newest, or
+  // that can't be told.
+  'newerLoader': (c, _) async {
     try {
-      final newest = await NeoUmmLoader.latest();
-      return isNewerVersion(newest, now) ? newest : null;
+      return await loaderUpdate(await c.facts());
     } catch (_) {
       return null;
     }
+  },
+  // Per method the Loader tab offers, the version it would install; null
+  // where that can't be told.
+  'loaderVersions': (c, _) async {
+    final f = await c.facts();
+    final ms = methodChoices(f, preselect: Method.ml).methods;
+    Future<String?>? umm; // both UMM methods download the same 3 MB
+    final vs = await Future.wait([
+      for (final m in ms)
+        (m == Method.native || m == Method.rosetta ? umm ??= newestLoader(m, f) : newestLoader(m, f))
+            .then<String?>((v) => v, onError: (_) => null),
+    ]);
+    return {for (final (i, m) in ms.indexed) m.name: vs[i]};
   },
   'catalog': (c, _) async {
     final f = await c.facts();
@@ -275,16 +281,11 @@ final Map<String, Query> queries = {
         t == null ? null : ModOps.neededLoader(e, t);
     final scans = await compat;
     final melon = f.loader == LoaderKind.melonLoader;
-    Map<String, Object?>? advice(CatalogEntry e) {
-      final m = e.ours;
-      return _entryAdvice(
-        scans,
-        build,
-        e,
-        m == null ? e.version : (melon ? m.versionMelon : null) ?? m.version,
-        melon: melon,
-      );
-    }
+    // What Install would put there, which may not be what modlist.org lists.
+    String? version(CatalogEntry e) =>
+        (now == null ? null : ModOps.versionFor(e, now)) ?? e.version;
+    Map<String, Object?>? advice(CatalogEntry e) =>
+        _entryAdvice(scans, build, e, version(e), melon: melon);
 
     return {
       'entries': [
@@ -294,7 +295,7 @@ final Map<String, Query> queries = {
             'name': e.name,
             'author': e.author,
             'summary': e.summary,
-            'version': e.version,
+            'version': version(e),
             'source': e.source.label,
             'sources': [for (final s in e.sources) s.label],
             'tufPage': e.tuf?.page,
@@ -362,6 +363,7 @@ final Map<String, Query> queries = {
     if (cat != null) await _writeUpdates(f.gamePath, ups);
     String rel(String path) =>
         p.relative(path, from: f.gamePath).replaceAll(r'\', '/');
+    final offInGame = f.loader == LoaderKind.celestine ? CelestineOff.read(f.gamePath) : const <String>{};
     return {
       'on': [
         for (final i in items)
@@ -375,6 +377,13 @@ final Map<String, Query> queries = {
               final m => rel(m.path),
             },
             'recorded': i.file == null,
+            // Switched off in Celestine's menu: still in Mods/, not loaded.
+            if (offInGame.isNotEmpty &&
+                CelestineOff.idsAt(f.gamePath, [
+                  ?i.file?.path,
+                  for (final x in record.mods[i.slug]?.paths ?? const <String>[]) p.join(f.gamePath, x),
+                ]).any(offInGame.contains))
+              'offInGame': true,
             'version': i.version,
             'latest': ?latest[switch (i.file) {
               null => record.mods[i.slug]?.paths.firstOrNull,

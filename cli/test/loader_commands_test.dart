@@ -325,10 +325,44 @@ void main() {
     expect(record().method, Method.ml);
   });
 
-  test('reinstall same method confirms, uninstalls and installs', () async {
+  test('reinstall same method replaces it in place, so a failure leaves a loader', () async {
     final f = env.facts(loader: LoaderKind.melonLoader);
     expect(await reinstall(env.ctx(facts: f)), 0);
-    expect(env.calls, [uninst(Method.ml), inst(Method.ml)]);
+    expect(env.calls, [inst(Method.ml)]);
+    expect(env.sink.toString(), isNot(contains('Uninstall MelonLoader')));
+    env.calls.clear();
+    expect(await reinstall(env.ctx(facts: env.facts(loader: LoaderKind.umm))), 0);
+    expect(env.calls, [inst(Method.native)]);
+  });
+
+  test('reinstall of the classic UMM patch goes out first and keeps which mods are on', () async {
+    final f = env.facts(loader: LoaderKind.umm, version: '2.9.8', major: 2, hasArm64Slice: false);
+    final on = File('${GamePaths.dataDir}/Managed/UnityModManager/Params.xml')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('on');
+    // As the uninstall script does.
+    env.onScript = () {
+      if (on.parent.existsSync()) on.parent.deleteSync(recursive: true);
+    };
+    expect(await reinstall(env.ctx(facts: f)), 0);
+    expect(env.calls, [uninst(Method.rosetta), inst(Method.rosetta)]);
+    expect(on.readAsStringSync(), 'on');
+  });
+
+  test('a reinstall leaves Steam open when it starts the loader already', () async {
+    File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '"UserLocalConfigStore" { "Software" { "Valve" '
+        '{ "Steam" { "apps" { "977950" { } } } } } }',
+      );
+    SteamConfig.overrideRunning(true);
+    final f = env.facts(loader: LoaderKind.melonLoader);
+    expect(await reinstall(env.ctx(facts: f)), 0);
+    expect(env.sink.toString(), contains('Reopened Steam.'));
+    env.sink.clear();
+    expect(await reinstall(env.ctx(facts: f)), 0);
+    expect(env.sink.toString(), isNot(contains('Reopened Steam.')));
   });
 
   test('reinstall without confirmation changes nothing', () async {

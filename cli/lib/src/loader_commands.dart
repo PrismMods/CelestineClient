@@ -1,3 +1,5 @@
+import 'dart:io' show File;
+
 import 'package:amm_core/amm_core.dart';
 import 'package:path/path.dart' as p;
 
@@ -361,7 +363,16 @@ Future<int> _swap(Ctx c, GameFacts f, Method? from, Method to) async {
 Future<int> _replace(Ctx c, GameFacts f, Method? from, Method to) async {
   if (to == Method.celestine) return _installCelestine(c, f, from);
   if (to == Method.neoumm) return _installNeoUmm(c, f, from);
-  if (from != null) {
+  // Holds which mods are on; the classic patch's uninstaller deletes it. The
+  // other install scripts replace the loader themselves and need no uninstall,
+  // which would leave no loader if the download then failed.
+  final params = File(
+    p.join(GamePaths.dataDir, 'Managed', 'UnityModManager', 'Params.xml'),
+  );
+  final kept = from == to && to == Method.rosetta && params.existsSync()
+      ? params.readAsBytesSync()
+      : null;
+  if (from != null && (from != to || to == Method.rosetta)) {
     final code = await _uninstallCurrent(c, f, from, next: to);
     if (code != 0) return code;
   }
@@ -369,6 +380,11 @@ Future<int> _replace(Ctx c, GameFacts f, Method? from, Method to) async {
   // mods may have emptied a folder.
   if (from != to) cleanUp(c, f, loaderOf(to));
   final code = await _installMethod(c, f, to);
+  if (kept != null && !params.existsSync()) {
+    params
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(kept);
+  }
   if (code == 0 && from != to) cleanUp(c, f, loaderOf(to));
   return code;
 }
@@ -632,6 +648,7 @@ Future<void> applyLaunchOptions(Ctx c, GameFacts f, Method m) async {
   final helper = MigrationPlan.installedScript(f.gamePath, m);
   final launcher = CamDisplay.wantsLauncher ? CamDisplay.launcherPath : null;
   if (helper == null && launcher == null) return;
+  if (SteamConfig.launchOptionsReady(helper, launcher: launcher)) return;
   final o = await _editLaunchOptions(
     c,
     () => SteamConfig.setLaunchOptions(helper, launcher: launcher),

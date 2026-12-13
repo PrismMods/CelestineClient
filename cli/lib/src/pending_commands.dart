@@ -58,13 +58,13 @@ Future<int> pending(
               branch: o.branch,
               version: o.version,
             ),
-            'remove' => remove(yes, o.args, keep: o.keep),
+            'remove' => remove(yes, o.args, keep: o.keep, queued: true),
             // `cmm mr <name> --keep` as the GUI's Turn off queues it.
             'mr' => remove(yes, [
               for (final a in o.args)
                 if (a != '--keep') a,
-            ], keep: o.args.contains('--keep')),
-            'restore' => restore(yes, o.args.first),
+            ], keep: o.args.contains('--keep'), queued: true),
+            'restore' => restore(yes, o.args.first, queued: true),
             'upgrade' => upgrade(yes, o.args),
             _ => Future.value(1),
           };

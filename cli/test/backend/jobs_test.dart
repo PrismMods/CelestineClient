@@ -195,6 +195,21 @@ void main() {
     expect(out.last, containsPair('code', 0));
   });
 
+  test('loaderUpdate installs the current loader again and leaves the mods where they are', () async {
+    File('${env.game.path}/UMMMods/A/Info.json').createSync(recursive: true);
+    final o = await run('loaderUpdate', {}, loader: LoaderKind.umm, after: LoaderKind.umm);
+    expect([for (final m in o) ?m['key']], containsAll(['installing', 'installed']));
+    expect(env.calls, [InstallScripts.install(Method.native, os: 'macos')]);
+    expect(File('${env.game.path}/UMMMods/A/Info.json').existsSync(), isTrue);
+    expect(o.last, containsPair('code', 0));
+  });
+
+  test('loaderUpdate without a loader installs none', () async {
+    final o = await run('loaderUpdate', {}, loader: LoaderKind.none, after: LoaderKind.none);
+    expect(env.calls, isEmpty);
+    expect(o.last, containsPair('code', 1));
+  });
+
   test('reinstall that only uninstalls emits no installed key', () async {
     final o = await run(
       'loaderReinstall',
@@ -331,6 +346,55 @@ void main() {
     },
   );
 
+  group('Celestine off list', () {
+    late File list;
+    setUp(() {
+      File('$game/Mods/Course/Info.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(jsonEncode({'Id': 'CourseMod'}));
+      File('$game/Mods/Eer.dll').createSync();
+      // Celestine knows a loose DLL by its MelonInfo name, from its report.
+      // No version: one would send Installed off for the compat scans.
+      File('$game/celestine/load-report.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(jsonEncode({
+          'mods': [
+            {'id': 'EnhancedEffectRemover', 'path': '$game/Mods/Eer.dll'},
+          ],
+        }));
+      list = File('$game/celestine/mods-off.json')
+        ..writeAsStringSync(jsonEncode(['coursemod', 'EnhancedEffectRemover', 'KeyLimiter']));
+    });
+    Future<Map<String, Object?>> installed() async => {
+      for (final m in (await run('installed', {}, catalog: Catalog([]), loader: LoaderKind.celestine))[1]['data']['on'] as List)
+        m['ref'] as String: m['offInGame'],
+    };
+
+    test('installed shows mods turned off in game, and Turn on clears them', () async {
+      expect(await installed(), {'Mods/Course': true, 'Mods/Eer.dll': true});
+      expect((await run('modOn', {'name': 'Mods/Eer.dll'}, loader: LoaderKind.celestine)).last['code'], 0);
+      expect(jsonDecode(list.readAsStringSync()), ['coursemod', 'KeyLimiter']);
+      expect(await installed(), {'Mods/Course': true, 'Mods/Eer.dll': null});
+      expect((await run('installed', {}, catalog: Catalog([])))[1]['data']['on'].map((m) => m['offInGame']), everyElement(isNull),
+          reason: 'another loader ignores the list');
+    });
+
+    test('while the game runs Turn on is queued', () async {
+      GameProcess.overrideRunning(true);
+      addTearDown(() => GameProcess.overrideRunning(false));
+      expect((await run('modOn', {'name': 'Mods/Course'}, loader: LoaderKind.celestine)).last['code'], 0);
+      expect(PendingQueue.load(game).single.args, ['Mods/Course']);
+      expect(jsonDecode(list.readAsStringSync()), hasLength(3));
+    });
+
+    test('a mod turned back on from the archive is on in game too', () async {
+      expect((await run('modOff', {'name': 'Mods/Course'}, loader: LoaderKind.celestine)).last['code'], 0);
+      final key = ModStore.scanArchived().single.key;
+      expect((await run('modOn', {'key': key}, loader: LoaderKind.celestine)).last['code'], 0);
+      expect(jsonDecode(list.readAsStringSync()), ['EnhancedEffectRemover', 'KeyLimiter']);
+    });
+  });
+
   group('on and off', () {
     setUp(() {
       File('$game/Mods/Foo/Foo.dll')
@@ -413,8 +477,9 @@ void main() {
       });
 
       test("doesn't start the game when a queued change fails", () async {
-        PendingQueue.add(game, const PendingOp('restore', ['nope']));
-        expect((await run('play', {})).last['code'], 1);
+        // A change already made is no failure; a mod nobody has is.
+        PendingQueue.add(game, const PendingOp('install', ['nope']));
+        expect((await run('play', {}, catalog: Catalog([]))).last['code'], 1);
         expect(GameProcess.isRunning(), isFalse);
       });
 

@@ -1,11 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
 import 'game_state.dart';
+import 'install/celestine_loader.dart';
+import 'install/install_scripts.dart';
+import 'install/mod_downloader.dart';
+import 'install/neoumm_loader.dart';
 import 'models.dart';
+import 'net.dart';
 import 'platform/game_paths.dart';
+import 'release.dart';
 
 /// Whose build of a loader it is: the project's own, kkorenn's modified copy
 /// (github.com/kkorenn), NeoUMM, or PrismMods' Celestine.
@@ -73,6 +80,55 @@ LoaderCopy offeredCopy(Method m) => switch (m) {
   }
 }
 
+/// The newer version that installing [f]'s loader again would bring, read from
+/// where the install gets it; null when there is none. Throws when that can't
+/// be reached.
+// ponytail: UMM and Celestine are downloaded (3 MB) to read their version;
+// neither source states it otherwise.
+Future<String?> loaderUpdate(GameFacts f) async {
+  final now = loaderInfo(f).version;
+  final m = switch (f.loader) {
+    LoaderKind.none => null,
+    LoaderKind.umm => Method.rosetta, // either UMM method: same source
+    LoaderKind.melonLoader => Method.ml,
+    LoaderKind.celestine => Method.celestine,
+    LoaderKind.neoumm => Method.neoumm,
+  };
+  if (now == null || m == null) return null;
+  final newest = await newestLoader(m, f);
+  return newest != null && isNewerVersion(newest, now) ? newest : null;
+}
+
+/// The version installing [m] would put on [f]'s game.
+Future<String?> newestLoader(Method m, GameFacts f) async => switch (m) {
+  Method.neoumm => await NeoUmmLoader.latest(),
+  Method.celestine => _versionInZip(await CelestineLoader.download(f.os) ?? const [], 'Celestine.Core.dll'),
+  // Both UMM scripts fetch adof.ai/umm.
+  Method.native || Method.rosetta => _versionInZip(await ModDownloader.download('https://adof.ai/umm'), 'UnityModManager.dll'),
+  Method.ml => await _scriptedMelon(f),
+};
+
+/// The MelonLoader version the install script names.
+Future<String?> _scriptedMelon(GameFacts f) async {
+  final script = InstallScripts.install(Method.ml, os: f.os, gamePath: f.gamePath);
+  if (script == null) return null;
+  final r = await httpClient.get(Uri.parse(script.url)).timeout(const Duration(seconds: 8));
+  return RegExp(
+    r'''^\$?Melon_?Version *= *["']([0-9.]+)["']''',
+    caseSensitive: false,
+    multiLine: true,
+  ).firstMatch(r.body)?[1];
+}
+
+String? _versionInZip(List<int> zip, String dll) {
+  for (final f in zip.isEmpty ? const <ArchiveFile>[] : ZipDecoder().decodeBytes(zip)) {
+    if (f.isFile && p.posix.basename(f.name.replaceAll(r'\', '/')) == dll) {
+      return _versionIn(f.content as List<int>);
+    }
+  }
+  return null;
+}
+
 String? _text(String path) {
   try {
     return File(path).readAsStringSync();
@@ -90,11 +146,13 @@ final _fileVersion = RegExp(
 /// null when it is missing or has none.
 String? dllVersion(String path) {
   try {
-    return _fileVersion
-        .firstMatch(latin1.decode(File(path).readAsBytesSync()))?[1]!
-        .replaceAll('\x00', '')
-        .replaceFirstMapped(RegExp(r'^(\d+\.\d+\.\d+)\.0$'), (m) => m[1]!);
+    return _versionIn(File(path).readAsBytesSync());
   } on FileSystemException {
     return null;
   }
 }
+
+String? _versionIn(List<int> dll) => _fileVersion
+    .firstMatch(latin1.decode(dll))?[1]!
+    .replaceAll('\x00', '')
+    .replaceFirstMapped(RegExp(r'^(\d+\.\d+\.\d+)\.0$'), (m) => m[1]!);

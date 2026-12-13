@@ -77,6 +77,14 @@ if [ -d "$ASSEMBLY" ]; then
     rm -rf "$ASSEMBLY/UnityModManager"
 fi
 
+echo "Downloading $ARCHIVE..."
+TMP_ZIP="/tmp/adofai-melonloader.zip"
+rm -f "$TMP_ZIP"
+if ! curl -fLsS -o "$TMP_ZIP" "$URL"; then
+    echo "error:Failed to download $URL" >&2
+    exit 1
+fi
+
 # Remove prior MelonLoader artifacts so the extract is clean.
 echo "Removing any prior MelonLoader artifacts..."
 rm -rf "$GAME_PATH/MelonLoader" \
@@ -86,14 +94,6 @@ rm -rf "$GAME_PATH/MelonLoader" \
        "$GAME_PATH/melonloader-launch.sh" \
        "$GAME_PATH/libMelonLoader.dylib" \
        "$GAME_PATH/NOTICE.txt"
-
-echo "Downloading $ARCHIVE..."
-TMP_ZIP="/tmp/adofai-melonloader.zip"
-rm -f "$TMP_ZIP"
-if ! curl -fLsS -o "$TMP_ZIP" "$URL"; then
-    echo "error:Failed to download $URL" >&2
-    exit 1
-fi
 
 echo "Extracting into game folder..."
 ditto -x -k "$TMP_ZIP" "$GAME_PATH"

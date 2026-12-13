@@ -40,6 +40,9 @@ const S = {
   version: '',
   update: null, // the newer version, when there is one
   doctor: null, // what's wrong with the installation, once known
+  looked: false, // the doctor has answered, if only with an error
+  checking: false, // Run check was pressed and isn't done
+  checkedAt: null, // when it was, as text
   celestine: false, // whether the Celestine loader can be downloaded
   state: null,
   stateError: null,
@@ -234,13 +237,32 @@ function watch() {
 }
 
 // state resolves once the new state is in; scene once all is that answers fast. The installed list waits for the catalog.
-// Asks once for each installed version whether NeoUMM has a newer one.
-function checkNeoUmm() {
-  const v = S.state?.loader === 'neoumm' ? S.state.loaderVersion : null;
+// Asks once for each installed loader and version whether there is a newer one.
+function checkLoader() {
+  const s = S.state;
+  const v = s?.loaderVersion ? `${s.loader} ${s.loaderVersion}` : null;
   if (v === S.newerThan) return;
   S.newerThan = v;
   S.newer = null;
-  if (v) request('neoummUpdate').then((r) => { if (r.ok && S.newerThan === v) { S.newer = r.data; render(); } });
+  if (v) request('newerLoader').then((r) => { if (r.ok && S.newerThan === v) { S.newer = r.data; render(); } });
+}
+
+// Goes where its progress shows. Mods and settings stay as they are.
+function updateLoader() {
+  openTab('loader');
+  runJob('loaderUpdate', {}, 'loader');
+}
+
+// The doctor on demand: looks at everything again, a newer loader included.
+function runDoctor() {
+  S.checking = true;
+  S.newerThan = undefined;
+  refresh().scene.then(() => {
+    S.checking = false;
+    S.checkedAt = new Date().toLocaleTimeString(lang);
+    render();
+  });
+  render();
 }
 
 function refresh() {
@@ -248,7 +270,7 @@ function refresh() {
     gotState(r.ok ? r.data : null);
     S.stateError = r.ok ? null : r.error;
     render();
-    checkNeoUmm();
+    checkLoader();
   });
   const scene = [state];
   let installed;
@@ -261,6 +283,7 @@ function refresh() {
   ]) {
     const got = request(op).then((r) => {
       S[key] = r.ok ? r.data : fallback;
+      if (op === 'doctor') S.looked = true;
       if (op === 'installed') S.installedError = r.ok ? null : r.error;
       if (op === 'installed' && r.ok) {
         for (const m of r.data.on) if (m.slug && !(m.slug in S.versions)) loadVersions(m.slug);
@@ -1049,6 +1072,7 @@ function drawHome() {
   fill($('#home-rows'), s && !s.found ? notFound(s) : s && [
     s.loader === 'none' && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
     (S.doctor ?? []).filter((x) => x.problem).map((x) => row(t(x.key, x.args), remedy(x))),
+    S.newer && row(t('homeLoaderUpdate', { name: loaderName(s.loader), v: S.newer }), slot('loader', btn(t('update'), updateLoader))),
     failed > 0 && row(tn('failedTitle', failed), btn(t('show'), () => openTab('installed'), '', true)),
     ups > 0 && row(tn('homeUpdates', ups), slot('*', btn(t(ups === 1 ? 'update' : 'updateAll'), updateAll))),
   ]);
@@ -1324,7 +1348,7 @@ function pickBar(items) {
   return h('div', { class: 'labelrow picking' },
     label(t('nSelected', { n: picked.length })),
     btn(t(all ? 'selectNone' : 'selectAll'), () => { S.picked = new Set(all ? [] : items.map((x) => x.key)); render(); }, 'small', true),
-    action(t('turnOnPicked'), off, each(off, (m) => ['modOn', { key: m.key }])),
+    action(t('turnOnPicked'), off, each(off, (m) => ['modOn', m.key ? { key: m.key } : { name: m.ref }])),
     action(t('turnOffPicked'), on, each(on, (m) => ['modOff', { name: m.ref }])),
     action(t('update'), ups, each(ups, (m) => ['modUpgrade', { slugs: [m.slug] }])),
     action(t('remove'), picked, remove, 'warn'),
@@ -1362,7 +1386,7 @@ function drawInstalled() {
   const log = S.failed?.sources?.[0];
   const ups = on.filter((m) => m.latest).length;
   const items = [...on, ...off]
-    .map((mod) => ({ mod, key: modKey(mod), name: mod.name, isOn: !mod.key }))
+    .map((mod) => ({ mod, key: modKey(mod), name: mod.name, isOn: !mod.key && !mod.offInGame }))
     .sort((a, b) => INSTALLED_SORTS[installedSort](a, b) || byName(a, b));
   const focused = el.contains(document.activeElement) && document.activeElement.dataset.key;
 
@@ -1388,7 +1412,8 @@ function drawInstalled() {
       items.length > 1 && btn(t('select'), () => { S.picked = new Set(); S.card = null; render(); }, 'small'),
       ups > 0 && slot('*', btn(t('updateAll'), updateAll, 'pri small'))),
     h('div', { class: 'list' },
-      items.map((x) => (S.picked ? pickRow(x) : x.isOn ? onRow(x.mod) : offRow(x.mod))),
+      // Archived rows have a key; one Celestine's menu turned off is still an installed mod.
+      items.map((x) => (S.picked ? pickRow(x) : x.mod.key ? offRow(x.mod) : onRow(x.mod))),
       items.length === 0 && dim(t('noMods'))),
 
     S.queue.length > 0 && [
@@ -1449,11 +1474,12 @@ function queuedText(o, off) {
     case 'upgrade': return names.length ? t('queuedUpdate', { names: list }) : t('updateAll');
     case 'remove': return o.keep ? t('turnOff', { name: list }) : t('queuedRemove', { names: list });
     case 'mr': return t('turnOff', { name: list });
-    case 'restore': return t('turnOn', { name: off.find((a) => a.key === names[0])?.name ?? list });
+    case 'restore': return t('turnOn', { name: [...off, ...S.installed.on].find((a) => (a.key ?? a.ref) === names[0])?.name ?? list });
   }
   return [o.command, ...o.args].join(' ');
 }
 
+// An installed mod; switched off in Celestine's menu, it stays in Mods/ and Turn on clears that.
 function onRow(m) {
   const key = modKey(m);
   const ref = { name: m.ref }; // what the backend matches; m.name is for display
@@ -1465,7 +1491,7 @@ function onRow(m) {
     twoStep: true,
     onOk: () => runJob('modRemove', ref, key),
   });
-  return switchRow(key, true, m.name, () => turn('modOff', ref, key),
+  return switchRow(key, !m.offInGame, m.name, () => turn(m.offInGame ? 'modOn' : 'modOff', ref, key),
     h('div', { class: 'grow' },
       h('div', { class: 'ell' }, modName(m.slug, m.name), ' ',
         h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version), turningText(key)),
@@ -1541,7 +1567,8 @@ function offers(s, methods, action) {
   return h('div', { class: 'findings' }, methods.map((m) =>
     h('div', { class: 'box row' },
       h('div', { class: 'grow' },
-        methodLabel(m), m === best && h('span', { class: 'dim' }, ' · ' + t('recommended')),
+        methodLabel(m), S.loaderVersions?.[m] && ' ' + S.loaderVersions[m],
+        m === best && h('span', { class: 'dim' }, ' · ' + t('recommended')),
         dim(offerFacts(s, m))),
       btn(t(action), () => openPreview(m), m === best ? 'pri' : ''))));
 }
@@ -1560,12 +1587,17 @@ function openPreview(method) {
 function drawLoader() {
   const el = $('#loader');
   const s = S.state;
+  // Once, and only here: it downloads UMM and Celestine to read their versions.
+  if (!S.loaderVersions) {
+    S.loaderVersions = {};
+    request('loaderVersions').then((r) => { if (r.ok) { S.loaderVersions = r.data; render(); } });
+  }
   const done = S.job?.op.startsWith('loader') ? S.job : S.panel;
   if (done) return fill(el, progressPanel(done));
   if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
   if (!s.found) return fill(el, notFound(s));
   if (S.preview) return fill(el, previewPanel(S.preview));
-  fill(el, s.loader !== 'none' && currentLoader(s), s.loader === 'none' && firstRun(s), checkup(s), loaderSettings(s), gameBox(s), switchLoader(s), goodToKnow());
+  fill(el, s.loader !== 'none' && currentLoader(s), s.loader === 'none' && firstRun(s), checkup(), loaderSettings(s), gameBox(s), switchLoader(s), goodToKnow());
 }
 
 // What 7th Beat Games' modding rules ask mod tools to tell players.
@@ -1593,7 +1625,8 @@ function currentLoader(s) {
         s.current && S.doctor && (bad > 0
           ? h('span', { class: 'bad' }, '· ' + tn('nProblems', bad))
           : h('span', { class: 'ok' }, '· ' + t('operational')))),
-      s.current && btn(s.loader === 'neoumm' && S.newer ? t('updateTo', { v: S.newer }) : t('reinstall'), () => openPreview(s.current), s.loader === 'neoumm' && S.newer ? 'pri' : ''),
+      s.current && S.newer && btn(t('updateTo', { v: S.newer }), updateLoader, 'pri'),
+      s.current && btn(t('reinstall'), () => openPreview(s.current)),
       s.current && btn(t('uninstall'), uninstall, 'warn')),
     h('div', { class: 'box kv' }, [
       [t('loads'), t(loads[s.current])],
@@ -1627,11 +1660,15 @@ function remedy(x) {
 }
 
 // Everything the doctor found, harmless leftovers included.
-function checkup(s) {
-  if (!S.doctor || (s.loader === 'none' && S.doctor.length === 0)) return null;
+function checkup() {
   return [
-    label(t('checkup')),
-    S.doctor.length === 0
+    h('div', { class: 'labelrow' },
+      label(t('checkup')),
+      S.checkedAt && !S.checking && dim(t('checkedAt', { time: S.checkedAt })),
+      h('button', { class: 'btn', onclick: runDoctor, disabled: !!S.checking || busy() }, t(S.checking ? 'checking' : 'runCheck'))),
+    !S.doctor
+      ? h('div', { class: 'box dim' }, t(S.looked && !S.checking ? 'checkupFailed' : 'checking'))
+      : S.doctor.length === 0
       ? h('div', { class: 'box dim' }, t('checkupClean'))
       : h('div', { class: 'findings' }, S.doctor.map((x) =>
         h('div', { class: 'box row' }, h('span', { class: 'grow' }, t(x.key, x.args)), remedy(x)))),

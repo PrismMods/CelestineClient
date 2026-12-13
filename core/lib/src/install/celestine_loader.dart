@@ -27,15 +27,6 @@ class CelestineLoader {
 
   static bool present(String gameRoot) => File(p.join(gameRoot, _core)).existsSync();
 
-  /// Where an app build keeps its own copy, `celestine-<os>.zip`.
-  static String bundleDir = p.join(p.dirname(Platform.resolvedExecutable), '..', 'Resources');
-
-  /// The copy that came with the app; null when it came without one.
-  static File? bundled(String os) {
-    final f = File(p.join(bundleDir, 'celestine-$os.zip'));
-    return f.existsSync() ? f : null;
-  }
-
   /// The newest release's zip for [os] and its SHA-256, or null when there is
   /// no public one.
   static Future<({String url, String? digest})?> _asset(String os) async {
@@ -50,25 +41,14 @@ class CelestineLoader {
   }
 
   /// Whether [download] has something to give.
-  static Future<bool> available(String os) async =>
-      bundled(os) != null || await _asset(os) != null;
+  static Future<bool> available(String os) async => await _asset(os) != null;
 
-  /// The newest release for [os], or the app's own copy when there is no public
-  /// one or it can't be fetched; null with neither.
+  /// The newest release for [os]; null when there is no public one.
   static Future<List<int>?> download(String os, {void Function(double)? onProgress}) async {
-    final own = bundled(os);
-    final List<int> bytes;
-    final String? digest;
-    try {
-      final a = await _asset(os);
-      if (a == null) return own?.readAsBytesSync();
-      bytes = await ModDownloader.download(a.url, onProgress: onProgress);
-      digest = a.digest;
-    } on Exception {
-      if (own == null) rethrow;
-      return own.readAsBytesSync();
-    }
-    if (digest != null && digest != sha256Hex(bytes)) {
+    final a = await _asset(os);
+    if (a == null) return null;
+    final bytes = await ModDownloader.download(a.url, onProgress: onProgress);
+    if (a.digest != null && a.digest != sha256Hex(bytes)) {
       throw ModDownloadException("Celestine's download doesn't match its checksum.");
     }
     return bytes;
@@ -99,6 +79,12 @@ class CelestineLoader {
           ..createSync(recursive: true)
           ..writeAsBytesSync(bytes);
         tx.put(src.path, p.join(gameRoot, name));
+      }
+      // Libraries of the version before that this one no longer has.
+      for (final n in CelestineLoader.files(gameRoot)) {
+        if (RegExp(r'^celestine/.*\.(dll|dylib|so)$').hasMatch(n) && !files.containsKey(n)) {
+          tx.remove(p.join(gameRoot, n));
+        }
       }
       final r = Process.runSync('chmod', [
         '755',

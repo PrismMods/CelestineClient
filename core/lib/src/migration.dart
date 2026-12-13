@@ -162,9 +162,9 @@ class MigrationPlan {
     };
     return MigrationPlan(
       [
-        // Celestine is replaced in place, so its settings stay.
+        // The same loader again replaces itself, except UMM's classic patch.
         if (from != null &&
-            !(from == to && (to == Method.celestine || to == Method.neoumm)) &&
+            !(from == to && to != Method.rosetta) &&
             // NeoUMM takes MelonLoader out itself; its steps say so.
             !(from == Method.ml && to == Method.neoumm))
           'Uninstall ${loaderName(from)} (${from.name})',

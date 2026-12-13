@@ -79,6 +79,12 @@ grep -q 'LD_PRELOAD="MelonLoader.Bootstrap.so' "$GAME/setup_helper.sh" || fail "
 [ ! -e "$MANAGED/UnityEngine.CoreModule.dll.original_" ] || fail ".original_ left behind"
 [ ! -e "$GAME/A Dance of Fire and Ice_Data/Managed/UnityModManager" ] || fail "UMMBridge's UMM put in the stray data folder"
 
+# Over a MelonLoader that is there, as for an update: a failed download leaves it.
+mkdir "$TMP/nonet"
+printf '#!/bin/sh\nexit 22\n' > "$TMP/nonet/curl"; chmod +x "$TMP/nonet/curl"
+if PATH="$TMP/nonet:$PATH" bash "$ROOT/linux/adofai-melonloader.sh" "$GAME" >/dev/null 2>&1; then fail "installed without a download"; fi
+[ -f "$GAME/MelonLoader/x.dll" ] && [ -x "$GAME/setup_helper.sh" ] || fail "a failed download removed MelonLoader"
+
 bash "$ROOT/linux/adofai-melonloader-uninstall.sh" "$GAME" >/dev/null
 [ ! -e "$GAME/MelonLoader" ] || fail "MelonLoader remains"
 [ ! -e "$GAME/setup_helper.sh" ] || fail "setup_helper.sh remains"

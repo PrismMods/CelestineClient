@@ -330,6 +330,24 @@ class SteamConfig {
     return SteamLaunchOptionsOutcome(updated: updated, steamRunning: isSteamRunning());
   }
 
+  /// Whether [setLaunchOptions] would change nothing, so Steam can stay open.
+  static bool launchOptionsReady(String? setupHelperPath, {String? launcher}) {
+    var ready = false;
+    for (final path in localConfigPaths()) {
+      final String text;
+      try {
+        text = File(path).readAsStringSync();
+      } catch (_) {
+        return false;
+      }
+      final wanted = _apply(text, setupHelperPath, launcher);
+      if (wanted == null) continue;
+      if (wanted != text) return false;
+      ready = true;
+    }
+    return ready;
+  }
+
   static SteamLaunchOptionsOutcome clearLaunchOptions() {
     final paths = localConfigPaths();
     if (paths.isEmpty) return const SteamLaunchOptionsOutcome(noConfig: true);

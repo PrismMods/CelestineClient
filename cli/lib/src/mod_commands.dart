@@ -369,8 +369,14 @@ Future<int> follow(Ctx c, String slug, String? branch) async {
   return 0;
 }
 
-/// `cmm mr <name>... [--keep]`.
-Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
+/// `cmm mr <name>... [--keep]`. A [queued] one may have been done by hand
+/// since, so a mod that is gone is no error.
+Future<int> remove(
+  Ctx c,
+  List<String> slugs, {
+  bool keep = false,
+  bool queued = false,
+}) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   final list = slugs.join(', ');
@@ -393,6 +399,13 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
         LogLevel.ok,
         '$s: ${keep ? 'archived' : 'removed'} ${paths.join(', ')}',
       );
+    } on NotInstalledException catch (e) {
+      if (queued) {
+        c.out.line('$s: already ${keep ? 'off' : 'removed'}');
+        continue;
+      }
+      c.out.log(LogLevel.error, e.message);
+      failed = true;
     } on ModOpsException catch (e) {
       c.out.log(LogLevel.error, e.message);
       failed = true;
@@ -403,8 +416,8 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
 }
 
 /// `cmm restore <name>`: turns an archived mod back on. [which] is the
-/// archive key, or the mod's name.
-Future<int> restore(Ctx c, String which) async {
+/// archive key, or the mod's name. [queued]: as for [remove].
+Future<int> restore(Ctx c, String which, {bool queued = false}) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   final w = which.toLowerCase();
@@ -415,6 +428,22 @@ Future<int> restore(Ctx c, String which) async {
           .where((a) => a.name.toLowerCase() == w || a.slug?.toLowerCase() == w)
           .firstOrNull;
   if (a == null) {
+    if (f.loader == LoaderKind.celestine) {
+      final paths = AmmRecord.load(f.gamePath).mods[which]?.paths ?? [which];
+      final ids = CelestineOff.idsAt(f.gamePath, [for (final x in paths) p.join(f.gamePath, x)])
+          .intersection(CelestineOff.read(f.gamePath));
+      if (ids.isNotEmpty) {
+        // Celestine rewrites the list on each switch in its menu.
+        if (queueIfRunning(c, f.gamePath, PendingOp('restore', [which]))) return 0;
+        CelestineOff.clear(f.gamePath, ids);
+        c.out.log(LogLevel.ok, '$which: turned on in Celestine');
+        return 0;
+      }
+    }
+    if (queued) {
+      c.out.line('$which: already on');
+      return 0;
+    }
     c.out.log(LogLevel.error, 'Nothing archived as "$which".');
     return 1;
   }
@@ -430,6 +459,9 @@ Future<int> restore(Ctx c, String which) async {
     return 1;
   }
   c.out.log(LogLevel.ok, '${a.name}: restored');
+  if (f.loader == LoaderKind.celestine) {
+    CelestineOff.clear(f.gamePath, CelestineOff.idsAt(f.gamePath, [for (final (to, _) in a.items) to]));
+  }
   // Turned off under another loader, it may have come back as a loose DLL.
   if (f.loader == LoaderKind.neoumm) foldDlls(c, f);
   return 0;

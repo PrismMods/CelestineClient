@@ -115,6 +115,16 @@ Future<int> _loaderInstall(
   );
 }
 
+/// The current loader again, in its newest version; mods stay where they are.
+Future<int> _loaderUpdate(Ctx c, Map<String, Object?> a) async {
+  final f = await c.facts();
+  if (!gameFound(c, f) || f.loader == LoaderKind.none) return 1;
+  return _loaderInstall(c, {
+    'method': currentMethod(f).name,
+    'moveMods': false,
+  }, re: true);
+}
+
 Future<int> _loaderUninstall(Ctx c, Map<String, Object?> a) async {
   final f = await c.facts();
   if (!f.found || f.loader == LoaderKind.none) return uninstall(c);
@@ -193,6 +203,7 @@ Future<int> _play(Ctx c, Map<String, Object?> a) async {
 final Map<String, Job> jobs = {
   'loaderInstall': _job((c, a) => _loaderInstall(c, a, re: false)),
   'loaderReinstall': _job((c, a) => _loaderInstall(c, a, re: true)),
+  'loaderUpdate': _job(_loaderUpdate),
   'loaderUninstall': _job(_loaderUninstall),
   'modInstall': _job(
     (c, a) => modinstall(
@@ -213,7 +224,8 @@ final Map<String, Job> jobs = {
   'modUpgrade': _job((c, a) => upgrade(c, _strings(a, 'slugs'))),
   'modRemove': _job((c, a) => remove(c, [_slugOrName(a)])),
   'modOff': _job(_modOff),
-  'modOn': _job((c, a) => restore(c, _str(a, 'key'))),
+  // An archived mod by key, or one Celestine's menu turned off by ref.
+  'modOn': _job((c, a) => restore(c, _str(a, a['key'] != null ? 'key' : 'name'))),
   'modDelete': _job(_modDelete),
   'revert': _job(
     (c, a) => revert(c, a['id'] is int ? '${a['id']}' : _str(a, 'id')),
