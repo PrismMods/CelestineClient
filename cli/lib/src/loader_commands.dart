@@ -230,6 +230,8 @@ void printStatus(Ctx c, GameFacts f, Method current) {
   final archived = ModStore.scanArchived().length;
   final queued = PendingQueue.load(f.gamePath).length;
   final found = examine(f);
+  final info = loaderInfo(f);
+  final version = info.version == null ? '' : ' ${info.version}';
   final problems = f.loader == LoaderKind.none
       ? 0
       : loadReport(f).problems.length;
@@ -243,14 +245,25 @@ void printStatus(Ctx c, GameFacts f, Method current) {
     (
       'Loader:',
       switch (f.loader) {
+        _ when info.copy == LoaderCopy.neoumm => 'NeoUMM$version',
         LoaderKind.none => 'none',
-        LoaderKind.melonLoader => 'MelonLoader (ml)',
-        LoaderKind.celestine => 'Celestine (celestine)',
+        LoaderKind.melonLoader => 'MelonLoader$version (ml)',
+        LoaderKind.celestine => 'Celestine$version (celestine)',
         // Linux has no UMM methods to tell apart.
-        LoaderKind.umm when f.os == 'linux' => 'Unity Mod Manager',
-        LoaderKind.umm => 'Unity Mod Manager (${current.name})',
+        LoaderKind.umm when f.os == 'linux' => 'Unity Mod Manager$version',
+        LoaderKind.umm => 'Unity Mod Manager$version (${current.name})',
       },
     ),
+    if (info.copy case final copy?)
+      (
+        'Copy:',
+        switch (copy) {
+          LoaderCopy.official => 'official, by newman55',
+          LoaderCopy.kkorenn => 'modified by kkorenn',
+          LoaderCopy.neoumm => 'not installed by Celestine Client',
+          LoaderCopy.prism => 'by PrismMods',
+        },
+      ),
     ('Files:', missing.isEmpty ? 'complete' : 'missing: ${missing.join(', ')}'),
     if (f.loader == LoaderKind.melonLoader || f.loader == LoaderKind.celestine)
       (

@@ -38,6 +38,14 @@ void main() {
     }
   });
 
+  test('every loader copy has en and ko strings', () {
+    for (final MapEntry(key: lang, value: block) in blocks().entries) {
+      for (final c in LoaderCopy.values) {
+        expect(keys(block), contains('copy_${c.name}'), reason: '${c.name} missing in $lang');
+      }
+    }
+  });
+
   test('en and ko have the same keys', () {
     final b = blocks();
     expect(keys(b['ko']!), keys(b['en']!));

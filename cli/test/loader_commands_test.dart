@@ -54,6 +54,18 @@ void main() {
     expect(s, contains('Mods:           2 installed, 1 archived'));
   });
 
+  test("status shows the installed loader's version and copy", () async {
+    File('${env.game.path}/MelonLoader/net35/MelonLoader.dll')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([for (final c in 'FileVersion\x00\x000.7.3.0\x00'.codeUnits) ...[c, 0]]);
+    File('${env.game.path}/MelonLoader/MelonLoader.version').writeAsStringSync('0.7.3\n');
+    final f = env.facts(loader: LoaderKind.melonLoader);
+    expect(await status(env.ctx(facts: f)), 0);
+    final s = env.sink.toString();
+    expect(s, contains('Loader:         MelonLoader 0.7.3 (ml)\n'));
+    expect(s, contains('Copy:           modified by kkorenn\n'));
+  });
+
   test('status without a loader says none', () async {
     expect(await status(env.ctx()), 0);
     final s = env.sink.toString();
