@@ -837,7 +837,7 @@ const setText = (el, text) => { if (el.textContent !== text) el.textContent = te
 
 // The Prism mods that are on, from red to purple, in their colours on PrismMods' site: a line along Home's bottom edge,
 // or Home's crystal as a prism, a beam coming in and leaving as a ray each. Still, but for drawIn.
-const GEMS = { quartz: '#e8a3b4', topaz: '#f0703c', sapphire: '#3a6ff0', amethyst: '#8b5cf6' };
+const GEMS = { quartz: '#e5484d', topaz: '#f0703c', sapphire: '#3a6ff0', amethyst: '#8b5cf6' };
 // parts: what drawIn moves, as [element, the clip it starts from, ms, delay]. enter: it moves once it's drawn; as the
 // client opens, only the line does.
 const light = { shown: '', parts: [], enter: effect === 'line', settling: 0 };
@@ -913,7 +913,7 @@ function drawLine(box, mods) {
   const background = `linear-gradient(90deg, ${stops.length > 1 ? stops : [stops, stops]})`;
   const line = h('div', { class: 'line' }, h('i', { class: 'bloom' }), h('i'), mods.map((m) => {
     const name = h('span', {}, m.name), part = h('div', {}, name);
-    showsName(part, name, 'translateY(6px)');
+    showsName(part, name, 'translateY(12px)');
     return part;
   }));
   for (const i of line.querySelectorAll('i')) i.style.background = background;
@@ -983,11 +983,12 @@ function castLight(box, mods, w, x, y) {
 // A name fades in from [away] and back; from wherever the last such move had got to.
 function slideName(name, away, on) {
   if (still()) return;
+  const hidden = { opacity: 0, transform: away, visibility: 'visible' }, shown = { opacity: 1, transform: 'none', visibility: 'visible' };
   const running = name.getAnimations();
-  const from = running.length ? Number(getComputedStyle(name).opacity) : on ? 0 : 1;
+  const { opacity, transform } = getComputedStyle(name);
+  const from = running.length ? { opacity, transform, visibility: 'visible' } : on ? hidden : shown;
   for (const a of running) a.cancel();
-  const at = (shown) => ({ opacity: shown, transform: `translateX(${-12 * (1 - shown)}px)`, visibility: 'visible' });
-  name.animate([at(from), at(on ? 1 : 0)], { duration: scaled(180), easing: OUT });
+  name.animate([from, on ? shown : hidden], { duration: scaled(180), easing: OUT });
 }
 
 // Turned off is still installed: every "N installed" counts both.
