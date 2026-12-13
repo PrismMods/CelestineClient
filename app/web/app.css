@@ -195,7 +195,14 @@ main > * { flex: none; }
 #light .line .bloom { height: 8px; margin: 0 -24px; filter: blur(12px); opacity: .55; }
 #light .line div { position: relative; flex: 1; height: 24px; pointer-events: auto; }
 #light .line span { position: absolute; inset: auto 0 10px; font-size: 12px; visibility: hidden; }
-#light .line div:hover span { visibility: visible; }
+#light .line div:hover span, #light .gems div:hover span { visibility: visible; }
+/* At the ground Home's crystal stands on: drawLight. */
+#light .gems { position: absolute; inset: 0 0 auto; }
+#light .gems div { position: absolute; bottom: 0; width: 84px; margin-left: -42px; display: grid; justify-items: center; pointer-events: auto; }
+#light .gems img { display: block; width: 80px; height: 80px; }
+#light .gems .svg, #light .gems i { width: 40px; height: 40px; margin: 0 0 10px; }
+#light .gems i { clip-path: polygon(50% 0, 88% 26%, 88% 74%, 50% 100%, 12% 74%, 12% 26%); }
+#light .gems span { position: absolute; top: 100%; font-size: 12px; line-height: 16px; white-space: nowrap; visibility: hidden; }
 #home h1 { margin: 16px 0 0; font-size: 26px; font-weight: 300; line-height: 1.25; }
 #home p { margin: 0; }
 #home-state { margin-top: 4px !important; font-size: 13px; min-height: 1.4em; }

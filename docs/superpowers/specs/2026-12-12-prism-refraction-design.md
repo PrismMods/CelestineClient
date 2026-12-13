@@ -28,7 +28,7 @@ not a mod, and gets no ray.
 
 ## The effect
 
-Settings, Prism effect: Spectrum line, Light rays or Off. Either is shown only while at least one Prism mod is turned on.
+Settings, Prism effect: Spectrum line, Light rays, Crystals or Off. Each is shown only while at least one Prism mod is turned on.
 It is there from the first frame: the installed list waits for the catalog, so until then it shows the last run's mods.
 
 **Spectrum line:** a 2 px band along Home's bottom edge, above the footer, with a soft glow. Each mod has an equal part,
@@ -38,23 +38,31 @@ its colour whole in the middle and running into the next. Its name shows above i
 
 - A thin beam comes in from the window's left edge to the crystal. The rays fan out from its other side to the right
   edge, evenly spread, ordered by colour from red to purple.
-- Colours, for both, are the website's: Quartz `#e8a3b4`, Topaz `#f0703c`, Sapphire `#3a6ff0`, Amethyst `#8b5cf6`. Any other mod
+- Colours, for both, are the website's: Quartz `#e5484d`, Topaz `#f0703c`, Sapphire `#3a6ff0`, Amethyst `#8b5cf6`. Any other mod
   gets a colour by itself: the middle of the widest gap left in the spectrum.
 - A ray shows its mod's name near the right edge only while the pointer is on it.
 - Light mode: a dark beam and stronger ray colours, as on the website, since white light can't be seen on white.
 - It sits behind the crystal, the text and the buttons, takes no clicks, and is hidden from screen readers.
 
+**Crystals:** (added 2026-12-13)
+
+- The mods' own crystals, PrismMods' logos without the tile, stand beside Home's on the same ground, half on each side,
+  in the spectrum's order. CamDisplay and Facet have none and show their smaller mark outermost, as does a mod newer
+  than the client, as a plain gem in its colour.
+- A crystal's name slides up under it while the pointer is there, as the line's names do.
+- The pictures are in `app/web/crystals`, made from the logos: `logos/render.mjs --crystals` in PrismWebsite.
+
 ## Motion
 
 All of it follows the Animation setting, and at Off nothing moves.
 
-- The line draws in as the client opens. The rays only fade in with the rest of Home, and nothing moves by itself.
+- The line draws in as the client opens, and the crystals rise from the ground. The rays only fade in with the rest of Home, and nothing moves by itself.
 - When Play is pressed, and when Home is opened from another tab, the light comes in again: the line outward from under
-  Play, or the beam and then the rays.
+  Play, the beam and then the rays, or the crystals.
 
 ## Not doing
 
-No badges in Browse or Installed, no canvas or WebGL, no new image files.
+No badges in Browse or Installed, no canvas or WebGL.
 
 ## Building it
 

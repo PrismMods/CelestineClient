@@ -13,7 +13,7 @@ const saved = (key) => { try { return localStorage.getItem(key); } catch { retur
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
 let lang = ['en', 'ko'].find((l) => l === saved('lang')) ?? (/^ko\b/i.test(navigator.language) ? 'ko' : 'en');
 let animationMs = parseInt(saved('animationMs'), 10); // NaN until the player picks one
-let effect = ['rays', 'off'].find((x) => x === saved('effect')) ?? 'line';
+let effect = ['rays', 'gems', 'off'].find((x) => x === saved('effect')) ?? 'line';
 let hideWhilePlaying = saved('hideWhilePlaying') === 'on';
 const icon = ['light', 'dark', 'mono'].find((x) => x === saved('icon')) ?? 'blue';
 const theme = ['light', 'dark'].find((x) => x === saved('theme')) ?? 'system';
@@ -589,7 +589,7 @@ function motion() {
   if (S.version) appear('version', $('#foot-right'));
   if (S.tab === 'home') {
     for (const el of $('#home').children) if (el.id !== 'light') glide(`home ${el.id || el.tagName}`, el);
-    if (effect === 'rays') glide('light', $('#light'), $('#home picture'));
+    if (effect === 'rays' || effect === 'gems') glide('light', $('#light'), $('#home > picture'));
     if ($('#home-count').textContent) appear('home-count', $('#home-count'));
     for (const el of $('#home-rows').children) appear(`row ${el.textContent}`, el);
   }
@@ -836,11 +836,12 @@ function startGame(steam) {
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
 // The Prism mods that are on, from red to purple, in their colours on PrismMods' site: a line along Home's bottom edge,
-// or Home's crystal as a prism, a beam coming in and leaving as a ray each. Still, but for drawIn.
+// Home's crystal as a prism, a beam coming in and leaving as a ray each, or their own crystals beside it. Still, but for
+// drawIn.
 const GEMS = { quartz: '#e5484d', topaz: '#f0703c', sapphire: '#3a6ff0', amethyst: '#8b5cf6' };
 // parts: what drawIn moves, as [element, the clip it starts from, ms, delay]. enter: it moves once it's drawn; as the
-// client opens, only the line does.
-const light = { shown: '', parts: [], enter: effect === 'line', settling: 0 };
+// client opens, the rays don't.
+const light = { shown: '', parts: [], enter: effect !== 'rays', settling: 0 };
 
 // Degrees round the colour wheel, red at 0; a pink is a little under.
 function hue(hex) {
@@ -854,13 +855,13 @@ function hue(hex) {
 function spectrum(mods) {
   const taken = Object.values(GEMS).map(hue);
   return mods.map((m) => {
-    if (GEMS[m.prism]) return { name: m.name, color: GEMS[m.prism], at: hue(GEMS[m.prism]) };
+    if (GEMS[m.prism]) return { name: m.name, color: GEMS[m.prism], at: hue(GEMS[m.prism]), prism: m.prism };
     taken.sort((a, b) => a - b);
     const gaps = taken.slice(1).map((to, i) => Math.round(to - taken[i]));
     const i = gaps.indexOf(Math.max(...gaps));
     const at = (taken[i] + taken[i + 1]) / 2;
     taken.push(at);
-    return { name: m.name, color: `hsl(${at} 60% 62%)`, at };
+    return { name: m.name, color: `hsl(${at} 60% 62%)`, at, prism: m.prism };
   }).sort((a, b) => a.at - b.at);
 }
 
@@ -876,7 +877,7 @@ function drawLight() {
   const box = $('#light');
   if (box.hidden) return;
   const mods = effect === 'off' ? [] : spectrum([...prismMods()].sort(byName));
-  const img = $('#home img');
+  const img = $('#home > picture'); // not its img: while the picture moves, that one's offset is from the picture
   const w = box.clientWidth;
   const x = img.offsetLeft + 72, y = img.offsetTop + 62; // the middle of its tallest crystal
   // The line is the same wherever the crystal is: drawn again, it would lose its motion.
@@ -885,8 +886,9 @@ function drawLight() {
     light.shown = shown;
     light.parts = [];
     box.replaceChildren();
-    if (mods.length) effect === 'rays' ? castLight(box, mods, w, x, y) : drawLine(box, mods);
+    if (mods.length) effect === 'rays' ? castLight(box, mods, w, x, y) : effect === 'gems' ? drawGems(box, mods) : drawLine(box, mods);
   }
+  if (effect === 'gems' && mods.length) box.firstChild.style.top = `${img.offsetTop + img.offsetHeight}px`; // on its ground
   if (arriving || !light.enter || !light.parts.length) return;
   light.enter = false;
   drawIn();
@@ -919,6 +921,27 @@ function drawLine(box, mods) {
   for (const i of line.querySelectorAll('i')) i.style.background = background;
   box.append(line);
   light.parts.push([line, 'inset(0 50%)', 700, 0]); // outward from under Play
+}
+
+// Their crystals (PrismMods' logos without the tile), half on each side of Home's. The two that have none, CamDisplay and
+// Facet, show their smaller mark, and a mod newer than this client a plain gem in its colour: those stand outermost.
+const ART = { quartz: 'webp', topaz: 'webp', sapphire: 'webp', amethyst: 'webp', camdisplay: 'svg', facet: 'svg' };
+function drawGems(box, mods) {
+  const small = mods.filter((m) => ART[m.prism] !== 'webp'), left = small.splice(0, small.length >> 1);
+  mods = [...left, ...mods.filter((m) => ART[m.prism] === 'webp'), ...small];
+  const half = Math.ceil(mods.length / 2);
+  box.append(h('div', { class: 'gems' }, mods.map((m, i) => {
+    const file = `crystals/${m.prism}`, type = ART[m.prism];
+    const art = type
+      ? h('picture', {}, h('source', { srcset: `${file}-light.${type}`, media: '(prefers-color-scheme: light)' }), h('img', { src: `${file}-dark.${type}`, alt: '', class: type }))
+      : h('i', { style: `background:${m.color}` });
+    const name = h('span', {}, m.name), out = i < half ? half - 1 - i : i - half; // 0: next to Home's
+    const part = h('div', { style: `left:calc(50% + ${(i < half ? -1 : 1) * (126 + out * 84)}px)` }, art, name);
+    showsName(part, name, 'translateY(12px)');
+    // Up out of the ground, the nearest to Home's crystal first.
+    light.parts.push([art, 'inset(100% 0 0)', 500, out * 70]);
+    return part;
+  })));
 }
 
 function castLight(box, mods, w, x, y) {
@@ -1914,6 +1937,7 @@ function start() {
   $('#play').onclick = play;
   // Drawing the rays takes too long to keep up with a resize, so it's away until the window settles.
   addEventListener('resize', () => {
+    if (effect === 'gems') drawLight();
     if (effect !== 'rays') return;
     $('#light').hidden = true;
     clearTimeout(light.settling);
