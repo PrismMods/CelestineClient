@@ -120,6 +120,8 @@ void main() {
       for (final os in ['macos', 'linux']) {
         for (final f in Directory('../$os').listSync().whereType<File>()) {
           if (!f.path.endsWith('.sh')) continue;
+          // Only 2.x apps run these.
+          if (os == 'macos' && f.path.contains('adofai-umm')) continue;
           for (final l in f.readAsLinesSync()) {
             final m = RegExp(r'^\s*echo "([^"]*)"( >&2)?$').firstMatch(l);
             if (m == null) continue;

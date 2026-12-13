@@ -52,24 +52,6 @@ if [ -f "$REAL" ]; then
     fi
 fi
 
-MANAGED="$APP/Contents/Resources/Data/Managed"
-
-# kkorenn's installer, which this app used before, patches this DLL and keeps
-# the original beside it. After a game update the DLL is clean again and that
-# copy is out of date, so it is only put back over a patched one.
-unpatch_core() {
-    local core="$MANAGED/UnityEngine.CoreModule.dll"
-    if grep -qa UnityModManager "$core" 2>/dev/null; then
-        if [ ! -f "$core.original_" ]; then
-            echo "error:The game is patched and its original UnityEngine.CoreModule.dll is missing. Verify game files in Steam, then try again." >&2
-            exit 1
-        fi
-        echo "Restoring UnityEngine.CoreModule.dll from .original_"
-        mv -f "$core.original_" "$core"
-    fi
-    rm -f "$core.original_"
-}
-
 if [ "$MODE" = "rosetta" ]; then
     # ============================================================
     # v2.x: legacy Unity 2022 build — Console.exe Restore
@@ -122,13 +104,35 @@ EOF
     echo "Note: the arm64 slice of the game binary was previously stripped. Verify integrity via Steam (Properties > Local Files) to restore it if desired."
 else
     # ============================================================
-    # v3.x+: official UMM, or kkorenn's copy from an older version of this app
+    # v3.x+: korendotcs/unity-mod-manager MacTuiInstaller --remove
     # ============================================================
-    echo "Removing Unity Mod Manager..."
-    unpatch_core
-    rm -f "$APP/run.sh" "$APP/umm-run.sh" "$APP/libdoorstop.dylib"
+    command -v git &>/dev/null    || { echo "error:git is required to uninstall on v3.x" >&2; exit 1; }
+    command -v dotnet &>/dev/null || { echo "error:dotnet is required to uninstall on v3.x" >&2; exit 1; }
+
+    CACHE_DIR="$HOME/.cache/adofai-umm-installer"
+    SRC_DIR="$CACHE_DIR/src"
+    INSTALLER_BIN="$CACHE_DIR/adofai-umm"
+
+    mkdir -p "$CACHE_DIR"
+    if [ ! -x "$INSTALLER_BIN" ]; then
+        echo "Fetching korendotcs/unity-mod-manager..."
+        rm -rf "$SRC_DIR"
+        git clone --depth=1 https://github.com/korendotcs/unity-mod-manager.git "$SRC_DIR"
+
+        echo "Building MacTuiInstaller (one-time, ~30-60s)..."
+        dotnet publish "$SRC_DIR/MacTuiInstaller/MacTuiInstaller.csproj" \
+            -c Release -r osx-arm64 --self-contained true \
+            -o "$CACHE_DIR/build" --nologo --verbosity quiet
+        cp "$CACHE_DIR/build/adofai-umm" "$INSTALLER_BIN"
+        chmod +x "$INSTALLER_BIN"
+        rm -rf "$SRC_DIR" "$CACHE_DIR/build"
+    fi
+
+    echo "Removing Unity Mod Manager via MacTuiInstaller..."
+    "$INSTALLER_BIN" --remove --yes --game "$APP"
 fi
 
-rm -rf "$MANAGED/UnityModManager"
+# MacTuiInstaller --remove leaves the UnityModManager directory (and the DLL) remove it detection works after uninstall
+rm -rf "$APP/Contents/Resources/Data/Managed/UnityModManager"
 
 echo "Done! Unity Mod Manager has been uninstalled."

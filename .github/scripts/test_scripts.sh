@@ -12,7 +12,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 for f in "$ROOT"/macos/*.sh "$ROOT"/linux/*.sh; do bash -n "$f"; done
 
-for s in adofai-umm.sh adofai-umm-uninstall.sh; do
+for s in umm.sh umm-uninstall.sh adofai-umm.sh adofai-umm-uninstall.sh; do
     eval "$(sed -n '/^pick_mode()/,/^}/p' "$ROOT/macos/$s")"
     [ "$(pick_mode "" 2)" = rosetta ] || fail "$s: '' 2"
     [ "$(pick_mode "" 3)" = native ] || fail "$s: '' 3"
@@ -155,7 +155,7 @@ with zipfile.ZipFile(sys.argv[1] + "/umm.zip", "w") as z:
 ' "$TMP"
     mac_umm() { HOME="$MH" bash "$ROOT/macos/$1" native; }
 
-    mac_umm adofai-umm.sh >/dev/null || fail "macOS UMM install"
+    mac_umm umm.sh >/dev/null || fail "macOS UMM install"
     [ "$(cat "$core")" = orig ] && [ ! -e "$core.original_" ] || fail "macOS: patched CoreModule not restored"
     [ ! -e "$MM/UnityModManager/MonoMod.Core.dll" ] || fail "macOS: kkorenn's files left"
     [ "$(cat "$MM/UnityModManager/Params.xml")" = on ] || fail "macOS: Params.xml lost"
@@ -166,14 +166,14 @@ with zipfile.ZipFile(sys.argv[1] + "/umm.zip", "w") as z:
 
     # A clean DLL with an old copy beside it, as after a game update.
     echo updated > "$core"; echo stale > "$core.original_"
-    mac_umm adofai-umm-uninstall.sh >/dev/null || fail "macOS UMM uninstall"
+    mac_umm umm-uninstall.sh >/dev/null || fail "macOS UMM uninstall"
     [ "$(cat "$core")" = updated ] || fail "macOS: uninstall put an old CoreModule back"
     for f in "$MA/run.sh" "$MA/umm-run.sh" "$MA/libdoorstop.dylib" "$MM/UnityModManager"; do
         [ ! -e "$f" ] || fail "macOS: $f remains"
     done
 
     echo "calls UnityModManager" > "$core"
-    if mac_umm adofai-umm.sh >/dev/null 2>&1; then fail "macOS: installed over a patched game without its original"; fi
+    if mac_umm umm.sh >/dev/null 2>&1; then fail "macOS: installed over a patched game without its original"; fi
 fi
 
 # CLI release: asset names must be the bare binaries, and install.sh must
@@ -186,9 +186,9 @@ for t in $targets; do
     echo "$t" | grep -Eq '^amm-(darwin-arm64|darwin-x64|linux-x64)$' || fail "asset name $t"
     case "$t" in *.zip) fail "$t is a zip" ;; esac
 done
-mkdir "$TMP/bin2" "$TMP/inst" "$TMP/home"
+mkdir "$TMP/bin2" "$TMP/inst" "$TMP/home" "$TMP/inst2"
 touch "$TMP/inst/final"; ln -s final "$TMP/inst/finaltui"; ln -s final "$TMP/inst/finalgui" # an install from before the rename
-printf '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done\nprintf "#!/bin/sh\\necho stub\\n" > "$out"\n' > "$TMP/bin2/curl"
+printf '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done\nprintf "#!/bin/sh\\necho Usage: ${STUB_NAME:-cmm}\\n" > "$out"\n' > "$TMP/bin2/curl"
 printf '#!/bin/sh\n[ "$1" = -s ] && echo Linux || echo x86_64\n' > "$TMP/bin2/uname"
 chmod +x "$TMP/bin2/curl" "$TMP/bin2/uname"
 for _ in 1 2; do
@@ -196,6 +196,9 @@ for _ in 1 2; do
         bash "$ROOT/cli/install.sh" >/dev/null
 done
 [ -x "$TMP/inst/cmm" ] || fail "cmm not installed"
+# Until 3.0 is out the latest release is 2.x, which only knows the old names.
+STUB_NAME=amm PATH="$TMP/bin2:$PATH" HOME="$TMP/home" SHELL=/bin/bash AMM_INSTALL_DIR="$TMP/inst2" bash "$ROOT/cli/install.sh" >/dev/null
+[ -x "$TMP/inst2/amm" ] && [ -L "$TMP/inst2/ammtui" ] && [ ! -e "$TMP/inst2/cmm" ] || fail "a 2.x binary not installed as amm"
 [ ! -e "$TMP/inst/final" ] && [ ! -L "$TMP/inst/finaltui" ] && [ ! -L "$TMP/inst/finalgui" ] || fail "install left the old final names"
 [ -L "$TMP/inst/cmmtui" ] && [ -L "$TMP/inst/cmmgui" ] || fail "cmmtui or cmmgui link"
 [ "$(grep -cxF "export PATH=\"$TMP/inst:\$PATH\"" "$TMP/home/.bashrc")" = 1 ] || fail "PATH line in .bashrc"
