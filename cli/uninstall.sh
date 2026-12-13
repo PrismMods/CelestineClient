@@ -2,7 +2,7 @@
 #
 # uninstall.sh — remove cmm, the Celestine mod manager CLI (and the cmmtui and cmmgui aliases).
 #
-#   curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/uninstall.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/uninstall.sh | bash
 #   ... | bash -s -- --keep-config    # keep ~/.config/amm
 #
 # Undoes install.sh: removes cmm, cmmtui and cmmgui (and the old final, amm and their links) from ~/.local/bin (or

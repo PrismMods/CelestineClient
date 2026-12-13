@@ -48,6 +48,6 @@ void main() {
 
   test('mods.json is read from the v2 branch', () {
     expect(ModRegistry.registryUrl,
-        'https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/mods.json');
+        'https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/mods.json');
   });
 }

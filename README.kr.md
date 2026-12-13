@@ -66,7 +66,7 @@ macOS에서 게임 v3.x 이상의 기본 로더는 Celestine입니다. Linux는 
 
 ## 다운로드
 
-https://github.com/sbrothers7/CelestineClient/releases/latest
+https://github.com/PrismMods/CelestineClient/releases/latest
 
 - **macOS:** `Installer-macos.zip` (`Celestine Client.app`)
 - **Linux (x64):** `Installer-linux.tar.gz`. 원하는 폴더에 압축을 풀고 `adofai-mod-installer/adofai_mod_installer`를 실행하세요. 처음 실행하면 앱 메뉴에 추가됩니다. GTK 3과 WebKitGTK 4.1이 필요합니다([요구 사항](#요구-사항) 참고).
@@ -76,13 +76,13 @@ https://github.com/sbrothers7/CelestineClient/releases/latest
 `cmm` 명령어 설치:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/install.sh | bash
 ```
 
 제거(설정을 유지하려면 `bash` 뒤에 `-s -- --keep-config`를 추가하세요. 모드 로더, 모드, 앱은 제거되지 않습니다):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/uninstall.sh | bash
 ```
 
 | 명령어 | 설명 |

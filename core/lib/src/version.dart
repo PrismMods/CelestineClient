@@ -5,7 +5,7 @@ const appVersion = '3.0.0';
 
 /// The GitHub repo, and the branch whose raw files (scripts, mods.json) the
 /// app and installed copies read by name.
-const repoSlug = 'sbrothers7/CelestineClient';
+const repoSlug = 'PrismMods/CelestineClient';
 const contentBranch = 'v3';
 
 /// Where `cmm report` and the GUI's Report button POST (the Celestine

@@ -66,7 +66,7 @@ Checked in December 2026 against each project's code, releases and documentation
 
 ## Download
 
-https://github.com/sbrothers7/CelestineClient/releases/latest
+https://github.com/PrismMods/CelestineClient/releases/latest
 
 - **macOS:** `Installer-macos.zip` (`Celestine Client.app`)
 - **Linux (x64):** `Installer-linux.tar.gz`. Extract it to any folder and run `adofai-mod-installer/adofai_mod_installer`. The first launch adds the app to your application menu. GTK 3 and WebKitGTK 4.1 are required (see [Requirements](#requirements)).
@@ -76,13 +76,13 @@ https://github.com/sbrothers7/CelestineClient/releases/latest
 Install the `cmm` command:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/install.sh | bash
 ```
 
 Uninstall it (append `-s -- --keep-config` after `bash` to keep its settings; mod loaders, mods and the app are not removed):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/uninstall.sh | bash
 ```
 
 | Command | What it does |
