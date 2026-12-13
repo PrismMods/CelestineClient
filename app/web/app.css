@@ -243,7 +243,8 @@ picture.live { position: relative; }
 .list > div { padding: 9px 12px; border-radius: var(--r-box); margin-bottom: 2px; }
 .list > .row { min-height: 42px; }
 :where(.list > .row):hover { background: var(--hover); } /* the chosen tint below still wins */
-.list > div.sel, .list > div:focus-within { background: var(--chosen); }
+/* Keyboard focus only: a dropdown hands focus back to its select after a click, and the row must not look chosen. */
+.list > div.sel, .list > div:focus-visible, .list > div:has(:focus-visible) { background: var(--chosen); }
 
 .box { background: var(--panel); border-radius: var(--r-box); padding: 12px 14px; }
 .box:not(.row):not(.kv) > * + * { margin-top: 8px; }

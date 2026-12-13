@@ -781,10 +781,13 @@ function menuKey(e) {
 }
 
 function startMenus() {
+  // A click that only closes the menu does nothing else, as with the system's list: it would flip the row under it.
+  const swallow = (e) => { e.stopPropagation(); e.preventDefault(); };
   document.addEventListener('mousedown', (e) => {
+    document.removeEventListener('click', swallow, true);
     if (menu?.el.contains(e.target)) return;
     const was = menu?.select;
-    if (menu) closeMenu();
+    if (menu) { closeMenu(); document.addEventListener('click', swallow, { capture: true, once: true }); }
     const select = e.target.closest('select');
     if (!select || select.disabled || e.button !== 0) return;
     e.preventDefault(); // the system's list
