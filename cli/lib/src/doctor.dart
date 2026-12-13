@@ -32,7 +32,7 @@ List<Finding> examine(GameFacts f) {
   final name = MigrationPlan.loaderName(m);
   final any = f.loader != LoaderKind.none;
   // The loaders Steam has to start.
-  final script = any ? MigrationPlan.launchScript(f.gamePath, m) : null;
+  final script = any ? MigrationPlan.installedScript(f.gamePath, m) : null;
   final launched = SteamConfig.launchLoader();
   final missing = missingLoaderFiles(f);
   final mods = any ? ModMove.forLoader(f.gamePath, m) : null;

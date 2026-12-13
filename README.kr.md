@@ -76,6 +76,6 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/u
 - macOS 12 이상 (Apple Silicon 및 Intel), 기본 경로(`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)에 설치된 Steam 버전 ADOFAI
 - GTK 3과 WebKitGTK 4.1 (2.40 이상)이 있는 Linux x64: Debian/Ubuntu는 `libwebkit2gtk-4.1-0`, Fedora는 `webkit2gtk4.1`, Arch는 `webkit2gtk-4.1`
 
-`cmm` 명령어는 필요한 `git`, `dotnet`, `mono`, `expect`, `wget`을 자동으로 설치합니다 (macOS에서는 [Homebrew](https://brew.sh) 사용).
+`cmm` 명령어는 필요한 `mono`, `expect`, `wget`을 자동으로 설치합니다 (macOS에서는 [Homebrew](https://brew.sh) 사용).
 
 [추가 정보](INFO.kr.md)

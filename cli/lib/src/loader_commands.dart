@@ -252,7 +252,8 @@ void printStatus(Ctx c, GameFacts f, Method current) {
       },
     ),
     ('Files:', missing.isEmpty ? 'complete' : 'missing: ${missing.join(', ')}'),
-    if (f.loader == LoaderKind.melonLoader || f.loader == LoaderKind.celestine)
+    if (f.loader != LoaderKind.none &&
+        MigrationPlan.installedScript(f.gamePath, current) != null)
       (
         'Launch options:',
         launch == null
@@ -516,7 +517,7 @@ Future<void> clearLaunchOptions(Ctx c) async {
 
 /// Points Steam's launch options at [m]'s script; nothing to do without one.
 Future<void> applyLaunchOptions(Ctx c, GameFacts f, Method m) async {
-  final helper = MigrationPlan.launchScript(f.gamePath, m);
+  final helper = MigrationPlan.installedScript(f.gamePath, m);
   if (helper == null) return;
   final o = await _editLaunchOptions(
     c,

@@ -378,6 +378,7 @@ class SteamConfig {
         'run.sh' || 'run_dev.sh' || 'run_x64.sh'
             when p.equals(p.dirname(path), GamePaths.gamePath) =>
           LoaderKind.celestine,
+        'umm-run.sh' when p.equals(p.dirname(path), GamePaths.gameAppPath) => LoaderKind.umm,
         _ => null,
       };
 

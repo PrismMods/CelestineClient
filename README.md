@@ -76,6 +76,6 @@ Before sending, it hides your home folder, your user name, and Steam IDs. You ca
 - macOS 12 or newer (Apple Silicon and Intel), with a Steam install of ADOFAI at the default path (`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)
 - Linux x64 with GTK 3 and WebKitGTK 4.1 (version 2.40 or newer): `libwebkit2gtk-4.1-0` on Debian/Ubuntu, `webkit2gtk4.1` on Fedora, `webkit2gtk-4.1` on Arch
 
-The `cmm` command installs any of `git`, `dotnet`, `mono`, `expect`, `wget` it needs, using [Homebrew](https://brew.sh) on macOS.
+The `cmm` command installs any of `mono`, `expect`, `wget` it needs, using [Homebrew](https://brew.sh) on macOS.
 
 [More Info](INFO.md)

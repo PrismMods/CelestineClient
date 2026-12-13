@@ -128,6 +128,54 @@ for ext in .original_ .bak; do
     [ ! -e "$MANAGED/UnityModManager" ] || fail "UMM folder remains"
 done
 
+# macOS UMM: official files placed by the script itself, over a game that
+# kkorenn's installer had patched.
+if [[ "$OSTYPE" == darwin* ]]; then
+    MH="$TMP/mac home"
+    MG="$MH/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice"
+    MA="$MG/ADanceOfFireAndIce.app"
+    MM="$MA/Contents/Resources/Data/Managed"
+    mkdir -p "$MM/UnityModManager" "$MA/Contents/MacOS"
+    printf '#!/bin/sh\necho "$DOORSTOP_TARGET_ASSEMBLY"\n' > "$MA/Contents/MacOS/ADanceOfFireAndIce"
+    chmod +x "$MA/Contents/MacOS/ADanceOfFireAndIce"
+    /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string 3.4.0" "$MA/Contents/Info.plist" >/dev/null
+    core="$MM/UnityEngine.CoreModule.dll"
+    echo "calls UnityModManager" > "$core"
+    echo orig > "$core.original_"
+    touch "$MM/UnityModManager/MonoMod.Core.dll"
+    echo on > "$MM/UnityModManager/Params.xml"
+    python3 -c '
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1] + "/umm.zip", "w") as z:
+    for n in ["UnityModManager.dll", "UnityModManager.xml", "0Harmony.dll", "dnlib.dll", "libdoorstop.dylib"]:
+        z.writestr("UnityModManagerInstaller/" + n, n)
+    z.writestr("UnityModManagerInstaller/run.sh", "\r\n".join([
+        "#!/bin/sh", "executable_name=\"\"", "target_assembly=\"Doorstop.dll\"",
+        "DOORSTOP_TARGET_ASSEMBLY=\"$target_assembly\" exec \"$1\"", ""]))
+' "$TMP"
+    mac_umm() { HOME="$MH" bash "$ROOT/macos/$1" native; }
+
+    mac_umm adofai-umm.sh >/dev/null || fail "macOS UMM install"
+    [ "$(cat "$core")" = orig ] && [ ! -e "$core.original_" ] || fail "macOS: patched CoreModule not restored"
+    [ ! -e "$MM/UnityModManager/MonoMod.Core.dll" ] || fail "macOS: kkorenn's files left"
+    [ "$(cat "$MM/UnityModManager/Params.xml")" = on ] || fail "macOS: Params.xml lost"
+    grep -q $'\r' "$MA/run.sh" || fail "macOS: run.sh not as released"
+    target=Contents/Resources/Data/Managed/UnityModManager/UnityModManager.dll
+    [ "$("$MA/umm-run.sh" "$MA/Contents/MacOS/ADanceOfFireAndIce")" = "$target" ] || fail "macOS: umm-run.sh doesn't run"
+    [ "$(shasum -a 256 < "$MM/UnityModManager/Config.xml" | cut -c1-16)" = 5fcaa6cf1c01e9a7 ] || fail "macOS: Config.xml differs from UMM's own"
+
+    # A clean DLL with an old copy beside it, as after a game update.
+    echo updated > "$core"; echo stale > "$core.original_"
+    mac_umm adofai-umm-uninstall.sh >/dev/null || fail "macOS UMM uninstall"
+    [ "$(cat "$core")" = updated ] || fail "macOS: uninstall put an old CoreModule back"
+    for f in "$MA/run.sh" "$MA/umm-run.sh" "$MA/libdoorstop.dylib" "$MM/UnityModManager"; do
+        [ ! -e "$f" ] || fail "macOS: $f remains"
+    done
+
+    echo "calls UnityModManager" > "$core"
+    if mac_umm adofai-umm.sh >/dev/null 2>&1; then fail "macOS: installed over a patched game without its original"; fi
+fi
+
 # CLI release: asset names must be the bare binaries, and install.sh must
 # install cmm plus the cmmtui and cmmgui symlinks and add it to PATH once (curl stubbed,
 # nothing downloaded, HOME sandboxed).

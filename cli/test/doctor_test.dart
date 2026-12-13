@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:amm/src/doctor.dart';
+import 'package:amm/src/loader_commands.dart';
 import 'package:amm/src/msg.dart';
 import 'package:amm_core/amm_core.dart';
 import 'package:path/path.dart' as p;
@@ -69,6 +70,28 @@ void main() {
     expect(await fixOne(env.ctx(facts: f), 'docScript'), 0);
     expect(found(f).keys, isNot(contains(Msg.docScript)));
   });
+
+  test('official UMM needs its script in Steam; a patched-in one has none', () async {
+    final umm = env.facts(loader: LoaderKind.umm);
+    const app = 'ADanceOfFireAndIce.app';
+    steam('-x');
+    expect(found(umm), isEmpty);
+    await applyLaunchOptions(env.ctx(facts: umm), umm, Method.native);
+    expect(options(), '-x', reason: 'no script to start');
+
+    write(['$app/umm-run.sh', '$app/libdoorstop.dylib']);
+    Process.runSync('chmod', ['755', file('$app/umm-run.sh').path]);
+    expect(found(umm), {Msg.docLaunch: {'loader': 'Unity Mod Manager'}});
+    expect(await fix(f: umm), 0);
+    expect(options(), '"${file('$app/umm-run.sh').path}" %command% -x');
+    expect(found(umm), isEmpty);
+
+    file('$app/libdoorstop.dylib').deleteSync();
+    expect(found(umm), {
+      Msg.docFiles: {'loader': 'Unity Mod Manager', 'files': '$app/libdoorstop.dylib'},
+    });
+    expect(found(facts(LoaderKind.none))[Msg.docLaunchGone], {'loader': 'Unity Mod Manager'});
+  }, testOn: 'mac-os');
 
   test('Steam not starting the loader, or starting one that is gone', () async {
     celestine();

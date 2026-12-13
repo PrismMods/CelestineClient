@@ -158,7 +158,19 @@ void main() {
         'DYLD_INSERT_LIBRARIES=${at('MelonLoader.Bootstrap.dylib')}',
         app,
       ]);
+      // UMM an older version of this app patched in, then the official one.
       expect(cmd('macos', LoaderKind.umm), ['open', app]);
+      File('$app/libdoorstop.dylib').createSync();
+      expect(cmd('macos', LoaderKind.umm), [
+        'open',
+        '--env',
+        'DOORSTOP_ENABLED=1',
+        '--env',
+        'DOORSTOP_TARGET_ASSEMBLY=$app/Contents/Resources/Data/Managed/UnityModManager/UnityModManager.dll',
+        '--env',
+        'DYLD_INSERT_LIBRARIES=$app/libdoorstop.dylib',
+        app,
+      ]);
       expect(cmd('macos', LoaderKind.none), ['open', app]);
       expect({
         for (final l in LoaderKind.values)

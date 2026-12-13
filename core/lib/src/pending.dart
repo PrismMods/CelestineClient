@@ -144,6 +144,13 @@ class GameProcess {
               'DYLD_LIBRARY_PATH': gameRoot,
               'DYLD_INSERT_LIBRARIES': at('MelonLoader.Bootstrap.dylib'),
             },
+          // UMM patched in by an older version of this app has no library.
+          LoaderKind.umm when File(p.join(app, 'libdoorstop.dylib')).existsSync() => {
+              'DOORSTOP_ENABLED': '1',
+              'DOORSTOP_TARGET_ASSEMBLY': p.join(app, 'Contents/Resources/Data/Managed',
+                  'UnityModManager/UnityModManager.dll'),
+              'DYLD_INSERT_LIBRARIES': p.join(app, 'libdoorstop.dylib'),
+            },
           _ => const <String, String>{},
         };
         return (

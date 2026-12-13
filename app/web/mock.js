@@ -211,7 +211,7 @@
     migrationPlan: (id, a) => {
       const name = kindOf(a.to)[1];
       const from = state.current;
-      const script = { ml: 'setup_helper.sh', celestine: 'run.sh' }[a.to];
+      const script = { ml: 'setup_helper.sh', celestine: 'run.sh', native: 'ADanceOfFireAndIce.app/umm-run.sh' }[a.to];
       const back = a.to === 'celestine' && doctor.includes(stranded) && { names: ['Facet', 'Topaz'] };
       reply(id, {
         steps: [
