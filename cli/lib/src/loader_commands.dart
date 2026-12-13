@@ -129,7 +129,7 @@ Future<Method> _celestineOr(Ctx c, GameFacts f, Method other) async {
   }
   c.out.log(
     LogLevel.info,
-    'Celestine has no public download yet; using ${_loaderName(other)}.',
+    'Celestine has no download for this system yet; using ${_loaderName(other)}.',
   );
   return other;
 }
@@ -392,7 +392,7 @@ Future<int> _installCelestine(Ctx c, GameFacts f, Method? from) async {
   c.out.clearProgress();
   if (zip == null) {
     final reason = why == null
-        ? 'Celestine has no public download yet'
+        ? 'Celestine has no download for this system yet'
         : "Couldn't download Celestine";
     if (!CelestineLoader.present(f.gamePath)) {
       c.out.log(LogLevel.error, '$reason.');

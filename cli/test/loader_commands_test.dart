@@ -451,7 +451,7 @@ void main() {
       expect(await reinstall(env.ctx(facts: f), method: Method.celestine), 1);
       expect(env.calls, isEmpty);
       expect(options(), contains('setup_helper.sh'));
-      expect(env.sink.toString(), contains('no public download yet'));
+      expect(env.sink.toString(), contains('no download for this system yet'));
     });
 
     test('without a release its files in the game folder are used', () async {
@@ -479,7 +479,7 @@ void main() {
       release(false);
       expect(await install(env.ctx()), 0);
       expect(env.calls, [inst(Method.ml)]);
-      expect(env.sink.toString(), contains('no public download yet; using MelonLoader'));
+      expect(env.sink.toString(), contains('no download for this system yet; using MelonLoader'));
     });
 
     test('a switch cleans up after the other loaders; a reinstall does not', () async {
