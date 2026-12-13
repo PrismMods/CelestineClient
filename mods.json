@@ -29,6 +29,26 @@
       "version": "1.0.0-a12"
     },
     {
+      "id": "Topaz",
+      "slug": "topaz",
+      "repo": "PrismMods/Topaz",
+      "asset": "^Topaz\\.zip$",
+      "url": "https://github.com/PrismMods/Topaz/releases/download/v1.4.0/Topaz.zip",
+      "urlV2": "https://github.com/PrismMods/Topaz/releases/download/v1.3.6/Topaz.zip",
+      "version": "1.4.0"
+    },
+    {
+      "id": "CamDisplay",
+      "slug": "camdisplay",
+      "summary": "Shows your hand cam inside the game",
+      "repo": "PrismMods/CamDisplay",
+      "asset": "^CamDisplayUmm\\.zip$",
+      "prerelease": true,
+      "url": "https://github.com/PrismMods/CamDisplay/releases/download/v0.2.0/CamDisplayUmm.zip",
+      "v2": false,
+      "version": "0.2.0"
+    },
+    {
       "id": "Quartz",
       "slug": "quartz",
       "repo": "PrismMods/Quartz",
