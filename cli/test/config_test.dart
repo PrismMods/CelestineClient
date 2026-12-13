@@ -13,7 +13,18 @@ void main() {
   });
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  test('default is ml when file missing', () {
+  test('default is Celestine until another loader is chosen', () {
+    expect(Config.load(env: env).defaultMethod, Method.celestine);
+    // Older versions wrote their own default, chosen or not.
+    File(Config.path(env: env))
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('{"default":"ml"}');
+    expect(Config.load(env: env).defaultMethod, Method.celestine);
+    File(Config.path(env: env)).writeAsStringSync('{"default":"native"}');
+    expect(Config.load(env: env).defaultMethod, Method.native);
+    Config.load(env: env)
+      ..defaultMethod = Method.ml
+      ..save();
     expect(Config.load(env: env).defaultMethod, Method.ml);
   });
 
@@ -37,11 +48,11 @@ void main() {
     expect(c.lastUpdateCheck, t);
   });
 
-  test('corrupt file means ml', () {
+  test('corrupt file means the default', () {
     File(Config.path(env: env))
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('{nope');
-    expect(Config.load(env: env).defaultMethod, Method.ml);
+    expect(Config.load(env: env).defaultMethod, Method.celestine);
   });
 
   test('path uses XDG_CONFIG_HOME', () {

@@ -1,0 +1,481 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:amm/src/backend/jobs.dart';
+import 'package:amm/src/backend/server.dart';
+import 'package:amm_core/amm_core.dart';
+import 'package:archive/archive.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:test/test.dart';
+
+import '../helpers.dart';
+
+const _gh = Mod(
+  id: 'Gh',
+  slug: 'gh',
+  url: 'https://x/gh.zip',
+  version: '2.0',
+  repo: 'o/gh',
+  asset: r'^gh-.*\.zip$',
+);
+final _releases = jsonEncode([
+  {
+    'tag_name': 'v2.0',
+    'assets': [
+      {
+        'name': 'gh-2.0.zip',
+        'browser_download_url':
+            'https://github.com/o/gh/releases/download/v2.0/gh-2.0.zip',
+      },
+    ],
+  },
+  {
+    'tag_name': 'v1.0',
+    'prerelease': true,
+    'assets': [
+      {
+        'name': 'gh-1.0.zip',
+        'browser_download_url':
+            'https://github.com/o/gh/releases/download/v1.0/gh-1.0.zip',
+      },
+    ],
+  },
+]);
+
+void main() {
+  late TestEnv env;
+  late String game;
+  setUp(() {
+    env = testEnv();
+    game = env.game.path;
+  });
+
+  /// Runs one job through `serve`; returns its events.
+  Future<List<Map<String, dynamic>>> run(
+    String op,
+    Map<String, Object?> args, {
+    Catalog? catalog,
+    LoaderKind loader = LoaderKind.umm,
+    LoaderKind? after,
+    bool slice = true,
+  }) async {
+    final out = <Map<String, dynamic>>[];
+    await serve(
+      Stream.value(jsonEncode({'v': 1, 'id': 1, 'op': op, 'args': args})),
+      (l) => out.add(jsonDecode(l) as Map<String, dynamic>),
+      makeCtx: (o) => env
+          .ctx(catalog: catalog)
+          .copyWith(
+            out: o,
+            // The loader as it is once a script has run.
+            facts: () async => env.facts(
+              loader: env.calls.isEmpty ? loader : (after ?? loader),
+              hasArm64Slice: slice,
+            ),
+          ),
+      jobs: jobs,
+    );
+    return out;
+  }
+
+  test('modInstall streams progress then done code 0', () async {
+    httpClient = MockClient((req) async {
+      final a = Archive()
+        ..addFile(ArchiveFile.string('main/Info.json', '{"Id":"main"}'))
+        ..addFile(ArchiveFile.string('main/M.dll', 'a'));
+      return http.Response.bytes(ZipEncoder().encodeBytes(a), 200);
+    });
+    final o = await run(
+      'modInstall',
+      {'slug': 'main'},
+      catalog: Catalog.merge([], [
+        ModlistMod(slug: 'main', name: 'main', version: '1.0'),
+      ]),
+    );
+    expect(o.map((m) => m['event']), contains('progress'));
+    expect(
+      o.last,
+      allOf(containsPair('event', 'done'), containsPair('code', 0)),
+    );
+    expect(AmmRecord.load(game).mods.keys, ['main']);
+    expect(Directory('$game/Mods/main').existsSync(), isTrue);
+  });
+
+  test('modInstall with a version installs and records that release', () async {
+    final got = <Uri>[];
+    httpClient = MockClient((req) async {
+      got.add(req.url);
+      if (req.url.host == 'api.github.com') {
+        return http.Response(_releases, 200);
+      }
+      final a = Archive()
+        ..addFile(ArchiveFile.string('gh/Info.json', '{"Id":"gh"}'))
+        ..addFile(ArchiveFile.string('gh/M.dll', 'a'));
+      return http.Response.bytes(ZipEncoder().encodeBytes(a), 200);
+    });
+    final o = await run('modInstall', {
+      'slug': 'gh',
+      'version': 'v1.0',
+    }, catalog: Catalog.merge([_gh], []));
+    expect(
+      o.last,
+      allOf(containsPair('event', 'done'), containsPair('code', 0)),
+    );
+    expect(got.last.path, '/o/gh/releases/download/v1.0/gh-1.0.zip');
+    expect(AmmRecord.load(game).mods['gh']!.version, '1.0');
+  });
+
+  test('loaderInstall events carry key installing', () async {
+    final o = await run(
+      'loaderInstall',
+      {'method': 'ml'},
+      loader: LoaderKind.none,
+      after: LoaderKind.melonLoader,
+    );
+    final keyed = [
+      for (final m in o)
+        if (m['key'] != null) m,
+    ];
+    expect(keyed.first, containsPair('key', 'installing'));
+    expect(keyed.first['args'], {'name': 'MelonLoader'});
+    expect(keyed.last, containsPair('key', 'installed'));
+    expect(o.last, containsPair('code', 0));
+  });
+
+  test('a failing loader script ends in installFailed and code 1', () async {
+    env.scriptExit = 1;
+    final o = await run('loaderInstall', {
+      'method': 'ml',
+    }, loader: LoaderKind.none);
+    expect(o.where((m) => m['key'] == 'installFailed'), hasLength(1));
+    expect(o.last, containsPair('code', 1));
+  });
+
+  test('loaderInstall over an installed loader says skip', () async {
+    final o = await run('loaderInstall', {
+      'method': 'ml',
+    }, loader: LoaderKind.melonLoader);
+    expect(o.where((m) => m['key'] == 'skipMelon'), hasLength(1));
+    expect(env.calls, isEmpty);
+    expect(o.last, containsPair('code', 0));
+  });
+
+  test('loaderUninstall emits uninstalling then uninstalled', () async {
+    final o = await run('loaderUninstall', {}, after: LoaderKind.none);
+    final keys = [
+      for (final m in o)
+        if (m['key'] != null) m['key'],
+    ];
+    expect(keys, ['uninstalling', 'uninstalled']);
+  });
+
+  test('loaderUninstall that leaves the loader emits no uninstalled', () async {
+    final o = await run('loaderUninstall', {});
+    expect(o.where((m) => m['key'] == 'uninstalled'), isEmpty);
+    expect(o.last, containsPair('code', 0));
+  });
+
+  test('uninstalling Celestine beside an idle MelonLoader says uninstalled', () async {
+    File('$game/celestine/Celestine.Core.dll').createSync(recursive: true);
+    final out = <Map<String, dynamic>>[];
+    await serve(
+      Stream.value(jsonEncode({'v': 1, 'id': 1, 'op': 'loaderUninstall', 'args': {}})),
+      (l) => out.add(jsonDecode(l) as Map<String, dynamic>),
+      makeCtx: (o) => env.ctx().copyWith(
+        out: o,
+        facts: () async => env.facts(
+          loader: CelestineLoader.present(game) ? LoaderKind.celestine : LoaderKind.melonLoader,
+        ),
+      ),
+      jobs: jobs,
+    );
+    expect([for (final m in out) ?m['key']], ['uninstalling', 'uninstalled']);
+    expect(env.calls, isEmpty);
+    expect(out.last, containsPair('code', 0));
+  });
+
+  test('reinstall that only uninstalls emits no installed key', () async {
+    final o = await run(
+      'loaderReinstall',
+      {'method': 'ml'},
+      after: LoaderKind.none,
+      slice: false,
+    );
+    final keys = [for (final m in o) m['key']];
+    expect(keys, contains('installing'));
+    expect(keys, isNot(contains('installed')));
+    expect(keys, isNot(contains('installFailed')));
+    expect(env.calls, hasLength(1)); // the uninstall only
+    expect(o.last, containsPair('code', 0));
+  });
+
+  test(
+    'install over an existing MelonLoader re-applies launch options',
+    () async {
+      final o = await run('loaderInstall', {
+        'method': 'ml',
+      }, loader: LoaderKind.melonLoader);
+      final keys = [for (final m in o) m['key']];
+      expect(keys, contains('skipMelon'));
+      // No Steam config in the sandbox, so it falls back to the manual lines.
+      expect(keys, contains('launchOptionsManual'));
+      expect(o.any((m) => '${m['text']}'.contains('setup_helper.sh')), isTrue);
+      expect(
+        o.any((m) => '${m['text']}'.contains('Loader:')),
+        isTrue,
+        reason: 'the status lines still show',
+      );
+      expect(env.calls, isEmpty);
+    },
+  );
+
+  test('install over an existing UMM does not touch launch options', () async {
+    final o = await run('loaderInstall', {'method': 'umm'});
+    final keys = [for (final m in o) m['key']];
+    expect(keys, contains('skipUmm'));
+    expect(keys, isNot(contains('launchOptionsManual')));
+  });
+
+  test('moveMods false leaves UMM mods in UMMMods/', () async {
+    File('$game/UMMMods/A/Info.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(jsonEncode({'DisplayName': 'A'}));
+    final o = await run('loaderReinstall', {'method': 'native', 'moveMods': false});
+    expect(o.last, containsPair('code', 0));
+    expect(Directory('$game/UMMMods/A').existsSync(), isTrue);
+    expect(Directory('$game/Mods/A').existsSync(), isFalse);
+  });
+
+  test('doctorFix repairs the one finding it names', () async {
+    for (final d in ['UMMMods/A', 'MelonLoader/B']) {
+      File('$game/$d/Info.json').createSync(recursive: true);
+    }
+    final o = await run('doctorFix', {
+      'key': 'docStranded',
+    }, loader: LoaderKind.celestine);
+    expect(o.last, containsPair('code', 0));
+    expect(File('$game/Mods/A/Info.json').existsSync(), isTrue);
+    expect(Directory('$game/MelonLoader').existsSync(), isTrue);
+  });
+
+  test('installing MelonLoader moves UMM mods without asking, and keeps MelonLoader ones', () async {
+    File('$game/Mods/A/Info.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(jsonEncode({'DisplayName': 'A'}));
+    File('$game/Mods/M.dll').createSync();
+    await run('loaderReinstall', {'method': 'ml'});
+    expect(Directory('$game/UMMMods/A').existsSync(), isTrue);
+    expect(Directory('$game/Mods/A').existsSync(), isFalse);
+    expect(File('$game/Mods/M.dll').existsSync(), isTrue);
+  });
+
+  test('a missing or mistyped argument logs an error and is not 0', () async {
+    for (final (op, args) in <(String, Map<String, Object?>)>[
+      ('modInstall', {}),
+      ('modInstall', {'slug': 5}),
+      ('modUpgrade', {'slugs': 'x'}),
+      ('modOff', {}),
+      ('modOn', {}),
+      ('modDelete', {}),
+      ('loaderInstall', {'method': 'nope'}),
+      ('loaderInstall', {'method': 'ml', 'moveMods': 'yes'}),
+    ]) {
+      final o = await run(op, args);
+      expect(
+        o.where((m) => m['event'] == 'log' && m['level'] == 'error'),
+        isNotEmpty,
+        reason: '$op $args',
+      );
+      expect(o.last['code'], isNot(0), reason: '$op $args');
+    }
+  });
+
+  test(
+    'installed gives each unrecorded mod a ref Turn off and Remove take',
+    () async {
+      // A MelonLoader DLL, and UMM folders named neither for their display
+      // name nor (with a dot in it) for anything an extension cut would keep.
+      File('$game/Mods/KeyViewer.dll').createSync(recursive: true);
+      for (final (dir, id, name) in [
+        ('KeyCounter', 'KeyCounter', 'Key Counter Pro'),
+        ('Tweaks.v2', 'Tweaks2', 'Tweaks'),
+      ]) {
+        File('$game/UMMMods/$dir/Info.json')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(jsonEncode({'Id': id, 'DisplayName': name}));
+      }
+      Future<List<String>> refs() async => [
+        for (final m in (await run('installed', {}))[1]['data']['on'] as List)
+          m['ref'] as String,
+      ];
+      final on = await refs();
+      expect(on, hasLength(3));
+      for (final ref in on) {
+        expect(
+          (await run('modOff', {'name': ref})).last['code'],
+          0,
+          reason: ref,
+        );
+      }
+      expect(await refs(), isEmpty);
+      expect(ModStore.scanArchived(), hasLength(3));
+      for (final a in ModStore.scanArchived()) {
+        expect((await run('modOn', {'key': a.key})).last['code'], 0);
+      }
+      for (final ref in await refs()) {
+        expect((await run('modRemove', {'name': ref})).last['code'], 0);
+      }
+      expect(await refs(), isEmpty);
+      expect(ModStore.scanArchived(), isEmpty);
+    },
+  );
+
+  group('on and off', () {
+    setUp(() {
+      File('$game/Mods/Foo/Foo.dll')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('x');
+      (AmmRecord()
+            ..mods['foo'] = const RecordEntry(
+              source: 'mods.json',
+              paths: ['Mods/Foo'],
+            ))
+          .save(game);
+    });
+
+    test('modOff archives, modOn restores', () async {
+      expect((await run('modOff', {'slug': 'foo'})).last['code'], 0);
+      expect(Directory('$game/Mods/Foo').existsSync(), isFalse);
+      final key = ModStore.scanArchived().single.key;
+      expect((await run('modOn', {'key': key})).last['code'], 0);
+      expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isTrue);
+      expect(Journal.list(game).map((t) => t.description), [
+        'Turn on foo',
+        'Turn off foo',
+      ]);
+    });
+
+    test('modOff while the game runs queues mr --keep', () async {
+      GameProcess.overrideRunning(true);
+      expect((await run('modOff', {'name': 'foo'})).last['code'], 0);
+      expect(Directory('$game/Mods/Foo').existsSync(), isTrue);
+      final op = PendingQueue.load(game).single;
+      expect(op.command, 'mr');
+      expect(op.args, ['foo', '--keep']);
+    });
+
+    test('modOn while the game runs queues restore', () async {
+      await run('modOff', {'slug': 'foo'});
+      final key = ModStore.scanArchived().single.key;
+      GameProcess.overrideRunning(true);
+      expect((await run('modOn', {'key': key})).last['code'], 0);
+      final op = PendingQueue.load(game).single;
+      expect(op.command, 'restore');
+      expect(op.args, [key]);
+    });
+
+    test('pendingApply replays a queued mr --keep', () async {
+      GameProcess.overrideRunning(true);
+      await run('modOff', {'slug': 'foo'});
+      GameProcess.overrideRunning(false);
+      expect((await run('pendingApply', {'restart': false})).last['code'], 0);
+      expect(Directory('$game/Mods/Foo').existsSync(), isFalse);
+      expect(ModStore.scanArchived(), hasLength(1));
+    });
+
+    test('quitGame quits, and forces only when asked to', () async {
+      GameProcess.overrideRunning(true);
+      expect((await run('quitGame', {})).last['code'], 0);
+      expect(GameProcess.isRunning(), isFalse);
+
+      GameProcess.overrideRunning(true, refuses: true);
+      expect((await run('quitGame', {'force': 'yes'})).last['code'], 2);
+      expect(GameProcess.isRunning(), isTrue);
+      expect((await run('quitGame', {'force': true})).last['code'], 0);
+      expect(GameProcess.isRunning(), isFalse);
+    });
+
+    group('play', () {
+      test('starts the game', () async {
+        expect((await run('play', {})).last['code'], 0);
+        expect(GameProcess.isRunning(), isTrue);
+      });
+
+      test('makes the queued changes before the game starts', () async {
+        GameProcess.overrideRunning(true);
+        await run('modOff', {'slug': 'foo'});
+        GameProcess.overrideRunning(false);
+        expect((await run('play', {})).last['code'], 0);
+        expect(Directory('$game/Mods/Foo').existsSync(), isFalse);
+        expect(PendingQueue.load(game), isEmpty);
+        expect(GameProcess.isRunning(), isTrue);
+      });
+
+      test("doesn't start the game when a queued change fails", () async {
+        PendingQueue.add(game, const PendingOp('restore', ['nope']));
+        expect((await run('play', {})).last['code'], 1);
+        expect(GameProcess.isRunning(), isFalse);
+      });
+
+      test('starts the game without Steam, queued changes first', () async {
+        // No game to open itself, though Steam would have started it.
+        final gone = await run('play', {'steam': false});
+        expect(gone.last['code'], 1);
+        expect(gone.toString(), contains('launchDirectFailed'));
+        expect(GameProcess.isRunning(), isFalse);
+
+        fakeGame(env);
+        PendingQueue.add(game, const PendingOp('mr', ['foo', '--keep']));
+        expect((await run('play', {'steam': false})).last['code'], 0);
+        expect(PendingQueue.load(game), isEmpty);
+        expect(GameProcess.isRunning(), isTrue);
+        expect(SteamConfig.isSteamRunning(), isFalse);
+      });
+
+      test('leaves a running game and its queue alone', () async {
+        GameProcess.overrideRunning(true);
+        await run('modOff', {'slug': 'foo'});
+        expect((await run('play', {})).last['code'], 0);
+        expect(PendingQueue.load(game), hasLength(1));
+      });
+    });
+
+    test('revert undoes a modOff', () async {
+      await run('modOff', {'slug': 'foo'});
+      expect((await run('revert', {'id': '1'})).last['code'], 0);
+      expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isTrue);
+    });
+
+    test(
+      'modDelete deletes an archived entry for good, never queued',
+      () async {
+        await run('modOff', {'slug': 'foo'});
+        final key = ModStore.scanArchived().single.key;
+        // It never touches Mods/, so a running game doesn't hold it back.
+        GameProcess.overrideRunning(true);
+        expect((await run('modDelete', {'key': key})).last['code'], 0);
+        expect(ModStore.scanArchived(), isEmpty);
+        expect(PendingQueue.load(game), isEmpty);
+      },
+    );
+
+    test('modDelete of an unknown key logs an error and is not 0', () async {
+      final o = await run('modDelete', {'key': 'nope'});
+      expect(
+        o.where((m) => m['event'] == 'log' && m['level'] == 'error'),
+        isNotEmpty,
+      );
+      expect(
+        o.last,
+        allOf(containsPair('event', 'done'), isNot(containsPair('code', 0))),
+      );
+    });
+
+    test('modRemove deletes for good', () async {
+      expect((await run('modRemove', {'slug': 'foo'})).last['code'], 0);
+      expect(Directory('$game/Mods/Foo').existsSync(), isFalse);
+      expect(ModStore.scanArchived(), isEmpty);
+    });
+  });
+}

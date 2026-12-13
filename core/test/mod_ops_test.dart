@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:amm_core/amm_core.dart';
@@ -42,12 +44,13 @@ void main() {
     root.deleteSync(recursive: true);
   });
 
-  ModTarget target({bool isV2 = false, bool melon = false, String platform = 'macos'}) =>
+  ModTarget target({bool isV2 = false, bool melon = false, bool celestine = false, String platform = 'macos', String? gameVersion = '3.4.0'}) =>
       ModTarget(
           gameRoot: game,
           isV2: isV2,
-          gameVersion: '3.4.0',
+          gameVersion: gameVersion,
           melon: melon,
+          celestine: celestine,
           platform: platform);
 
   final catalog = Catalog.merge([
@@ -86,13 +89,286 @@ void main() {
     });
   });
 
+  test('neededLoader names the loader a mod needs that the target lacks', () {
+    String? need(String slug, {bool melon = false, String platform = 'macos'}) =>
+        ModOps.neededLoader(
+            catalog.find(slug)!, target(melon: melon, platform: platform));
+    expect(need('j'), 'melonloader');
+    expect(need('j', melon: true), isNull);
+    expect(need('j', melon: true, platform: 'linux'), 'melonloader');
+    expect(need('mlonly'), 'melonloader');
+    expect(need('mlonly', melon: true), isNull);
+    expect(need('mlonly', platform: 'linux'), 'melonloader');
+    expect(need('both'), isNull);
+    expect(need('overlayer'), isNull);
+    expect(need('ours'), isNull);
+  });
+
   group('install', () {
     test('records relative paths and version', () async {
       final e = await ModOps.install(catalog.find('ours')!, target());
       expect(e.source, 'mods.json');
       expect(e.version, 'v1.0');
       expect(e.paths, ['Mods/Folder']);
+      expect(e.sha256, sha256Hex(zip({'Folder/Info.json': '{"Id":"Folder"}', 'Folder/M.dll': 'a'})));
       expect(File(p.join(game, 'Mods', 'Folder', 'M.dll')).existsSync(), isTrue);
+    });
+
+    test('installs a TUF zip into the mods folder; refuses a page link', () async {
+      final c = Catalog.merge([], [], [], const [
+        TufMod(slug: 'tz', name: 'TZ', version: '2', downloadUrl: 'https://g/tz.zip'),
+        TufMod(slug: 'tp', name: 'TP', downloadUrl: 'https://github.com/o/r/releases'),
+      ]);
+      final e = await ModOps.install(c.find('tz')!, target(melon: true));
+      expect(requested.last.toString(), 'https://g/tz.zip');
+      expect(e.source, 'TUF');
+      expect(e.version, '2');
+      expect(e.paths, ['UMMMods/Folder']);
+      expect(() => ModOps.install(c.find('tp')!, target()),
+          throwsA(isA<ModOpsException>().having((x) => x.message, 'message',
+              contains('no direct download on TUF'))));
+    });
+
+    group('a modlist.org file per game version', () {
+      CatalogEntry listed(List<Map<String, String?>> files) => Catalog.merge([], [
+            ModlistMod.fromJson({
+              'slug': 'm',
+              'name': 'M',
+              'latestVersion': {'version': '1', 'files': files},
+            }),
+          ]).find('m')!;
+      // The gameVersion the download asks for.
+      Future<String?> asked(CatalogEntry e, ModTarget t, [ModlistBranch? branch]) async {
+        await ModOps.install(e, t, branch: branch);
+        return requested.last.queryParameters['gameVersion'];
+      }
+
+      // As modlist.org lists it (2026-12-13).
+      final iridium = listed([
+        {'gameVersion': '2.9.5-2.9.8'},
+        {'gameVersion': '>=3.1.0'},
+      ]);
+
+      test("Iridium's listing gives each game its own file", () async {
+        expect(await asked(iridium, target()), '>=3.1.0');
+        expect(await asked(iridium, target(isV2: true, gameVersion: '2.9.8')), '2.9.5-2.9.8');
+      });
+
+      test("a branch goes by its own files' labels", () async {
+        final beta = ModlistBranch.fromJson({
+          '_id': 'b1',
+          'name': 'beta',
+          'latestVersion': {
+            'version': '1-beta3',
+            'files': [
+              {'gameVersion': '2.9.5-2.9.8'},
+              {'gameVersion': '3.1.0-3.4.0'},
+            ],
+          },
+        });
+        expect(await asked(iridium, target(), beta), '3.1.0-3.4.0');
+      });
+
+      for (final (label, covered, not) in [
+        ('2.9.5-2.9.8', ['2.9.5', '2.9.7', '2.9.8'], ['2.9.4', '2.9.10', '3.4.0']),
+        ('>=3.1.0', ['3.1.0', '3.4.0', '3.10.0', '4.0.0'], ['3.0.9', '2.9.8']),
+        ('2.9.8+', ['2.9.8', '3.4.0'], ['2.9.7']),
+        ('3.3.1-3.4.x', ['3.3.1', '3.4.0', '3.4.12'], ['3.3.0', '3.5.0']),
+        ('3.4.0', ['3.4.0'], ['3.4.1', '3.3.0']),
+        ('2.9.5-2.9.8, 3.1.0-3.4.0', ['2.9.6', '3.4.0'], ['3.0.0', '3.4.1']),
+        ('any', [], ['3.4.0']),
+      ]) {
+        test('label $label', () async {
+          final e = listed([
+            {'gameVersion': '1.0.0'},
+            {'gameVersion': label},
+          ]);
+          for (final v in covered) {
+            expect(await asked(e, target(gameVersion: v)), label, reason: v);
+          }
+          // No file for this game: the version itself, as without labels.
+          for (final v in not) {
+            expect(await asked(e, target(gameVersion: v)), v, reason: v);
+          }
+        });
+      }
+
+      test('the label starting nearest the installed version wins', () async {
+        for (final labels in [
+          ['2.9.8+', '>=3.1.0'],
+          ['>=3.1.0', '2.9.8+'],
+        ]) {
+          final e = listed([for (final l in labels) {'gameVersion': l}]);
+          expect(await asked(e, target()), '>=3.1.0');
+          expect(await asked(e, target(gameVersion: '3.0.0')), '2.9.8+');
+        }
+      });
+
+      test("another loader's or platform's file doesn't count", () async {
+        final e = listed([
+          {'loader': 'melonloader', 'gameVersion': '3.4.0'},
+          {'loader': 'umm', 'platform': 'windows', 'gameVersion': '3.3.0-3.4.0'},
+          {'loader': 'umm', 'platform': 'macos', 'gameVersion': '>=3.1.0'},
+        ]);
+        expect(await asked(e, target()), '>=3.1.0');
+        expect(await asked(e, target(melon: true)), '3.4.0');
+        expect(await asked(e, target(platform: 'linux', gameVersion: '3.3.5')), '3.3.5');
+      });
+
+      // Linux tells only the major version.
+      test('an unknown installed version goes by the major one', () async {
+        expect(await asked(iridium, target(gameVersion: null)), '>=3.1.0');
+        expect(await asked(iridium, target(isV2: true, gameVersion: null)), '2.9.5-2.9.8');
+      });
+
+      test('without labels nothing changes', () async {
+        final e = listed([{'loader': 'umm'}]);
+        expect(await asked(e, target()), '3.4.0');
+        expect(await asked(e, target(gameVersion: null)), isNull);
+      });
+    });
+
+    group('TUF links', () {
+      // [platform]: the latest release's platformDownloadUrls; [assets]: the
+      // GitHub release's file names, served from [host].
+      const dl = 'https://github.com/o/r/releases/download/v1';
+      void serveTuf(
+              {Map<String, String>? platform,
+              List<String> assets = const [],
+              String host = dl}) =>
+          httpClient = MockClient((req) async {
+            requested.add(req.url);
+            if (req.url.host == 'api.tuforums.com') {
+              return http.Response(
+                  jsonEncode({
+                    'mod': {
+                      'latestVersion': {'platformDownloadUrls': platform},
+                    },
+                  }),
+                  200);
+            }
+            if (req.url.host == 'api.github.com') {
+              return http.Response(
+                  jsonEncode({
+                    'tag_name': 'v1',
+                    'assets': [
+                      for (final a in assets)
+                        {'name': a, 'browser_download_url': '$host/$a'},
+                    ],
+                  }),
+                  200);
+            }
+            return http.Response.bytes(
+                zip({'Folder/Info.json': '{"Id":"Folder"}', 'Folder/M.dll': 'a'}), 200);
+          });
+      final page = Catalog.merge([], [], [], const [
+        TufMod(
+            slug: 'tp',
+            name: 'TP',
+            version: '1',
+            downloadUrl: 'https://github.com/o/r/releases/tag/v1'),
+      ]).find('tp')!;
+
+      test('a GitHub release page installs its zip for this platform', () async {
+        serveTuf(assets: ['TP-windows.zip', 'TP-macOS.zip', 'TP-linux.zip', 'TP.pdb']);
+        await ModOps.install(page, target());
+        expect(requested.map((u) => u.toString()), [
+          'https://api.tuforums.com/v2/mods/tp',
+          'https://api.github.com/repos/o/r/releases/tags/v1',
+          '$dl/TP-macOS.zip',
+        ]);
+        requested.clear();
+        await ModOps.install(page, target(platform: 'linux'));
+        expect(requested.last.toString(), '$dl/TP-linux.zip');
+      });
+
+      // Iridium's release on TUF: one zip per major game version.
+      test("a release's zip for the installed major version wins", () async {
+        const files = ['Iridium_2.1.1+adofai_v2.zip', 'Iridium_2.1.1+adofai_v3.zip'];
+        for (final assets in [files, files.reversed.toList()]) {
+          serveTuf(assets: assets);
+          await ModOps.install(page, target());
+          expect(requested.last.pathSegments.last, 'Iridium_2.1.1+adofai_v3.zip');
+          await ModOps.install(page, target(isV2: true, gameVersion: '2.9.8'));
+          expect(requested.last.pathSegments.last, 'Iridium_2.1.1+adofai_v2.zip');
+        }
+      });
+
+      test('a release asset outside github.com is refused', () {
+        serveTuf(assets: ['TP.zip'], host: 'https://elsewhere.example/v1');
+        expect(ModOps.install(page, target()),
+            throwsA(isA<ModOpsException>().having((x) => x.message, 'message',
+                "TP's GitHub release links its .zip outside github.com.")));
+        expect(requested.map((u) => u.host), isNot(contains('elsewhere.example')));
+      });
+
+      test('a GitHub release without a zip is refused plainly', () {
+        serveTuf(assets: ['TP.dll']);
+        expect(ModOps.install(page, target()),
+            throwsA(isA<ModOpsException>().having(
+                (x) => x.message, 'message', "No .zip in TP's GitHub release")));
+      });
+
+      test("a GitHub release that can't be read is refused plainly", () {
+        httpClient = MockClient((req) async => req.url.host == 'api.github.com'
+            ? http.Response('{"message":"Not Found"}', 404)
+            : http.Response('{}', 200));
+        expect(ModOps.install(page, target()),
+            throwsA(isA<ModOpsException>().having((x) => x.message, 'message',
+                "Couldn't read TP's GitHub release: HTTP 404.")));
+      });
+
+      // GitHub answering [respond] to the release request.
+      void github(Future<http.Response> Function() respond) =>
+          httpClient = MockClient((req) async =>
+              req.url.host == 'api.github.com' ? respond() : http.Response('{}', 200));
+      Matcher refused(String message) => throwsA(isA<ModOpsException>()
+          .having((x) => x.message, 'message', message));
+
+      test('GitHub rate-limiting is said plainly', () async {
+        for (final code in [403, 429]) {
+          github(() async => http.Response('{"message":"API rate limit exceeded"}', code));
+          await expectLater(ModOps.install(page, target()),
+              refused('GitHub is rate-limiting downloads; try again in a few minutes.'));
+        }
+      });
+
+      test('a GitHub release that is not one is refused plainly', () async {
+        for (final body in ['<html>oops</html>', '[]', '{"assets": 5}']) {
+          github(() async => http.Response(body, 200));
+          await expectLater(ModOps.install(page, target()),
+              refused("Couldn't read TP's GitHub release."), reason: body);
+        }
+      });
+
+      test('GitHub not answering is said plainly', () {
+        github(() async => throw TimeoutException('slow'));
+        expect(ModOps.install(page, target()), refused("GitHub didn't answer in time."));
+      });
+
+      test("the latest release's link for this platform wins", () async {
+        serveTuf(platform: {'macos': 'https://cdn/tp-mac.zip', 'windows': 'https://cdn/w.zip'});
+        await ModOps.install(page, target());
+        expect(requested.last.toString(), 'https://cdn/tp-mac.zip');
+        // No Linux link: the listed one, resolved as before.
+        serveTuf(platform: {'macos': 'https://cdn/tp-mac.zip'}, assets: ['TP.zip']);
+        await ModOps.install(page, target(platform: 'linux'));
+        expect(requested.last.toString(), '$dl/TP.zip');
+      });
+
+      test("TUF's detail being down falls back to the listed link", () async {
+        final tz = Catalog.merge([], [], [], const [
+          TufMod(slug: 'tz', name: 'TZ', downloadUrl: 'https://g/tz.zip'),
+        ]).find('tz')!;
+        httpClient = MockClient((req) async {
+          requested.add(req.url);
+          return req.url.host == 'api.tuforums.com'
+              ? http.Response('down', 503)
+              : http.Response.bytes(zip({'Folder/M.dll': 'a'}), 200);
+        });
+        await ModOps.install(tz, target());
+        expect(requested.last.toString(), 'https://g/tz.zip');
+      });
     });
 
     test('refuses jalib on UMM', () {
@@ -101,7 +377,7 @@ void main() {
           throwsA(predicate((e) =>
               e.toString() ==
               'j depends on JALib, which works only under MelonLoader on macOS. '
-                  'Switch with `amm reinstall --ml`.')));
+                  'Switch with `cmm reinstall --ml`.')));
     });
 
     test('refuses jalib under MelonLoader on Linux', () {
@@ -123,7 +399,7 @@ void main() {
       expect(
           ModOps.install(catalog.find('mlonly')!, target()),
           throwsA(predicate((e) =>
-              e.toString() == 'mlonly needs MelonLoader. Switch with `amm reinstall --ml`.')));
+              e.toString() == 'mlonly needs MelonLoader. Switch with `cmm reinstall --ml`.')));
     });
 
     test('ml install of ml-native mod requests melonloader and lands in Mods', () async {
@@ -138,6 +414,21 @@ void main() {
       await ModOps.install(catalog.find('both')!, target(melon: true));
       expect(requested.single.queryParameters['loader'], 'umm');
       expect(Directory(p.join(game, 'UMMMods', 'Folder')).existsSync(), isTrue);
+    });
+
+    test('Celestine takes every kind, all in Mods/', () async {
+      final t = target(celestine: true);
+      for (final s in ['j', 'mlonly', 'both', 'ours']) {
+        expect(ModOps.neededLoader(catalog.find(s)!, t), isNull);
+      }
+      expect((await ModOps.install(catalog.find('j')!, t)).paths, ['Mods/Folder']);
+      requested.clear();
+      expect((await ModOps.install(catalog.find('mlonly')!, t)).paths, ['Mods/Folder']);
+      expect(requested.single.queryParameters['loader'], 'melonloader');
+      requested.clear();
+      // A mod with both builds comes as its UMM one.
+      expect((await ModOps.install(catalog.find('both')!, t)).paths, ['Mods/Folder']);
+      expect(requested.single.queryParameters['loader'], 'umm');
     });
 
     test('modlist-only loose-file mod lands in <modsDir>/<slug>', () async {
@@ -164,6 +455,32 @@ void main() {
       expect(ModOps.remove('ours', r, game), ['Mods/Folder']);
       expect(Directory(p.join(game, 'Mods', 'Folder')).existsSync(), isFalse);
       expect(r.mods, isEmpty);
+    });
+
+    test('also removes UserLibs only the removed mod used; revert restores', () {
+      void dll(String rel, String text) => File(p.join(game, rel))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      const z = '\x00';
+      dll('Mods/Foo/Foo.dll',
+          '${z}PrismLib$z${z}Shared$z${z}UnityModManager$z${z}0Harmony$z${z}Owned$z');
+      dll('UMMMods/Bar/Bar.dll', '${z}Shared$z');
+      for (final l in ['PrismLib', 'Shared', 'UnityModManager', '0Harmony', 'Owned']) {
+        dll('UserLibs/$l.dll', 'lib');
+      }
+      final r = AmmRecord()
+        ..mods['foo'] = const RecordEntry(source: 'mods.json', paths: ['Mods/Foo'])
+        ..mods['owner'] =
+            const RecordEntry(source: 'mods.json', paths: ['UserLibs/Owned.dll']);
+      r.save(game);
+      expect(ModOps.remove('foo', r, game), ['Mods/Foo', 'UserLibs/PrismLib.dll']);
+      expect(File(p.join(game, 'UserLibs', 'PrismLib.dll')).existsSync(), isFalse);
+      for (final l in ['Shared', 'UnityModManager', '0Harmony', 'Owned']) {
+        expect(File(p.join(game, 'UserLibs', '$l.dll')).existsSync(), isTrue, reason: l);
+      }
+      Journal.revert(game, Journal.list(game).first.id);
+      expect(File(p.join(game, 'UserLibs', 'PrismLib.dll')).existsSync(), isTrue);
+      expect(File(p.join(game, 'Mods', 'Foo', 'Foo.dll')).existsSync(), isTrue);
     });
 
     test('--keep archives', () {
@@ -203,6 +520,52 @@ void main() {
       expect(back.mods['both']!.version, '1');
       expect(back.mods['both']!.paths, ['Mods/B.dll', 'UserLibs/L.dll']);
       expect(ModStore.scanArchived(), isEmpty);
+    });
+
+    test('turnOff archives a recorded mod and history lists it', () {
+      final r = multiPath();
+      final paths = ModOps.turnOff('both', r, game);
+      expect(paths, ['Mods/B.dll', 'UserLibs/L.dll']);
+      expect(r.mods, isEmpty);
+      expect(AmmRecord.load(game).mods, isEmpty);
+      expect(File(p.join(game, 'Mods', 'B.dll')).existsSync(), isFalse);
+      expect(ModStore.scanArchived().single.slug, 'both');
+      expect(Journal.list(game).single.description, 'Turn off both');
+      // Revert puts the files back and drops the archive entry.
+      Journal.revert(game, Journal.list(game).first.id);
+      expect(File(p.join(game, 'Mods', 'B.dll')).readAsStringSync(), 'b');
+      expect(ModStore.scanArchived(), isEmpty);
+    });
+
+    test('turnOff archives an unrecorded mod', () {
+      mod('Mods/Hand');
+      ModOps.turnOff('hand', AmmRecord(), game);
+      expect(Directory(p.join(game, 'Mods', 'Hand')).existsSync(), isFalse);
+      expect(ModStore.scanArchived(), hasLength(1));
+      Journal.revert(game, Journal.list(game).first.id);
+      expect(File(p.join(game, 'Mods', 'Hand', 'M.dll')).existsSync(), isTrue);
+      expect(ModStore.scanArchived(), isEmpty);
+    });
+
+    test('turnOn restores it and revert undoes the restore', () {
+      final r = multiPath();
+      ModOps.turnOff('both', r, game);
+      final key = ModStore.scanArchived().single.key;
+      final back = AmmRecord.load(game);
+      ModOps.turnOn(key, back, game);
+      expect(File(p.join(game, 'Mods', 'B.dll')).readAsStringSync(), 'b');
+      expect(ModStore.scanArchived(), isEmpty);
+      expect(AmmRecord.load(game).mods['both']!.version, '1');
+      expect(Journal.list(game).first.description, 'Turn on both');
+      Journal.revert(game, Journal.list(game).first.id);
+      expect(File(p.join(game, 'Mods', 'B.dll')).existsSync(), isFalse);
+      expect(ModStore.scanArchived().single.key, key);
+      expect(AmmRecord.load(game).mods, isEmpty);
+    });
+
+    test('turnOn with an unknown key throws', () {
+      expect(() => ModOps.turnOn('nope', AmmRecord(), game),
+          throwsA(isA<ModOpsException>()));
     });
 
     test('restore refuses to overwrite a mod installed there since', () {
@@ -248,9 +611,131 @@ void main() {
       expect(f.existsSync(), isTrue);
     });
 
+    test('a path removes that unrecorded copy, not the recorded mod of that name', () {
+      mod('UMMMods/Quartz');
+      mod('Mods/Quartz.dll'); // a folder, as mod() makes
+      final r = AmmRecord()
+        ..mods['quartz'] =
+            const RecordEntry(source: 'modlist.org', paths: ['Mods/Quartz.dll']);
+      expect(ModOps.remove('UMMMods/Quartz', r, game), ['UMMMods/Quartz']);
+      expect(Directory(p.join(game, 'UMMMods', 'Quartz')).existsSync(), isFalse);
+      expect(Directory(p.join(game, 'Mods', 'Quartz.dll')).existsSync(), isTrue);
+      expect(r.mods.keys, ['quartz']);
+    });
+
+    test('a path a record owns, or nothing installed, is refused', () {
+      mod('Mods/Quartz.dll');
+      final r = AmmRecord()
+        ..mods['quartz'] =
+            const RecordEntry(source: 'modlist.org', paths: ['Mods/Quartz.dll']);
+      expect(() => ModOps.remove('Mods/Quartz.dll', r, game), throwsA(isA<ModOpsException>()));
+      expect(() => ModOps.remove('Mods/Nope', r, game), throwsA(isA<ModOpsException>()));
+      expect(Directory(p.join(game, 'Mods', 'Quartz.dll')).existsSync(), isTrue);
+    });
+
     test('throws when nothing matches', () {
       expect(() => ModOps.remove('zzz', AmmRecord(), game),
           throwsA(predicate((e) => e.toString() == 'No installed mod matches "zzz".')));
+    });
+  });
+
+  group('branches', () {
+    const alpha = ModlistBranch(id: 'a1', name: 'alpha', isBeta: true, version: '3.0-a7');
+
+    test('install on a branch asks for it and records it', () async {
+      final e = await ModOps.install(catalog.find('both')!, target(), branch: alpha);
+      expect(requested.last.queryParameters['branch'], 'a1');
+      expect(e.version, '3.0-a7');
+      expect(e.branch, 'alpha');
+      expect(RecordEntry.fromJson(e.toJson()).branch, 'alpha');
+    });
+
+    test('a branch overrides mods.json for a mod modlist.org also lists', () async {
+      final c = Catalog.merge(
+          [const Mod(id: 'Q', slug: 'q', url: 'https://x/q.zip', version: '1')],
+          [theirs('q', version: '1')]);
+      final e = await ModOps.install(c.find('q')!, target(), branch: alpha);
+      expect(requested.last.host, 'modlist.org');
+      expect(e.source, 'modlist.org');
+    });
+
+    test('refuses a branch for a mod modlist.org does not list', () {
+      final t = Catalog.merge([], [], [], const [TufMod(slug: 't', name: 'T')]).find('t')!;
+      expect(() => ModOps.install(t, target(), branch: alpha),
+          throwsA(isA<ModOpsException>()));
+    });
+
+    test('upgrades follows the recorded branch, and skips it when unknown', () {
+      final r = AmmRecord()
+        ..mods['both'] = const RecordEntry(
+            source: 'modlist.org', version: '3.0-a6', paths: ['Mods/b'], branch: 'alpha');
+      Directory(p.join(game, 'Mods', 'b')).createSync(recursive: true);
+      expect(ModOps.upgrades(catalog, r, [], target()).upgrades, isEmpty);
+      final ups = ModOps.upgrades(catalog, r, [], target(), branches: {'both': alpha}).upgrades;
+      expect(ups.single.to, '3.0-a7');
+      expect(ups.single.branch, alpha);
+    });
+  });
+
+  group('versions', () {
+    const gh = Mod(id: 'Gh', slug: 'gh', url: 'https://x/gh.zip', version: '2.0',
+        repo: 'o/gh', asset: r'(?i)^gh-.*\.zip$');
+    final releases = jsonEncode([
+      {'tag_name': 'v2.0', 'prerelease': false, 'assets': [
+        {'name': 'Gh-2.0.zip', 'browser_download_url': 'https://github.com/o/gh/releases/download/v2.0/Gh-2.0.zip'},
+        {'name': 'notes.txt', 'browser_download_url': 'https://github.com/o/gh/releases/download/v2.0/notes.txt'},
+      ]},
+      {'tag_name': 'v2.1-b1', 'prerelease': true, 'assets': [
+        {'name': 'gh-2.1-b1.zip', 'browser_download_url': 'https://github.com/o/gh/releases/download/v2.1-b1/gh-2.1-b1.zip'},
+      ]},
+      {'tag_name': 'v1.9', 'draft': true, 'assets': [
+        {'name': 'gh-1.9.zip', 'browser_download_url': 'https://github.com/o/gh/releases/download/v1.9/gh-1.9.zip'},
+      ]},
+      {'tag_name': 'v1.8', 'assets': [
+        {'name': 'gh-1.8.zip', 'browser_download_url': 'https://evil.example/gh-1.8.zip'},
+      ]},
+      {'tag_name': 'v1.0', 'assets': [{'name': 'other.zip', 'browser_download_url': 'https://github.com/o/gh/x/other.zip'}]},
+    ]);
+    setUp(() {
+      GithubRelease.proxy = ''; // release_test covers the proxy
+      addTearDown(() => GithubRelease.proxy = releasesProxy);
+      httpClient = MockClient((req) async {
+        requested.add(req.url);
+        if (req.url.host == 'api.github.com') return http.Response(releases, 200);
+        return http.Response.bytes(zip({'Gh/Info.json': '{"Id":"Gh"}', 'Gh/M.dll': 'a'}), 200);
+      });
+    });
+
+    test('lists the releases with a matching github.com asset, drafts left out', () async {
+      final c = Catalog.merge([gh], []);
+      final v = await ModOps.versions(c.find('gh')!, target());
+      expect(requested.single.path, '/repos/o/gh/releases');
+      expect(v.map((x) => (x.tag, x.version, x.beta)), [('v2.0', '2.0', false), ('v2.1-b1', '2.1-b1', true)]);
+      expect(v.first.url, 'https://github.com/o/gh/releases/download/v2.0/Gh-2.0.zip');
+    });
+
+    test('none for a mod with no repo, or pinned to its v2 link', () async {
+      expect(await ModOps.versions(catalog.find('ours')!, target()), isEmpty);
+      const pinned = Mod(id: 'P', slug: 'p', url: 'https://x/p.zip', urlV2: 'https://x/p2.zip',
+          repo: 'o/p', asset: r'^p\.zip$');
+      expect(await ModOps.versions(Catalog.merge([pinned], []).find('p')!, target(isV2: true)), isEmpty);
+      expect(requested, isEmpty);
+    });
+
+    test('MelonLoader takes the Melon repo and asset', () async {
+      const both = Mod(id: 'B', slug: 'b', url: 'https://x/b.zip', urlMelon: 'https://x/bm.zip',
+          repo: 'o/b', asset: r'^nope$', repoMelon: 'o/gh', assetMelon: r'^gh-');
+      final v = await ModOps.versions(Catalog.merge([both], []).find('b')!, target(melon: true));
+      expect(requested.single.path, '/repos/o/gh/releases');
+      expect(v.map((x) => x.tag), ['v2.1-b1']);
+    });
+
+    test('install of a version fetches and records that one', () async {
+      final c = Catalog.merge([gh], []);
+      final v = (await ModOps.versions(c.find('gh')!, target())).last;
+      final e = await ModOps.install(c.find('gh')!, target(), version: v);
+      expect(requested.last.toString(), v.url);
+      expect(e.version, '2.1-b1');
     });
   });
 
@@ -278,6 +763,15 @@ void main() {
       final s = ModOps.upgrades(catalog, AmmRecord(), ModStore.scanInstalled(), target());
       expect(s.upgrades.map((u) => u.entry.slug), ['ours']);
       expect(s.unknown, ['Mystery']);
+    });
+
+    test('an older catalog version is not offered as an update', () {
+      final a = Directory(p.join(game, 'Mods', 'OursDir'))..createSync(recursive: true);
+      File(p.join(a.path, 'Info.json')).writeAsStringSync('{"Id":"ours","Version":"3.0.0-alpha-7"}');
+      final r = AmmRecord()
+        ..mods['both'] = const RecordEntry(
+            source: 'modlist.org', version: '2', paths: ['UMMMods/B']);
+      expect(ModOps.upgrades(catalog, r, ModStore.scanInstalled(), target()).upgrades, isEmpty);
     });
 
     test('upgrades skips entries whose files are gone', () {
@@ -425,6 +919,32 @@ void main() {
       expect(item.name, 'Mystery.dll');
       expect(item.slug, isNull);
       expect(item.entry, isNull);
+    });
+
+    test("knows PrismMods' mods by Id, file name or repo", () {
+      void put(String path, String text) => File(p.join(game, 'Mods', path))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      put('Gallery/Info.json', '{"Id":"Facet","DisplayName":"Facet Gallery"}');
+      put('Quartz.dll', 'x');
+      put('New/Info.json', '{"Id":"New"}');
+      put('PrismLib/Info.json', '{"Id":"PrismLib"}');
+      put('Other/Info.json', '{"Id":"Other","Author":"PrismMods"}');
+      final c = Catalog.merge([
+        const Mod(id: 'New', slug: 'new', url: 'u', repo: 'PrismMods/New'),
+        const Mod(id: 'PrismLib', slug: 'prismlib', url: 'u', repo: 'PrismMods/PrismLib'),
+        const Mod(id: 'Other', slug: 'other', url: 'u', repo: 'PrismModsFan/Other'),
+      ], []);
+      final items = ModOps.installedItems(c, AmmRecord(), ModStore.scanInstalled(), game);
+      expect({for (final i in items) i.name: i.prism}, {
+        'Facet Gallery': 'facet',
+        'Quartz.dll': 'quartz',
+        'New': 'new',
+        'PrismLib': null,
+        'Other': null,
+      });
+      // Recorded: no file of its own, so by its slug.
+      expect(const InstalledItem(name: 'Topaz', slug: 'topaz').prism, 'topaz');
     });
   });
 }

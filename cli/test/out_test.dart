@@ -1,8 +1,15 @@
+import 'package:amm/src/msg.dart';
 import 'package:amm/src/out.dart';
 import 'package:amm_core/amm_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('say prints the English template', () {
+    final b = StringBuffer();
+    Out(sink: b).say(LogLevel.ok, Msg.installed, {'name': 'MelonLoader'});
+    expect(b.toString(), '✓ MelonLoader installed.\n');
+  });
+
   test('confirm refuses without a terminal', () {
     final sink = StringBuffer();
     final out = Out(sink: sink, interactive: false);

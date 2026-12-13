@@ -3,17 +3,18 @@ import 'package:path/path.dart' as p;
 
 import 'context.dart';
 import 'loader_commands.dart' show gameFound;
+import 'pending_commands.dart';
 
-/// `amm default [ml|native|rosetta]`.
+/// `cmm default [ml|native|rosetta|celestine]`.
 Future<int> setDefault(Ctx c, String? value) async {
   if (value != null) {
     final m = Method.parse(value);
     if (m == null) {
-      c.out.line('Unknown method "$value". Use ml, native, rosetta or umm.');
+      c.out.line('Unknown method "$value". Use ml, native, rosetta, umm or celestine.');
       return 2;
     }
     if ((await c.facts()).os == 'linux' && m == Method.native) {
-      c.out.log(LogLevel.error, 'On Linux use ml (MelonLoader) or umm (UMM).');
+      c.out.log(LogLevel.error, 'On Linux use ml (MelonLoader), umm (UMM) or celestine.');
       return 1;
     }
     c.config.defaultMethod = m;
@@ -23,7 +24,7 @@ Future<int> setDefault(Ctx c, String? value) async {
   return 0;
 }
 
-/// `amm list`: installed mods; reads the disk only.
+/// `cmm list`: installed mods; reads the disk only.
 Future<int> list(Ctx c) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
@@ -34,11 +35,13 @@ Future<int> list(Ctx c) async {
         .relative(m.path, from: f.gamePath)
         .replaceAll(p.separator, '/');
     final owner = record.ownerOf(rel);
+    final version =
+        owner?.version ??
+        (m.isDirectory ? ModStore.infoField(m.path, 'Version') : null) ??
+        '-';
     rows.add([
       m.name,
-      owner?.version ??
-          (m.isDirectory ? ModStore.infoField(m.path, 'Version') : null) ??
-          '-',
+      owner?.branch == null ? version : '$version (${owner!.branch})',
       p.basename(p.dirname(m.path)),
       owner?.source ?? '-',
     ]);
@@ -48,7 +51,9 @@ Future<int> list(Ctx c) async {
     c.out.line(line);
   }
   final archived = ModStore.scanArchived().length;
-  if (archived > 0) c.out.line('$archived archived (restore them in the GUI)');
+  if (archived > 0) {
+    c.out.line('$archived archived (restore with `cmm restore <name>`)');
+  }
   return 0;
 }
 
@@ -67,7 +72,7 @@ List<String> _table(List<List<String>> rows) {
   ];
 }
 
-/// `amm search [<query>]`: the one command here that uses the network. An
+/// `cmm search [<query>]`: the one command here that uses the network. An
 /// empty query lists every mod.
 Future<int> search(Ctx c, String query) async {
   final cat = await c.catalog();
@@ -89,7 +94,7 @@ Future<int> search(Ctx c, String query) async {
   return 0;
 }
 
-/// [entries] as aligned lines under a header line, as `amm search` prints them.
+/// [entries] as aligned lines under a header line, as `cmm search` prints them.
 List<String> catalogTable(List<CatalogEntry> entries) => _table([
   ['SLUG', 'VERSION', 'GAME', 'LOADERS', 'SOURCE', 'NAME'],
   for (final e in entries) _searchRow(e),
@@ -106,7 +111,7 @@ List<String> _searchRow(CatalogEntry e) {
   final games = e.gameVersions;
   return [
     e.slug,
-    e.theirs?.version ?? e.ours?.version ?? '-',
+    e.version ?? '-',
     games.isEmpty ? '-' : games.join(', '),
     loaders,
     e.source.label,
@@ -114,10 +119,12 @@ List<String> _searchRow(CatalogEntry e) {
   ];
 }
 
-/// The mod's name and summary, flagged when it needs a particular loader.
+/// The mod's name and summary, flagged when it needs a particular loader or
+/// can't be installed by cmm.
 String describe(CatalogEntry e) =>
     '${e.name}${e.summary.isEmpty ? '' : ' — ${e.summary}'}'
-    '${e.jalib ? '  [JALib: MelonLoader on macOS only]' : ''}';
+    '${e.jalib ? '  [JALib: MelonLoader on macOS only]' : ''}'
+    '${e.tufOnly?.installable == false ? '  [no direct download]' : ''}';
 
 /// Where [f]'s game takes mods.
 ModTarget targetFor(GameFacts f) => ModTarget(
@@ -125,6 +132,7 @@ ModTarget targetFor(GameFacts f) => ModTarget(
   isV2: f.isV2,
   gameVersion: f.version,
   melon: f.loader == LoaderKind.melonLoader,
+  celestine: f.loader == LoaderKind.celestine,
   platform: f.os,
 );
 
@@ -136,7 +144,7 @@ Future<GameFacts?> _readyGame(Ctx c) async {
   if (f.loader == LoaderKind.none) {
     c.out.log(
       LogLevel.error,
-      'No mod loader installed. Run `amm install` first.',
+      'No mod loader installed. Run `cmm install` first.',
     );
     return null;
   }
@@ -168,10 +176,67 @@ Future<bool> _step(
   return false;
 }
 
-/// `amm install --mod <slug>...` (`amm mi`).
-Future<int> modinstall(Ctx c, List<String> slugs) async {
+/// The modlist.org branch of [slug] that [want] names (null: the beta one).
+/// Null after printing why when there is none or it can't be fetched.
+Future<ModlistBranch?> _branch(Ctx c, String slug, String? want) async {
+  final List<ModlistBranch> all;
+  try {
+    all = await ModlistClient.branches(slug);
+  } on Exception catch (e) {
+    c.out.log(LogLevel.error, "$slug: couldn't fetch its branches: $e");
+    return null;
+  }
+  final b = ModlistBranch.pick(all, want);
+  if (b == null) {
+    c.out.log(
+      LogLevel.error,
+      '$slug has no ${want == null ? 'beta' : '"$want"'} branch '
+      '(branches: ${all.map((b) => b.name).join(', ')}).',
+    );
+  }
+  return b;
+}
+
+/// The release of [e] tagged [tag]. Null after printing why when there is
+/// none or the releases can't be fetched.
+Future<ModVersion?> _version(
+  Ctx c,
+  CatalogEntry e,
+  ModTarget t,
+  String tag,
+) async {
+  final List<ModVersion> all;
+  try {
+    all = await ModOps.versions(e, t);
+  } on Exception catch (x) {
+    c.out.log(LogLevel.error, "${e.slug}: couldn't fetch its releases: $x");
+    return null;
+  }
+  final v = all.where((v) => v.tag == tag).firstOrNull;
+  if (v == null) c.out.log(LogLevel.error, '${e.slug} has no release $tag.');
+  return v;
+}
+
+/// `cmm install --mod <slug>... [--beta|--branch <name>]` (`cmm mi`). The
+/// branch, or the GUI's release [version] (a tag), applies to the mods asked
+/// for, not to their dependencies.
+Future<int> modinstall(
+  Ctx c,
+  List<String> slugs, {
+  bool beta = false,
+  String? branch,
+  String? version,
+}) async {
   final f = await _readyGame(c);
   if (f == null) return 1;
+  final op = PendingOp(
+    'install',
+    slugs,
+    beta: beta,
+    branch: branch,
+    version: version,
+  );
+  if (queueIfRunning(c, f.gamePath, op)) return 0;
   final cat = await c.catalog();
   for (final w in cat.warnings) {
     c.out.line(w);
@@ -179,20 +244,51 @@ Future<int> modinstall(Ctx c, List<String> slugs) async {
   final record = AmmRecord.load(f.gamePath);
   final plan = ModOps.plan(cat, slugs, record);
   if (plan.missing.isNotEmpty) {
-    c.out.line('Unknown mod(s): ${plan.missing.join(', ')}. Try `amm search`.');
+    c.out.line(
+      'Unknown mod(s): ${plan.missing.join(', ')}. Try `cmm search`.',
+    );
     return 1;
   }
   final asked = {for (final s in slugs) s.toLowerCase()};
-  c.out.line(
-    'Installing: ${[for (final e in plan.order) asked.contains(e.slug) ? e.slug : '${e.slug} (dependency)'].join(', ')}',
-  );
+  final branches = <String, ModlistBranch>{};
+  if (beta || branch != null) {
+    for (final e in plan.order) {
+      if (!asked.contains(e.slug)) continue;
+      final b = await _branch(c, e.slug, branch);
+      if (b == null) return 1;
+      branches[e.slug] = b;
+    }
+  }
   final target = targetFor(f);
+  final versions = <String, ModVersion>{};
+  if (version != null) {
+    for (final e in plan.order) {
+      if (!asked.contains(e.slug)) continue;
+      final v = await _version(c, e, target, version);
+      if (v == null) return 1;
+      versions[e.slug] = v;
+    }
+  }
+  String label(CatalogEntry e) => !asked.contains(e.slug)
+      ? '${e.slug} (dependency)'
+      : branches[e.slug] != null
+      ? '${e.slug} (${branches[e.slug]!.name})'
+      : versions[e.slug] != null
+      ? '${e.slug} ${versions[e.slug]!.version}'
+      : e.slug;
+  c.out.line('Installing: ${plan.order.map(label).join(', ')}');
   var failed = false;
   for (final e in plan.order) {
     final ok = await _step(
       c,
       e.slug,
-      (p) => ModOps.install(e, target, onProgress: p),
+      (p) => ModOps.install(
+        e,
+        target,
+        onProgress: p,
+        branch: branches[e.slug],
+        version: versions[e.slug],
+      ),
       (r) {
         record.mods[e.slug] = r;
         record.save(f.gamePath);
@@ -203,20 +299,26 @@ Future<int> modinstall(Ctx c, List<String> slugs) async {
   return failed ? 1 : 0;
 }
 
-/// `amm mr <name>... [--keep]`.
+/// `cmm mr <name>... [--keep]`.
 Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   final list = slugs.join(', ');
   final question = keep
-      ? 'Archive ${slugs.length} mod(s): $list? You can restore them in the GUI.'
+      ? 'Archive ${slugs.length} mod(s): $list? `cmm restore <name>` brings one back.'
       : 'Delete ${slugs.length} mod(s): $list?';
   if (!c.out.confirm(question, yes: c.yes)) return 1;
+  final op = PendingOp('remove', slugs, keep: keep);
+  if (queueIfRunning(c, f.gamePath, op)) return 0;
   final record = AmmRecord.load(f.gamePath);
   var failed = false;
   for (final s in slugs) {
     try {
-      final paths = ModOps.remove(s, record, f.gamePath, keep: keep);
+      final paths = keep
+          ? ModOps.turnOff(s, record, f.gamePath)
+          : ModOps.remove(s, record, f.gamePath);
+      // Saved each time: the next removal's undo snapshot reads it.
+      record.save(f.gamePath);
       c.out.log(
         LogLevel.ok,
         '$s: ${keep ? 'archived' : 'removed'} ${paths.join(', ')}',
@@ -230,17 +332,61 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   return failed ? 1 : 0;
 }
 
-/// `amm upgrade [<name>...]`; no names means everything.
+/// `cmm restore <name>`: turns an archived mod back on. [which] is the
+/// archive key, or the mod's name.
+Future<int> restore(Ctx c, String which) async {
+  final f = await c.facts();
+  if (!gameFound(c, f)) return 1;
+  final w = which.toLowerCase();
+  final archived = ModStore.scanArchived();
+  final a =
+      archived.where((a) => a.key == which).firstOrNull ??
+      archived
+          .where((a) => a.name.toLowerCase() == w || a.slug?.toLowerCase() == w)
+          .firstOrNull;
+  if (a == null) {
+    c.out.log(LogLevel.error, 'Nothing archived as "$which".');
+    return 1;
+  }
+  if (queueIfRunning(c, f.gamePath, PendingOp('restore', [a.key]))) return 0;
+  try {
+    ModOps.turnOn(a.key, AmmRecord.load(f.gamePath), f.gamePath);
+  } on ModOpsException catch (e) {
+    c.out.log(LogLevel.error, e.message);
+    return 1;
+  } on JournalException catch (e) {
+    // Archived before the game folder moved: it points outside it.
+    c.out.log(LogLevel.error, "Couldn't turn ${a.name} back on: ${e.message}");
+    return 1;
+  }
+  c.out.log(LogLevel.ok, '${a.name}: restored');
+  return 0;
+}
+
+/// `cmm upgrade [<name>...]`; no names means everything.
 Future<int> upgrade(Ctx c, List<String> slugs) async {
   final f = await _readyGame(c);
   if (f == null) return 1;
+  if (queueIfRunning(c, f.gamePath, PendingOp('upgrade', slugs))) return 0;
   final cat = await c.catalog();
   for (final w in cat.warnings) {
     c.out.line(w);
   }
   final record = AmmRecord.load(f.gamePath);
   final target = targetFor(f);
-  final scan = ModOps.upgrades(cat, record, ModStore.scanInstalled(), target);
+  // Mods installed from a branch stay on it.
+  final branches = <String, ModlistBranch>{};
+  for (final MapEntry(key: slug, value: e) in record.mods.entries) {
+    if (e.branch == null) continue;
+    if (await _branch(c, slug, e.branch) case final b?) branches[slug] = b;
+  }
+  final scan = ModOps.upgrades(
+    cat,
+    record,
+    ModStore.scanInstalled(),
+    target,
+    branches: branches,
+  );
   final asked = {for (final s in slugs) s.toLowerCase()};
   final todo = [
     for (final u in scan.upgrades)
@@ -251,7 +397,7 @@ Future<int> upgrade(Ctx c, List<String> slugs) async {
     c.out.line(
       scan.installed.contains(s)
           ? '$s is up to date.'
-          : "$s is not installed (or amm can't tell where it came from).",
+          : "$s is not installed (or final can't tell where it came from).",
     );
   }
   if (todo.isEmpty && asked.isEmpty) c.out.line('All mods are up to date.');

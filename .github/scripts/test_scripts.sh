@@ -12,7 +12,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 for f in "$ROOT"/macos/*.sh "$ROOT"/linux/*.sh; do bash -n "$f"; done
 
-for s in adofai-umm.sh adofai-umm-uninstall.sh; do
+for s in umm.sh umm-uninstall.sh adofai-umm.sh adofai-umm-uninstall.sh; do
     eval "$(sed -n '/^pick_mode()/,/^}/p' "$ROOT/macos/$s")"
     [ "$(pick_mode "" 2)" = rosetta ] || fail "$s: '' 2"
     [ "$(pick_mode "" 3)" = native ] || fail "$s: '' 3"
@@ -128,8 +128,56 @@ for ext in .original_ .bak; do
     [ ! -e "$MANAGED/UnityModManager" ] || fail "UMM folder remains"
 done
 
+# macOS UMM: official files placed by the script itself, over a game that
+# kkorenn's installer had patched.
+if [[ "$OSTYPE" == darwin* ]]; then
+    MH="$TMP/mac home"
+    MG="$MH/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice"
+    MA="$MG/ADanceOfFireAndIce.app"
+    MM="$MA/Contents/Resources/Data/Managed"
+    mkdir -p "$MM/UnityModManager" "$MA/Contents/MacOS"
+    printf '#!/bin/sh\necho "$DOORSTOP_TARGET_ASSEMBLY"\n' > "$MA/Contents/MacOS/ADanceOfFireAndIce"
+    chmod +x "$MA/Contents/MacOS/ADanceOfFireAndIce"
+    /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string 3.4.0" "$MA/Contents/Info.plist" >/dev/null
+    core="$MM/UnityEngine.CoreModule.dll"
+    echo "calls UnityModManager" > "$core"
+    echo orig > "$core.original_"
+    touch "$MM/UnityModManager/MonoMod.Core.dll"
+    echo on > "$MM/UnityModManager/Params.xml"
+    python3 -c '
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1] + "/umm.zip", "w") as z:
+    for n in ["UnityModManager.dll", "UnityModManager.xml", "0Harmony.dll", "dnlib.dll", "libdoorstop.dylib"]:
+        z.writestr("UnityModManagerInstaller/" + n, n)
+    z.writestr("UnityModManagerInstaller/run.sh", "\r\n".join([
+        "#!/bin/sh", "executable_name=\"\"", "target_assembly=\"Doorstop.dll\"",
+        "DOORSTOP_TARGET_ASSEMBLY=\"$target_assembly\" exec \"$1\"", ""]))
+' "$TMP"
+    mac_umm() { HOME="$MH" bash "$ROOT/macos/$1" native; }
+
+    mac_umm umm.sh >/dev/null || fail "macOS UMM install"
+    [ "$(cat "$core")" = orig ] && [ ! -e "$core.original_" ] || fail "macOS: patched CoreModule not restored"
+    [ ! -e "$MM/UnityModManager/MonoMod.Core.dll" ] || fail "macOS: kkorenn's files left"
+    [ "$(cat "$MM/UnityModManager/Params.xml")" = on ] || fail "macOS: Params.xml lost"
+    grep -q $'\r' "$MA/run.sh" || fail "macOS: run.sh not as released"
+    target=Contents/Resources/Data/Managed/UnityModManager/UnityModManager.dll
+    [ "$("$MA/umm-run.sh" "$MA/Contents/MacOS/ADanceOfFireAndIce")" = "$target" ] || fail "macOS: umm-run.sh doesn't run"
+    [ "$(shasum -a 256 < "$MM/UnityModManager/Config.xml" | cut -c1-16)" = 5fcaa6cf1c01e9a7 ] || fail "macOS: Config.xml differs from UMM's own"
+
+    # A clean DLL with an old copy beside it, as after a game update.
+    echo updated > "$core"; echo stale > "$core.original_"
+    mac_umm umm-uninstall.sh >/dev/null || fail "macOS UMM uninstall"
+    [ "$(cat "$core")" = updated ] || fail "macOS: uninstall put an old CoreModule back"
+    for f in "$MA/run.sh" "$MA/umm-run.sh" "$MA/libdoorstop.dylib" "$MM/UnityModManager"; do
+        [ ! -e "$f" ] || fail "macOS: $f remains"
+    done
+
+    echo "calls UnityModManager" > "$core"
+    if mac_umm umm.sh >/dev/null 2>&1; then fail "macOS: installed over a patched game without its original"; fi
+fi
+
 # CLI release: asset names must be the bare binaries, and install.sh must
-# install amm plus the ammtui symlink and add it to PATH once (curl stubbed,
+# install cmm plus the cmmtui and cmmgui symlinks and add it to PATH once (curl stubbed,
 # nothing downloaded, HOME sandboxed).
 bash -n "$ROOT/cli/install.sh"
 targets="$(sed -n '/^  cli:/,$p' "$ROOT/.github/workflows/release-gui.yml" | grep -o 'target: [a-z0-9-]*' | sed 's/target: /amm-/' | sort | tr '\n' ' ')"
@@ -138,20 +186,25 @@ for t in $targets; do
     echo "$t" | grep -Eq '^amm-(darwin-arm64|darwin-x64|linux-x64)$' || fail "asset name $t"
     case "$t" in *.zip) fail "$t is a zip" ;; esac
 done
-mkdir "$TMP/bin2" "$TMP/inst" "$TMP/home"
-printf '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done\nprintf "#!/bin/sh\\necho stub\\n" > "$out"\n' > "$TMP/bin2/curl"
+mkdir "$TMP/bin2" "$TMP/inst" "$TMP/home" "$TMP/inst2"
+touch "$TMP/inst/final"; ln -s final "$TMP/inst/finaltui"; ln -s final "$TMP/inst/finalgui" # an install from before the rename
+printf '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done\nprintf "#!/bin/sh\\necho Usage: ${STUB_NAME:-cmm}\\n" > "$out"\n' > "$TMP/bin2/curl"
 printf '#!/bin/sh\n[ "$1" = -s ] && echo Linux || echo x86_64\n' > "$TMP/bin2/uname"
 chmod +x "$TMP/bin2/curl" "$TMP/bin2/uname"
 for _ in 1 2; do
     PATH="$TMP/bin2:$PATH" HOME="$TMP/home" SHELL=/bin/bash AMM_INSTALL_DIR="$TMP/inst" \
         bash "$ROOT/cli/install.sh" >/dev/null
 done
-[ -x "$TMP/inst/amm" ] || fail "amm not installed"
-[ -L "$TMP/inst/ammtui" ] || fail "ammtui link"
+[ -x "$TMP/inst/cmm" ] || fail "cmm not installed"
+# Until 3.0 is out the latest release is 2.x, which only knows the old names.
+STUB_NAME=amm PATH="$TMP/bin2:$PATH" HOME="$TMP/home" SHELL=/bin/bash AMM_INSTALL_DIR="$TMP/inst2" bash "$ROOT/cli/install.sh" >/dev/null
+[ -x "$TMP/inst2/amm" ] && [ -L "$TMP/inst2/ammtui" ] && [ ! -e "$TMP/inst2/cmm" ] || fail "a 2.x binary not installed as amm"
+[ ! -e "$TMP/inst/final" ] && [ ! -L "$TMP/inst/finaltui" ] && [ ! -L "$TMP/inst/finalgui" ] || fail "install left the old final names"
+[ -L "$TMP/inst/cmmtui" ] && [ -L "$TMP/inst/cmmgui" ] || fail "cmmtui or cmmgui link"
 [ "$(grep -cxF "export PATH=\"$TMP/inst:\$PATH\"" "$TMP/home/.bashrc")" = 1 ] || fail "PATH line in .bashrc"
 
 # uninstall.sh undoes install.sh and leaves the rest of the profile alone.
-# PATH is cut down so it can't find (and remove) a real amm.
+# PATH is cut down so it can't find (and remove) a real cmm.
 bash -n "$ROOT/cli/uninstall.sh"
 UH="$TMP/uhome"; UI="$TMP/uinst"
 mkdir -p "$UH/.config/amm" "$UI"
@@ -161,8 +214,9 @@ echo '{}' > "$UH/.config/amm/config.json"
 SANDBOX_PATH="$TMP/bin2:/usr/bin:/bin"
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" SHELL=/bin/bash AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/install.sh" >/dev/null
 grep -q "$UI" "$UH/.bashrc" || fail "install didn't add PATH"
+touch "$UI/final"; ln -s final "$UI/finaltui" # old names left by an update from before the rename
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/uninstall.sh" --keep-config >/dev/null
-[ ! -e "$UI/amm" ] && [ ! -L "$UI/ammtui" ] || fail "uninstall left amm or ammtui"
+for n in cmm cmmtui cmmgui final finaltui; do [ ! -e "$UI/$n" ] && [ ! -L "$UI/$n" ] || fail "uninstall left $n"; done
 cmp -s "$UH/.bashrc" "$TMP/bashrc.orig" || { diff "$TMP/bashrc.orig" "$UH/.bashrc" >&2; fail "uninstall changed .bashrc beyond the installer's lines"; }
 [ -f "$UH/.config/amm/config.json" ] || fail "--keep-config removed the settings"
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/uninstall.sh" >/dev/null || fail "second uninstall failed"

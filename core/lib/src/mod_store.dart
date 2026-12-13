@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
+import 'journal.dart';
 import 'models.dart';
 import 'platform/game_paths.dart';
 import 'record.dart';
@@ -9,6 +10,10 @@ import 'record.dart';
 /// On-disk handling of installed and archived mods (Mods/, UMMMods/ and the
 /// `.adofai-archive` folder).
 class ModStore {
+  /// Finder and zip leftovers (`.DS_Store`, `._x`, `__MACOSX`), never mods.
+  static bool isJunk(String name) =>
+      name.startsWith('.') || name == '__MACOSX';
+
   /// Scans the game's mods folders (Mods/ and UMMMods/) for installed mods:
   /// folders (UMM-style) and loose .dll files (MelonLoader-style).
   static List<InstalledMod> scanInstalled() {
@@ -19,9 +24,12 @@ class ModStore {
       if (!dir.existsSync()) continue;
       for (final entity in dir.listSync()) {
         final name = p.basename(entity.path);
-        if (name.startsWith('.') || name == '__MACOSX') continue;
+        if (isJunk(name)) continue;
         if (!seen.add(entity.path)) continue;
         if (entity is Directory) {
+          // A folder that only holds other folders or loose files (a "temp"
+          // for unused mods) is not a mod.
+          if (!_looksLikeMod(entity)) continue;
           result.add(InstalledMod(
             name: infoField(entity.path, 'DisplayName') ?? name,
             path: entity.path,
@@ -35,6 +43,13 @@ class ModStore {
     result.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return result;
   }
+
+  /// A UMM Info.json, a Celestine mod.json, or a DLL at the folder's top.
+  static bool _looksLikeMod(Directory d) => d.listSync().any((e) {
+        if (e is! File) return false;
+        final n = p.basename(e.path).toLowerCase();
+        return n == 'info.json' || n == 'mod.json' || n.endsWith('.dll');
+      });
 
   /// Mods soft-deleted into the archive, sorted by name.
   static List<ArchivedMod> scanArchived() {
@@ -79,10 +94,10 @@ class ModStore {
 
   /// "Keep Data": moves [mod] into the archive so it stops loading but can be
   /// restored later.
-  static void archive(InstalledMod mod) {
+  static void archive(InstalledMod mod, {Tx? tx}) {
     final base = p.basename(mod.path);
-    final entryDir = _freshEntry(base);
-    moveEntity(mod.path, p.join(entryDir, base));
+    final entryDir = _freshEntry(base, tx);
+    _move(tx, mod.path, p.join(entryDir, base));
     File(p.join(entryDir, '_archive.json')).writeAsStringSync(jsonEncode({
       'name': mod.name,
       'origin': mod.path,
@@ -95,14 +110,14 @@ class ModStore {
   /// [gameRoot]) go into one archive entry that also keeps [record], so the
   /// mod restores whole and recorded again.
   static void archiveRecorded(String name, String slug, RecordEntry record,
-      List<String> paths, String gameRoot) {
-    final entryDir = _freshEntry(slug);
+      List<String> paths, String gameRoot, {Tx? tx}) {
+    final entryDir = _freshEntry(slug, tx);
     final items = <Map<String, String>>[];
     for (final abs in paths) {
       if (FileSystemEntity.typeSync(abs) == FileSystemEntityType.notFound) continue;
       final payload = p.join('files', p.relative(abs, from: gameRoot));
       Directory(p.dirname(p.join(entryDir, payload))).createSync(recursive: true);
-      moveEntity(abs, p.join(entryDir, payload));
+      _move(tx, abs, p.join(entryDir, payload));
       items.add({'origin': abs, 'payload': payload});
     }
     File(p.join(entryDir, '_archive.json')).writeAsStringSync(jsonEncode({
@@ -115,21 +130,31 @@ class ModStore {
 
   /// A new, empty archive entry named [base], or `base-2`, `base-3`… when an
   /// earlier archive already has the name (it must not be overwritten).
-  static String _freshEntry(String base) {
+  static String _freshEntry(String base, Tx? tx) {
     var dir = p.join(GamePaths.archivePath, base);
     for (var n = 2; FileSystemEntity.typeSync(dir) != FileSystemEntityType.notFound; n++) {
       dir = p.join(GamePaths.archivePath, '$base-$n');
     }
+    tx?.track(dir);
     Directory(dir).createSync(recursive: true);
     return dir;
   }
 
+  /// A plain move, or one [tx] can undo.
+  static void _move(Tx? tx, String from, String to) =>
+      tx == null ? moveEntity(from, to) : tx.move(from, to);
+
   /// Puts an archived mod back at its original location(s), replacing
   /// whatever is there.
-  static void restore(ArchivedMod a) {
+  static void restore(ArchivedMod a, {Tx? tx}) {
     for (final (origin, payload) in a.items) {
       Directory(p.dirname(origin)).createSync(recursive: true);
-      if (FileSystemEntity.typeSync(origin) != FileSystemEntityType.notFound) {
+      if (tx != null) {
+        // The transaction keeps whatever sat at [origin].
+        if (FileSystemEntity.typeSync(payload) != FileSystemEntityType.notFound) {
+          tx.move(payload, origin);
+        }
+      } else if (FileSystemEntity.typeSync(origin) != FileSystemEntityType.notFound) {
         if (FileSystemEntity.isDirectorySync(origin)) {
           Directory(origin).deleteSync(recursive: true);
         } else {
@@ -140,7 +165,12 @@ class ModStore {
         moveEntity(payload, origin);
       }
     }
-    deleteArchived(a);
+    if (tx != null) {
+      // Undo brings the entry back before it moves the files in.
+      tx.remove(p.join(GamePaths.archivePath, a.key));
+    } else {
+      deleteArchived(a);
+    }
   }
 
   /// Removes an archive entry for good.
@@ -158,7 +188,7 @@ class ModStore {
     for (final entity in Directory(dir).listSync()) {
       if (entity is! Directory) continue;
       final name = p.basename(entity.path);
-      if (name.startsWith('.')) continue;
+      if (isJunk(name)) continue;
       final hasInfo = entity
           .listSync()
           .any((f) => p.basename(f.path).toLowerCase() == 'info.json');

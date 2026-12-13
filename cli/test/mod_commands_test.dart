@@ -68,7 +68,7 @@ void main() {
     expect(lines[0], 'Alpha      1.2  Mods     mods.json');
     expect(lines[1], 'Beta       2.0  Mods     -');
     expect(lines[2], 'Gamma.dll  -    UMMMods  -');
-    expect(lines[3], '1 archived (restore them in the GUI)');
+    expect(lines[3], '1 archived (restore with `cmm restore <name>`)');
   });
 
   test('list with no mods says so', () async {
@@ -120,7 +120,7 @@ void main() {
   test('default prints, saves, validates', () async {
     final c = ctx(facts());
     expect(await setDefault(c, null), 0);
-    expect(env.sink.toString(), 'default: ml\n');
+    expect(env.sink.toString(), 'default: celestine\n');
     expect(await setDefault(c, 'rosetta'), 0);
     expect(Config.load(env: env.configEnv).defaultMethod, Method.rosetta);
     expect(await setDefault(c, 'bogus'), 2);
@@ -128,7 +128,7 @@ void main() {
 
   test('default refuses native on linux', () async {
     expect(await setDefault(ctx(facts(os: 'linux')), 'native'), 1);
-    expect(Config.load(env: env.configEnv).defaultMethod, Method.ml);
+    expect(Config.load(env: env.configEnv).defaultMethod, Method.celestine);
   });
 
   test('default accepts umm on linux as the classic UMM patch', () async {
@@ -180,7 +180,7 @@ void main() {
     expect(await modinstall(yesCtx(c), ['main', 'nope']), 1);
     expect(
       env.sink.toString(),
-      contains('Unknown mod(s): nope. Try `amm search`.'),
+      contains('Unknown mod(s): nope. Try `cmm search`.'),
     );
     expect(Directory('$game/UMMMods/main').existsSync(), isFalse);
   });
@@ -191,8 +191,88 @@ void main() {
     expect(await modinstall(yesCtx(c, f: f), ['main']), 1);
     expect(
       env.sink.toString(),
-      contains('No mod loader installed. Run `amm install` first.'),
+      contains('No mod loader installed. Run `cmm install` first.'),
     );
+  });
+
+  /// Serves modlist.org detail pages with a `main` and a beta `alpha` branch,
+  /// and zips like [serveZips]; records download queries in [asked].
+  void serveBranches(List<Map<String, String>> asked) {
+    httpClient = MockClient((req) async {
+      final seg = req.url.pathSegments;
+      if (seg.last != 'download') {
+        return http.Response(
+          jsonEncode({
+            'mod': {
+              'branches': [
+                {
+                  '_id': 'm',
+                  'name': 'main',
+                  'isDefault': true,
+                  'latestVersion': {'version': '1.0'},
+                },
+                {
+                  '_id': 'a',
+                  'name': 'alpha',
+                  'isBeta': true,
+                  'latestVersion': {'version': '2.0-a'},
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      asked.add(req.url.queryParameters);
+      final slug = seg[seg.length - 2];
+      final a = Archive()
+        ..addFile(ArchiveFile.string('$slug/Info.json', '{"Id":"$slug"}'));
+      return http.Response.bytes(ZipEncoder().encodeBytes(a), 200);
+    });
+  }
+
+  test('mi --beta installs the beta branch and list shows it', () async {
+    final asked = <Map<String, String>>[];
+    serveBranches(asked);
+    final c = Catalog.merge([], [mod('main', v: '1.0')]);
+    expect(await modinstall(yesCtx(c), ['main'], beta: true), 0);
+    expect(asked.single['branch'], 'a');
+    expect(env.sink.toString(), contains('Installing: main (alpha)'));
+    expect(env.sink.toString(), contains('✓ main 2.0-a'));
+    expect(AmmRecord.load(game).mods['main']!.branch, 'alpha');
+    env.sink.clear();
+    await list(yesCtx(c));
+    expect(env.sink.toString(), contains('2.0-a (alpha)'));
+  });
+
+  test('mi --branch with an unknown name installs nothing', () async {
+    serveBranches([]);
+    final c = Catalog.merge([], [mod('main', v: '1.0')]);
+    expect(await modinstall(yesCtx(c), ['main'], branch: 'nope'), 1);
+    expect(
+      env.sink.toString(),
+      contains('main has no "nope" branch (branches: main, alpha).'),
+    );
+    expect(AmmRecord.load(game).mods, isEmpty);
+  });
+
+  test('upgrade keeps a mod on its branch', () async {
+    final asked = <Map<String, String>>[];
+    serveBranches(asked);
+    Directory('$game/UMMMods/main').createSync(recursive: true);
+    (AmmRecord()
+          ..mods['main'] = const RecordEntry(
+            source: 'modlist.org',
+            version: '1.9-a',
+            paths: ['UMMMods/main'],
+            branch: 'alpha',
+          ))
+        .save(game);
+    final c = Catalog.merge([], [mod('main', v: '1.0')]);
+    expect(await upgrade(yesCtx(c), []), 0);
+    expect(env.sink.toString(), contains('main 1.9-a → 2.0-a'));
+    expect(asked.single['branch'], 'a');
+    expect(AmmRecord.load(game).mods['main']!.branch, 'alpha');
   });
 
   test('mi keeps going after a failed mod and exits 1', () async {
@@ -265,7 +345,7 @@ void main() {
     expect(await upgrade(yesCtx(c), ['a']), 0);
     expect(
       env.sink.toString(),
-      contains("a is not installed (or amm can't tell where it came from)."),
+      contains("a is not installed (or final can't tell where it came from)."),
     );
   });
 

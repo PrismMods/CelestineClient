@@ -92,8 +92,8 @@ void main() {
 
   test('methodChoices offers every method on v3 and preselects', () {
     final m = methodChoices(facts(), preselect: Method.native);
-    expect(m.methods, Method.values);
-    expect(m.selected, 1);
+    expect(m.methods, [Method.celestine, Method.ml, Method.native, Method.rosetta]);
+    expect(m.selected, 2);
   });
 
   test('methodChoices offers only rosetta on macOS v2', () {
@@ -104,8 +104,8 @@ void main() {
 
   test('methodChoices offers ml and UMM on linux', () {
     final m = methodChoices(facts(os: 'linux'), preselect: Method.rosetta);
-    expect(m.methods, [Method.ml, Method.rosetta]);
-    expect(m.selected, 1);
+    expect(m.methods, [Method.celestine, Method.ml, Method.rosetta]);
+    expect(m.selected, 2);
   });
 
   test('picker scrolls to keep the cursor on screen', () {

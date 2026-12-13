@@ -1,0 +1,1956 @@
+'use strict';
+// Celestine Client's window. It shows what the backend reports and sends what the user
+// asks for; every decision about files, loaders and mods is the backend's.
+// Backend and catalog text is untrusted: it only ever reaches the page as
+// text nodes, through h().
+
+const $ = (sel) => document.querySelector(sel);
+
+const TABS = ['home', 'browse', 'installed', 'loader', 'settings'];
+
+// The Settings tab's choices, kept in the page's own storage.
+const saved = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const save = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+let lang = ['en', 'ko'].find((l) => l === saved('lang')) ?? (/^ko\b/i.test(navigator.language) ? 'ko' : 'en');
+let animationMs = parseInt(saved('animationMs'), 10); // NaN until the player picks one
+let effect = ['rays', 'off'].find((x) => x === saved('effect')) ?? 'line';
+let hideWhilePlaying = saved('hideWhilePlaying') === 'on';
+const theme = ['light', 'dark'].find((x) => x === saved('theme')) ?? 'system';
+
+// How Browse and Installed can be sorted; equals go by name.
+const byName = (a, b) => (a.name ?? '').localeCompare(b.name ?? '', undefined, { sensitivity: 'base' });
+const BROWSE_SORTS = {
+  downloads: (a, b) => (b.downloads ?? -1) - (a.downloads ?? -1),
+  updated: (a, b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0),
+  name: () => 0,
+};
+const INSTALLED_SORTS = {
+  name: () => 0, // turning a mod off or on doesn't move its row
+  updates: (a, b) => !!b.mod.latest - !!a.mod.latest,
+  on: (a, b) => b.isOn - a.isOn,
+};
+const savedSort = (key, sorts) => (Object.hasOwn(sorts, saved(key) ?? '') ? saved(key) : Object.keys(sorts)[0]);
+let browseSort = savedSort('browseSort', BROWSE_SORTS);
+let installedSort = savedSort('installedSort', INSTALLED_SORTS);
+
+const S = {
+  tab: 'home',
+  version: '',
+  update: null, // the newer version, when there is one
+  doctor: null, // what's wrong with the installation, once known
+  celestine: false, // whether the Celestine loader can be downloaded
+  state: null,
+  stateError: null,
+  catalog: null,
+  catalogError: null,
+  catalogAt: 0,
+  installed: null,
+  installedError: null,
+  history: [],
+  queue: [], // the `pending` query: changes waiting for the game to close
+  failed: null,
+  starting: 0, // when Play asked for the game, until it is seen running
+  direct: false, // it was asked for without Steam
+  slow: false, // it was asked for, but never showed
+  job: null, // {id, op, key, starts (the game), lines, progress, subtitle, code}
+  notice: null, // a dismissible error line
+  stuck: false, // that line is about the game not quitting, so it offers Force quit
+  preview: null, // the migration preview: {method, re, plan, error, move}
+  then: null, // the mod install to start once a loader switch succeeds
+  panel: null, // that switch's finished panel, kept while the install runs
+  confirm: null, // {text, hint, ok, danger, twoStep, armed, onOk, alt, onAlt}
+  search: '',
+  category: null,
+  card: null, // the slug whose card is open
+  picked: null, // while picking several on Installed: the Set of their rows' keys
+  steps: [], // the jobs still to run after this one: runJob's arguments
+  flips: new Map(), // a mod row's key: what it is being switched to, until the list says so too
+  errors: [], // what went wrong in those that ran
+  copied: 0, // the timer while the game folder's button says Copied
+  branches: {}, // slug -> 'loading' | [{name, beta, version}]
+  versions: {}, // slug -> 'loading' | [{tag, version, beta}], a mod's GitHub releases
+  build: {}, // slug -> the branch picked on its row
+  historyOpen: false, // Recent changes on Installed
+  report: null, // {status: idle | sent | failed | saved, id, error, path}
+  fatal: null, // the backend's exit code once it died
+};
+
+// ---- Strings ----
+
+function t(key, args = {}) {
+  const s = STRINGS[lang][key] ?? STRINGS.en[key] ?? key;
+  return s.replace(/\{(\w+)\}/g, (m, k) => (k in args ? String(args[k]) : m));
+}
+
+// The singular key (key + '1') when n is 1.
+const tn = (key, n, args = {}) =>
+  t(n === 1 && STRINGS.en[key + '1'] ? key + '1' : key, { n, ...args });
+
+// A backend log line in the current language when it carries a known key.
+const lineText = (l) => (l.key && STRINGS[lang][l.key] ? t(l.key, l.args) : plain(l.text));
+
+// Text without a key, such as an install script's, by the log_ string whose English it reads as.
+const PLAIN = Object.entries(STRINGS.en).filter(([k]) => k.startsWith('log_')).map(([key, en]) => ({
+  key,
+  names: [...en.matchAll(/\{(\w+)\}/g)].map((m) => m[1]),
+  re: new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '(.+)')}$`),
+}));
+function plain(text) {
+  if (lang === 'en' || !text) return text;
+  const [, number, rest] = /^(\d+\. )?([^]*)$/.exec(text);
+  for (const { key, names, re } of PLAIN) {
+    const m = re.exec(rest);
+    if (m) return (number ?? '') + t(key, Object.fromEntries(names.map((n, i) => [n, m[i + 1]])));
+  }
+  return text;
+}
+
+function ago(when) {
+  const s = (Date.now() - new Date(when)) / 1000;
+  if (s > 7 * 86400) return new Date(when).toLocaleDateString(lang);
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+  for (const [unit, n] of [['day', 86400], ['hour', 3600], ['minute', 60]]) {
+    if (s >= n) return rtf.format(-Math.floor(s / n), unit);
+  }
+  return t('justNow');
+}
+
+
+// ---- Bridge ----
+
+let nextId = 1;
+const waiting = new Map();
+
+function request(op, args = {}) {
+  const id = nextId++;
+  return new Promise((resolve) => {
+    waiting.set(id, resolve);
+    window.webkit.messageHandlers.amm.postMessage(JSON.stringify({ v: 1, id, op, args }));
+  });
+}
+
+// Asks the window itself: focusGame, hide, or show after a hide; theme-light, theme-dark or theme-system, which the
+// page's prefers-color-scheme follows.
+const shell = (what) => window.webkit.messageHandlers.shell.postMessage(what);
+
+// WebKit won't follow a file:// link outside the page's folder, so the backend opens logs and folders.
+const openPath = (path) => request('openPath', { path });
+
+window.amm = {
+  receive(m) {
+    if ('ok' in m) {
+      const resolve = waiting.get(m.id);
+      waiting.delete(m.id);
+      resolve?.(m);
+      return;
+    }
+    if (m.event === 'hello') S.version = m.version;
+    else if (S.job && m.job === S.job.id) jobEvent(m);
+    render();
+  },
+  backendDied(code) {
+    S.fatal = code;
+    render();
+  },
+};
+
+// While the game runs or is starting, or Steam is closing, re-read the state
+// every 3 s, so Play follows it. Changes queued while ADOFAI runs apply once it closes (R30):
+// once it is seen closed with changes still queued and no job running, apply
+// them. The "Apply now" beside the queue is the fallback.
+const START_LIMIT = 60000; // Steam may need to open and log in first
+let watching = 0;
+let closed = false; // the game was seen closing, and the queue wasn't looked at since
+function gotState(s) {
+  const wasRunning = S.state?.gameRunning;
+  S.state = s;
+  if (s) closed = !s.gameRunning && (closed || !!wasRunning);
+  if (s && wasRunning === false && s.gameRunning) gameOpened();
+  if (s && wasRunning && !s.gameRunning) shell('show');
+  watchGame();
+  sendSpeed();
+  if (closed && S.stuck) {
+    S.notice = null;
+    S.stuck = false;
+  }
+  // A job can be running, such as the one that quit the game: its end reads the state again.
+  if (closed && !busy()) {
+    closed = false;
+    if (s.pendingCount > 0) runJob('pendingApply', { restart: false }, 'apply');
+  }
+  if (s?.gameRunning) {
+    S.starting = 0;
+    S.slow = false;
+  }
+  if (s?.steam === 'stuck') S.starting = 0; // Home says why the game won't come
+  if (s?.gameRunning || S.starting || s?.steam) {
+    watching ||= setInterval(watch, 3000);
+  } else {
+    clearInterval(watching);
+    watching = 0;
+  }
+}
+
+// Play's game comes to the front: Steam's window can be there instead. One started elsewhere already has its place,
+// and hides this window only when nobody is using it.
+function gameOpened() {
+  if (S.starting) shell('focusGame');
+  if (hideWhilePlaying && (S.starting || !document.hasFocus())) shell('hide');
+}
+
+// While the game hides this window, the backend tells when it opens and closes: a hidden page's timers slow down.
+let asked = false;
+function watchGame() {
+  if (asked || !hideWhilePlaying || !S.state) return;
+  asked = true;
+  request('waitGame', { open: !S.state.gameRunning }).then(() => request('state')).then((r) => {
+    asked = false;
+    if (!r.ok) return;
+    gotState(r.data);
+    render();
+  });
+}
+
+function watch() {
+  // Nobody is looking and nothing waits: leave the game alone.
+  if (document.hidden && !S.starting && !S.state?.pendingCount) return;
+  request('state').then((r) => {
+    if (!r.ok) return;
+    const was = S.state;
+    if (S.starting && Date.now() - S.starting > START_LIMIT) {
+      S.starting = 0;
+      S.slow = !r.data.gameRunning;
+      render();
+    }
+    gotState(r.data);
+    // A redraw takes the focus off a button, so only for news.
+    if (JSON.stringify(was) === JSON.stringify(r.data)) return;
+    render();
+    // What failed to load, say, or that Steam is stuck.
+    if (((was?.gameRunning && !r.data.gameRunning) || was?.steam !== r.data.steam) && !busy()) refresh();
+  });
+}
+
+// state resolves once the new state is in; scene once all is that answers fast. The installed list waits for the catalog.
+function refresh() {
+  const state = request('state').then((r) => {
+    gotState(r.ok ? r.data : null);
+    S.stateError = r.ok ? null : r.error;
+    render();
+  });
+  const scene = [state];
+  let installed;
+  for (const [op, key, fallback] of [
+    ['installed', 'installed', null],
+    ['history', 'history', []],
+    ['pending', 'queue', []],
+    ['failed', 'failed', null],
+    ['doctor', 'doctor', null],
+  ]) {
+    const got = request(op).then((r) => {
+      S[key] = r.ok ? r.data : fallback;
+      if (op === 'installed') S.installedError = r.ok ? null : r.error;
+      if (op === 'installed' && r.ok) {
+        for (const m of r.data.on) if (m.slug && m.recorded && !(m.slug in S.versions)) loadVersions(m.slug);
+      }
+      render();
+    });
+    if (op === 'installed') installed = got;
+    else scene.push(got);
+  }
+  return { state, installed, scene: Promise.all(scene) };
+}
+
+// Keeps the list it has while a new one loads.
+function loadCatalog() {
+  S.catalogError = null;
+  render();
+  request('catalog').then((r) => {
+    if (r.ok) {
+      S.catalog = r.data;
+      S.catalogAt = Date.now();
+      for (const e of r.data.entries) if (e.modlist && !(e.slug in S.branches)) loadBranches(e.slug);
+    } else {
+      S.catalogError = r.error;
+    }
+    render();
+  });
+}
+
+// Once per mod and session (the Celestine Worker keeps the lists an hour).
+function loadVersions(slug) {
+  S.versions[slug] = 'loading';
+  request('versions', { slug }).then((r) => {
+    S.versions[slug] = r.ok ? r.data : [];
+    render();
+  });
+}
+
+function loadBranches(slug) {
+  S.branches[slug] = 'loading';
+  request('branches', { slug }).then((r) => {
+    S.branches[slug] = r.ok ? r.data : [];
+    render();
+  });
+}
+
+// ---- Jobs ----
+
+const busy = () => S.job != null && S.job.code == null;
+const FLIPS = { modOn: true, modOff: false };
+// Mods are being switched on or off: more can join the line, and nothing else dims for so short a while.
+const flipping = () => busy() && S.job.op in FLIPS;
+
+async function runJob(op, args, key) {
+  if (busy()) return;
+  S.notice = null;
+  S.stuck = false;
+  // The job id is the id of the request that starts it.
+  // A restart goes through Steam.
+  const restart = op === 'pendingApply' && args.restart;
+  if (restart) S.direct = false;
+  S.job = { id: nextId, op, key, starts: restart || op === 'play', lines: [], progress: null, subtitle: '', code: null };
+  render();
+  const r = await request(op, args);
+  if (!r.ok) {
+    S.job = null;
+    S.flips.delete(key);
+    S.then = null; // a switch that never ran must not install later
+    nextStep(r.error === 'busy' ? t('busy') : r.error);
+    render();
+  }
+}
+
+// Runs [steps] (runJob's arguments) one after another; one that fails doesn't stop the rest.
+function runEach(steps) {
+  if (busy()) return;
+  S.picked = null;
+  S.steps = steps;
+  for (const [op, , key] of steps) if (op in FLIPS) S.flips.set(key, FLIPS[op]);
+  nextStep();
+}
+
+// Switches the mod in row [key] on or off, after those already in line. Its row shows it at once.
+function turn(op, args, key) {
+  if (!busy()) return runEach([[op, args, key]]);
+  S.flips.set(key, FLIPS[op]);
+  S.steps.push([op, args, key]);
+  render();
+}
+
+// A job ended, with [error] or well: starts the next, or after the last shows what went wrong.
+function nextStep(error) {
+  if (error) S.errors.push(error);
+  const next = S.steps.shift();
+  if (next) runJob(...next);
+  else if (S.errors.length) S.notice = [...new Set(S.errors.splice(0))].join('\n');
+}
+
+function jobEvent(m) {
+  const j = S.job;
+  if (m.event === 'log') j.lines.push(m);
+  else if (m.event === 'progress') j.progress = m;
+  else if (m.event === 'subtitle') j.subtitle = m.text;
+  else if (m.event === 'done') {
+    j.code = m.code;
+    j.progress = null;
+    if (j.starts && j.code === 0) S.starting = Date.now();
+    const { state, installed } = refresh();
+    if (j.code !== 0) S.flips.delete(j.key);
+    else installed.then(() => S.flips.delete(j.key));
+    if (j.op.startsWith('loader')) {
+      loadCatalog(); // which mods need another loader has changed
+      const next = S.then;
+      S.then = null;
+      // Exit code 0 isn't proof of the switch: install only once the game
+      // reads as on MelonLoader. Otherwise the switch's log stays as it is.
+      if (next && j.code === 0) {
+        state.then(() => {
+          if (S.state?.loader !== 'melonLoader' || busy()) return;
+          if (S.job === j) {
+            S.panel = j;
+            S.job = null;
+          }
+          next();
+        });
+      }
+      return; // its panel stays until Done
+    }
+    S.job = null;
+    if (j.op.startsWith('report')) reportDone(j);
+    else {
+      nextStep(j.code !== 0 && (j.lines.filter((l) => l.level === 'error').map(lineText).join('\n') || t('failed')));
+      if (j.code !== 0) S.stuck = j.op === 'quitGame';
+    }
+  }
+}
+
+// ---- DOM ----
+
+const kids = (list) => list.flat(Infinity).filter((k) => k != null && k !== false && k !== '');
+
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (typeof v === 'function') (el.handlers ??= {})[k] = el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids(children));
+  return el;
+}
+
+const fill = (el, ...children) => el.replaceChildren(...kids(children));
+
+// fill, but changes what is already there instead of replacing it. A replaced row loses its hover, focus and moves for
+// a frame, which flickers. Only for what [h] made: that keeps the handlers where they can be handed over.
+function patch(el, ...children) {
+  const old = [...el.childNodes];
+  const next = kids(children);
+  next.forEach((n, i) => {
+    const o = old[i];
+    const text = n.nodeType ? n.nodeType === Node.TEXT_NODE && n.data : String(n);
+    if (!o) el.append(n);
+    else if (text !== false && o.nodeType === Node.TEXT_NODE) { if (o.data !== text) o.data = text; }
+    else if (text !== false || o.nodeName !== n.nodeName) o.replaceWith(n);
+    else become(o, n);
+  });
+  for (const o of old.slice(next.length)) o.remove();
+}
+
+// Makes [o] the same as [n], an element of the same kind.
+function become(o, n) {
+  for (const { name } of [...o.attributes]) if (!n.hasAttribute(name)) o.removeAttribute(name);
+  for (const { name, value } of n.attributes) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
+  for (const k in o.handlers) o[k] = null;
+  Object.assign(o, o.handlers = n.handlers);
+  patch(o, ...n.childNodes);
+  if (o.nodeName === 'SELECT') o.selectedIndex = n.selectedIndex; // a choice made in it outlives its options' attributes
+}
+const dim = (text, cls = '') => h('div', { class: `dim ${cls}` }, text);
+const label = (text) => h('div', { class: 'label' }, text);
+
+// An action button; every one is disabled while a job runs unless [always].
+const btn = (text, onclick, cls = '', always = false) =>
+  h('button', { class: `btn ${cls}`, onclick, disabled: !always && busy() }, text);
+
+function meter(fraction) {
+  if (fraction == null) return null;
+  return h('span', { class: 'meter' }, h('span', { style: `width:${Math.round(fraction * 100)}%` }));
+}
+
+// The running job's progress in place of [nodes] when the job is [key]'s.
+function slot(key, ...nodes) {
+  if (!busy() || S.job.key !== key || S.flips.has(key)) return nodes;
+  const f = S.job.progress?.fraction;
+  return h('span', { class: 'prog dim' }, meter(f), f == null ? t('running') : `${Math.round(f * 100)}%`);
+}
+
+const rowClass = (key) => (busy() && S.job.key === key && !S.flips.has(key) ? 'row sel' : 'row');
+
+function ask(c) {
+  S.confirm = c;
+  render();
+}
+
+// ---- Render ----
+
+let timer = 0;
+function render() {
+  timer ||= setTimeout(() => {
+    timer = 0;
+    draw();
+  }, 16);
+}
+
+function draw() {
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  for (const el of document.querySelectorAll('[data-tp]')) el.placeholder = t(el.dataset.tp);
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    b.classList.toggle('on', b.dataset.tab === S.tab);
+    b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false');
+    // data-t above just reset the text, so a badge never doubles up.
+    const bad = b.dataset.tab === 'loader' ? S.doctor?.filter((x) => x.problem).length
+      : b.dataset.tab === 'installed' && S.installed ? loadProblems().length : 0;
+    if (bad) b.append(h('span', { class: 'badge', role: 'img', 'aria-label': tn(b.dataset.tab === 'loader' ? 'nProblems' : 'failedTitle', bad) }, String(bad)));
+  }
+  for (const id of TABS) $('#' + id).hidden = S.tab !== id;
+
+  const n = $('#notice');
+  n.hidden = !S.notice;
+  if (S.notice) {
+    fill(n, h('span', { class: 'grow' }, S.notice),
+      S.stuck && btn(t('forceQuit'), forceQuit, 'small'),
+      btn(t('dismiss'), () => { S.notice = null; S.stuck = false; render(); }, 'small', true));
+  }
+
+  document.body.classList.toggle('flipping', flipping());
+  ({ home: drawHome, browse: drawBrowse, installed: drawInstalled, loader: drawLoader, settings: drawSettings })[S.tab]();
+  drawFooter();
+  drawReport();
+  drawModal();
+  motion();
+
+  show($('#fatal'), S.fatal != null);
+  if (S.fatal != null) {
+    fill($('#fatal'), h('div', { class: 'dialog' },
+      h('p', {}, t('backendStopped', { code: S.fatal })),
+      h('div', { class: 'row end' }, h('button', { class: 'btn pri', onclick: () => window.close() }, t('quit')))));
+  }
+}
+
+// ---- Motion ----
+
+// The motion of Celestine's in-game menu, with its lengths and distances. Every redraw rebuilds what it shows, so this
+// compares what is on the page with the last draw and moves only what changed; a redraw meanwhile carries a move on.
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+// The player's own choice wins over the system's. Every length here is as at 150 ms, the setting's default.
+const motionMs = () => (animationMs >= 0 ? animationMs : reduced.matches ? 0 : 150);
+const still = () => motionMs() === 0;
+const scaled = (ms) => ms * motionMs() / 150;
+
+// Celestine's menu and loading screen move at the client's speed. One try for each speed, so a failure isn't repeated.
+let sentSpeed;
+function sendSpeed() {
+  const value = motionMs();
+  const had = S.state?.loaderSettings?.animationMs;
+  if (had == null || had === value || sentSpeed === value) return;
+  sentSpeed = value;
+  request('setLoaderSetting', { key: 'animationMs', value }).then((r) => {
+    if (r.ok && S.state) S.state = { ...S.state, loaderSettings: r.data };
+  });
+}
+const OUT = 'cubic-bezier(.33, 1, .68, 1)';
+const REST = { opacity: 1, transform: 'none' };
+const last = {}; // key: the value the last draw showed, and the move its change started
+
+// Moves [el] when [value] isn't what the last draw showed for [key]. [frames] gets the old value; null: no move.
+function change(key, value, el, ms, frames, easing = OUT) {
+  ms = scaled(ms);
+  const now = performance.now();
+  const was = last[key];
+  if (!was || was.value !== value) last[key] = { value, at: now, frames: was && !arriving ? frames(was.value) : null };
+  const { at, frames: f } = last[key];
+  if (el && f && !still() && now - at < ms) el.animate(f, { duration: ms, easing }).currentTime = now - at;
+}
+
+const depth = () => TABS.indexOf(S.tab)
+  + (S.tab !== 'loader' ? 0 : S.panel || S.job?.op.startsWith('loader') ? 0.2 : S.preview ? 0.1 : 0);
+
+// Moves [el] from where the last draw had it, when something new pushed it aside; [by]: the element that says how far.
+function glide(key, el, by = el) {
+  const { offsetLeft: x, offsetTop: y } = by;
+  change(`at ${key}`, [x, y, innerWidth, innerHeight].join(' '), el, 250, (was) => {
+    const [fromX, fromY, w, h] = was.split(' ').map(Number);
+    return w === innerWidth && h === innerHeight && [{ transform: `translate(${fromX - x}px, ${fromY - y}px)` }, { transform: 'none' }];
+  });
+}
+
+const FADE = [{ opacity: 0 }, { opacity: 1 }];
+// Fades [el] in when it wasn't there at the last draw.
+function appear(key, el) {
+  if (!arriving) last[key] ??= { value: false };
+  change(key, true, el, 250, () => FADE);
+}
+
+// The first scene: kept back (app.css) until all that answers fast is in, then it rises into place, top to bottom.
+let arriving = true;
+function arrive() {
+  draw(); // where everything starts from
+  arriving = false;
+  document.body.classList.remove('arriving');
+  drawLight();
+  if (still()) return;
+  for (const el of [$('.bar'), $('.foot'), effect === 'rays' && $('#light')]) el && el.animate(FADE, { duration: scaled(300), easing: OUT });
+  [...$('#home').children].filter((el) => el.id !== 'light').forEach((el, i) => {
+    el.animate([{ opacity: 0, transform: 'translateY(14px)' }, REST],
+      { duration: scaled(380), delay: scaled(i * 45), easing: OUT, fill: 'backwards' });
+  });
+}
+
+let openCard = null;
+function motion() {
+  // What comes late, as the installed list does, fades in, and what it pushes aside glides.
+  for (const el of document.querySelectorAll('.tabs button, #report-open')) glide(el.dataset.tab ?? el.id, el);
+  for (const el of document.querySelectorAll('.badge')) appear(`badge ${el.parentElement.dataset.tab}`, el);
+  if (S.version) appear('version', $('#foot-right'));
+  if (S.tab === 'home') {
+    for (const el of $('#home').children) if (el.id !== 'light') glide(`home ${el.id || el.tagName}`, el);
+    if (effect === 'rays') glide('light', $('#light'), $('#home picture'));
+    if ($('#home-count').textContent) appear('home-count', $('#home-count'));
+    for (const el of $('#home-rows').children) appear(`row ${el.textContent}`, el);
+  }
+
+  // Another page slides in from the side it lies on.
+  change('page', depth(), $('#' + S.tab), 150,
+    (was) => [{ opacity: 0, transform: `translateX(${depth() > was ? 12 : -12}px)` }, REST]);
+
+  // A switch's dot fills or empties. Two copies of a mod share a name, so count them.
+  const seen = {};
+  for (const row of document.querySelectorAll('[role="switch"]')) {
+    const name = row.getAttribute('aria-label');
+    const n = seen[name] = (seen[name] ?? 0) + 1;
+    const on = { backgroundColor: 'var(--acc-fill)', borderColor: 'var(--acc-fill)' };
+    const off = { backgroundColor: 'transparent', borderColor: 'var(--dim)' };
+    const isOn = row.getAttribute('aria-checked') === 'true';
+    change(`switch ${n} ${name}`, isOn, row.querySelector('.dot'), 120, () => (isOn ? [off, on] : [on, off]), 'ease-in-out');
+    // A word says so when the change takes a moment.
+    const word = row.querySelector('.turning');
+    if (word && !still()) word.came ??= word.animate(FADE, { duration: scaled(150), delay: 250, easing: OUT, fill: 'backwards' });
+  }
+
+  // A card drops out of its row, and fades away.
+  const card = $('.card');
+  change('card', card && S.card, card, 150,
+    () => card && [{ opacity: 0, transform: `translateY(${card.dataset.up ? 6 : -6}px)` }, REST]);
+  if (!card && openCard?.tab === S.tab && !still()) {
+    const { el } = openCard;
+    el.inert = true;
+    $(`#${S.tab} .list`)?.append(el);
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: scaled(150), easing: OUT, fill: 'forwards' });
+    setTimeout(() => el.remove(), scaled(150));
+  }
+  openCard = card && { el: card, tab: S.tab };
+
+  // Progress glides to its next value instead of jumping; a new job's starts empty.
+  const f = busy() ? S.job.progress?.fraction ?? 0 : null;
+  for (const bar of document.querySelectorAll('.meter > span')) {
+    change('meter', f, bar, 250, (was) => f != null && [{ width: `${(was ?? 0) * 100}%` }, { width: `${f * 100}%` }]);
+  }
+  if (f == null) last.meter = { value: null };
+}
+
+// Shows or hides a dialog's overlay: the dialog rises a little into place, and sinks as it goes. Hidden by a timer, as
+// a covered window's moves may never finish.
+const closing = new Map(); // overlay: its timer
+function show(el, on) {
+  const dialog = () => el.querySelector('.dialog');
+  const low = `translateY(${Math.round(innerHeight * 0.04)}px)`;
+  if (on) {
+    if (!el.hidden && !el.inert) return;
+    clearTimeout(closing.get(el));
+    for (const a of el.getAnimations({ subtree: true })) a.cancel();
+    el.hidden = el.inert = false;
+    if (still()) return;
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: scaled(220), easing: OUT });
+    // Once the dialog is filled in.
+    queueMicrotask(() => dialog()?.animate([{ transform: low }, { transform: 'none' }], { duration: scaled(220), easing: OUT }));
+  } else if (!el.hidden && !el.inert) {
+    el.inert = true;
+    if (still()) { el.hidden = true; return; }
+    const end = { duration: scaled(160), easing: OUT, fill: 'forwards' };
+    dialog()?.animate([{ transform: 'none' }, { transform: low }], end);
+    el.animate([{ opacity: 1 }, { opacity: 0 }], end);
+    closing.set(el, setTimeout(() => {
+      el.hidden = true;
+      for (const a of el.getAnimations({ subtree: true })) a.cancel();
+    }, scaled(160)));
+  }
+}
+
+// Takes a dialog from [from], its height before its content changed, to the height it has now.
+function fit(el, from) {
+  el.getAnimations().find((a) => a.id === 'fit')?.cancel();
+  const to = el.offsetHeight;
+  if (!from || from === to || still()) return;
+  const at = (height) => ({ height: `${height}px`, overflow: 'hidden' });
+  el.animate([at(from), at(to)], { id: 'fit', duration: scaled(220), easing: OUT });
+}
+
+// ---- Dropdowns ----
+
+// A select's own list is the system's, which can't move as the rest does: this one opens in its place. The select
+// stays what holds the value, and gets its change event, even when a redraw has replaced it meanwhile.
+let menu = null; // the open list: { el, select, at }
+
+function openMenu(select) {
+  const options = [...select.options];
+  const el = h('div', { class: 'menu', role: 'listbox', tabindex: '-1', 'aria-label': select.ariaLabel ?? select.labels[0]?.textContent },
+    options.map((o, i) => h('div', {
+      id: `option-${i}`, role: 'option', 'aria-selected': String(o.selected), 'aria-disabled': o.disabled && 'true',
+      onmousemove: () => pointAt(i), onclick: () => pick(i),
+    }, o.textContent)));
+  menu = { el, select, at: -1 };
+  el.addEventListener('click', (ev) => ev.stopPropagation()); // a click outside a mod's card would close the card
+  el.addEventListener('keydown', menuKey);
+  document.body.append(el);
+  const r = select.getBoundingClientRect();
+  const below = innerHeight - r.bottom - 12, above = r.top - 12;
+  const up = el.offsetHeight > below && above > below;
+  Object.assign(el.style, {
+    minWidth: `${r.width}px`,
+    maxHeight: `${Math.min(320, up ? above : below)}px`,
+    [up ? 'bottom' : 'top']: `${up ? innerHeight - r.top + 4 : r.bottom + 4}px`,
+  });
+  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
+  el.focus({ preventScroll: true });
+  pointAt(select.selectedIndex);
+  if (!still()) el.animate([{ opacity: 0, transform: `translateY(${up ? 6 : -6}px)` }, REST], { duration: scaled(150), easing: OUT });
+}
+
+function closeMenu() {
+  const { el, select } = menu;
+  menu = null;
+  if (document.activeElement === el && select.isConnected) select.focus({ preventScroll: true });
+  if (still()) return el.remove();
+  el.inert = true;
+  el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: scaled(120), easing: OUT, fill: 'forwards' });
+  setTimeout(() => el.remove(), scaled(120));
+}
+
+function pointAt(i) {
+  const { el, at } = menu;
+  if (i === at || !el.children[i]) return;
+  el.children[at]?.classList.remove('at');
+  el.children[i].classList.add('at');
+  el.children[i].scrollIntoView({ block: 'nearest' });
+  el.setAttribute('aria-activedescendant', `option-${i}`);
+  menu.at = i;
+}
+
+function pick(i) {
+  const { select } = menu;
+  if (select.options[i]?.disabled) return;
+  closeMenu();
+  if (i < 0 || select.selectedIndex === i) return;
+  select.selectedIndex = i;
+  select.dispatchEvent(new Event('change'));
+  if (!select.isConnected) render(); // the one that replaced it shows the choice too
+}
+
+function menuKey(e) {
+  e.stopPropagation(); // Escape closes the list, not the card or dialog under it
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const options = [...menu.select.options];
+  // The next option from [i] on, going [step] at a time, that can be picked and passes [test].
+  const next = (i, step, test = () => true) => {
+    for (; options[i]; i += step) if (!options[i].disabled && test(options[i])) return i;
+    return -1;
+  };
+  const { at } = menu;
+  if (e.key === 'Tab') return closeMenu();
+  if (e.key === 'Escape') closeMenu();
+  else if (e.key === 'Enter' || e.key === ' ') pick(at);
+  else if (e.key === 'ArrowDown') pointAt(next(at + 1, 1));
+  else if (e.key === 'ArrowUp') pointAt(next(at - 1, -1));
+  else if (e.key === 'Home') pointAt(next(0, 1));
+  else if (e.key === 'End') pointAt(next(options.length - 1, -1));
+  else if (e.key.length === 1) {
+    const starts = (o) => o.textContent.toLowerCase().startsWith(e.key.toLowerCase());
+    const i = next(at + 1, 1, starts);
+    pointAt(i < 0 ? next(0, 1, starts) : i);
+  } else return;
+  e.preventDefault();
+}
+
+function startMenus() {
+  document.addEventListener('mousedown', (e) => {
+    if (menu?.el.contains(e.target)) return;
+    const was = menu?.select;
+    if (menu) closeMenu();
+    const select = e.target.closest('select');
+    if (!select || select.disabled || e.button !== 0) return;
+    e.preventDefault(); // the system's list
+    if (select !== was) openMenu(select);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName !== 'SELECT' || ![' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    openMenu(e.target);
+  });
+  const away = (e) => { if (menu && (e.target === window || !menu.el.contains(e.target))) closeMenu(); };
+  document.addEventListener('scroll', away, true);
+  addEventListener('resize', away);
+  addEventListener('blur', away);
+}
+
+// ---- Home ----
+
+function openTab(tab) {
+  light.enter = tab === 'home' && S.tab !== tab;
+  S.tab = tab;
+  S.card = null;
+  S.picked = null;
+  render();
+}
+
+// What Play says, whether it can be pressed, and the line under it.
+function playState() {
+  const s = S.state;
+  const n = S.queue.length;
+  if (!s) return { text: t('play'), off: true, status: S.stateError ?? t('loading') };
+  if (!s.found) return { text: t('play'), off: true, status: '' }; // the row below says why
+  const starting = t(S.direct ? 'playStartingDirect' : 'playStarting');
+  if (s.gameRunning) return { text: t('playing'), off: true, status: t('playRunning') };
+  if (busy() && S.job.key === 'play') {
+    return { text: t('starting'), off: true, status: n > 0 ? tn('playApplying', n) : starting };
+  }
+  if (s.steam === 'stuck') return { text: t('play'), off: true, status: '' }; // so does the doctor's row
+  if (S.starting) return { text: t('starting'), off: true, status: starting };
+  if (busy()) return { text: t('play'), off: true, status: t('playBusy') };
+  return { text: t('play'), off: false, status: S.slow ? t(S.direct ? 'playSlowDirect' : 'playSlow') : n > 0 ? tn('playQueued', n) : '' };
+}
+
+function play() {
+  if (playState().off) return;
+  drawIn();
+  // Steam can have opened or closed since the last look.
+  request('state').then((r) => {
+    if (r.ok) gotState(r.data);
+    render();
+    const s = S.state;
+    if (playState().off) return;
+    if (!s.withoutSteam) return startGame(true);
+    ask({
+      text: t('steamClosed'),
+      hint: [t('withoutSteamLoses'), s.withoutSteam === 'noMods' && t('withoutSteamNoMods', { loader: loaderShort(s.loader) })].filter(Boolean).join(' '),
+      ok: t('openWithSteam'),
+      onOk: () => startGame(true),
+      alt: t('withoutSteam'),
+      onAlt: () => startGame(false),
+    });
+  });
+}
+
+function startGame(steam) {
+  if (playState().off) return render();
+  S.slow = false;
+  S.direct = !steam;
+  runJob('play', { steam }, 'play');
+}
+
+// Writes only a change: setting the same text again can make a screen reader repeat it.
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+
+// The Prism mods that are on, from red to purple, in their colours on PrismMods' site: a line along Home's bottom edge,
+// or Home's crystal as a prism, a beam coming in and leaving as a ray each. Still, but for drawIn.
+const GEMS = { quartz: '#e8a3b4', topaz: '#f0703c', sapphire: '#3a6ff0', amethyst: '#8b5cf6' };
+// parts: what drawIn moves, as [element, the clip it starts from, ms, delay]. enter: it moves once it's drawn; as the
+// client opens, only the line does.
+const light = { shown: '', parts: [], enter: effect === 'line', settling: 0 };
+
+// Degrees round the colour wheel, red at 0; a pink is a little under.
+function hue(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  return 60 * (max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d);
+}
+
+// The mods in the spectrum's order. One without a colour of its own takes the middle of the widest gap left, so it
+// changes only when another such mod comes or goes. Celestine's menu gives the same ones (PrismMod.cs).
+function spectrum(mods) {
+  const taken = Object.values(GEMS).map(hue);
+  return mods.map((m) => {
+    if (GEMS[m.prism]) return { name: m.name, color: GEMS[m.prism], at: hue(GEMS[m.prism]) };
+    taken.sort((a, b) => a - b);
+    const gaps = taken.slice(1).map((to, i) => Math.round(to - taken[i]));
+    const i = gaps.indexOf(Math.max(...gaps));
+    const at = (taken[i] + taken[i + 1]) / 2;
+    taken.push(at);
+    return { name: m.name, color: `hsl(${at} 60% 62%)`, at };
+  }).sort((a, b) => a.at - b.at);
+}
+
+// The Prism mods that are on. The installed list waits for the catalog, so until it's here they are the last run's.
+function prismMods() {
+  if (!S.installed) try { return JSON.parse(saved('prismMods')) ?? []; } catch { return []; }
+  const mods = [...new Map(S.installed.on.filter((m) => m.prism).map(({ prism, name }) => [prism, { prism, name }])).values()];
+  save('prismMods', JSON.stringify(mods));
+  return mods;
+}
+
+function drawLight() {
+  const box = $('#light');
+  if (box.hidden) return;
+  const mods = effect === 'off' ? [] : spectrum([...prismMods()].sort(byName));
+  const img = $('#home img');
+  const w = box.clientWidth;
+  const x = img.offsetLeft + 72, y = img.offsetTop + 62; // the middle of its tallest crystal
+  // The line is the same wherever the crystal is: drawn again, it would lose its motion.
+  const shown = [effect, ...(effect === 'rays' ? [w, x, y] : []), ...mods.map((m) => m.name)].join('\n');
+  if (shown !== light.shown) {
+    light.shown = shown;
+    light.parts = [];
+    box.replaceChildren();
+    if (mods.length) effect === 'rays' ? castLight(box, mods, w, x, y) : drawLine(box, mods);
+  }
+  if (arriving || !light.enter || !light.parts.length) return;
+  light.enter = false;
+  drawIn();
+}
+
+// Play pressed, or Home opened from another tab: the light comes in again.
+function drawIn() {
+  if (still()) return;
+  for (const [el, from, ms, delay] of light.parts) {
+    el.animate([{ opacity: 0, clipPath: from }, { opacity: 1, clipPath: 'inset(0)' }],
+      { duration: scaled(ms), delay: scaled(delay), easing: OUT, fill: 'backwards' });
+  }
+}
+
+// A name shows while the pointer is on its mod's part (app.css).
+function showsName(hit, name, away) {
+  hit.onpointerenter = () => slideName(name, away, true);
+  hit.onpointerleave = () => slideName(name, away, false);
+}
+
+function drawLine(box, mods) {
+  // Each colour is whole in the middle of its mod's part, and runs into the next.
+  const stops = mods.map((m, i) => `${m.color} ${(i + 0.5) / mods.length * 100}%`);
+  const background = `linear-gradient(90deg, ${stops.length > 1 ? stops : [stops, stops]})`;
+  const line = h('div', { class: 'line' }, h('i', { class: 'bloom' }), h('i'), mods.map((m) => {
+    const name = h('span', {}, m.name), part = h('div', {}, name);
+    showsName(part, name, 'translateY(6px)');
+    return part;
+  }));
+  for (const i of line.querySelectorAll('i')) i.style.background = background;
+  box.append(line);
+  light.parts.push([line, 'inset(0 50%)', 700, 0]); // outward from under Play
+}
+
+function castLight(box, mods, w, x, y) {
+  const svg = (tag, props, ...children) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
+    el.append(...children);
+    return el;
+  };
+  // Shapes glowing along x from [x1] to [x2]: [points, blur, [offset, colour, opacity]...] each, points as [x, y]. The
+  // picture is only as large as they are: a blur or a layer the window's size would be slow, and take much memory.
+  const glow = (id, x1, x2, shapes) => {
+    const ys = shapes.flatMap(([points, blur]) => points.flatMap(([, py]) => [py - blur * 3, py + blur * 3]));
+    const left = Math.max(x1 - 30, 0), top = Math.min(...ys), width = Math.min(x2 + 30, w) - left, tall = Math.max(...ys) - top;
+    return svg('svg', { viewBox: `${left} ${top} ${width} ${tall}`, width, height: tall, style: `left:${left}px;top:${top}px` },
+      ...shapes.flatMap(([points, blur, ...stops], i) => [
+        svg('linearGradient', { id: `${id}-${i}`, gradientUnits: 'userSpaceOnUse', x1, x2, y1: 0, y2: 0 },
+          ...stops.map(([offset, color, o]) => svg('stop', { offset, style: `stop-color:${color};stop-opacity:${o}` }))),
+        svg('filter', { id: `${id}-b${i}`, filterUnits: 'userSpaceOnUse', x: left, y: top, width: width + 40, height: tall },
+          svg('feGaussianBlur', { stdDeviation: blur })),
+        svg('polygon', { points: points.join(' '), fill: `url(#${id}-${i})`, filter: `url(#${id}-b${i})` }),
+      ]));
+  };
+  const add = (el, ms, delay) => {
+    box.append(el);
+    light.parts.push([el, 'inset(0 100% 0 0)', ms, delay]);
+  };
+
+  const from = y + x * 0.12; // the beam climbs a little on its way in
+  const wedge = (a, b) => [[0, from - a], [0, from + a], [x, y + b], [x, y - b]];
+  const white = 'var(--beam)';
+  const beam = glow('beam', 0, x, [
+    [wedge(9, 7), 9, [0, white, .1], [1, white, .45]],
+    [wedge(1.5, 1.5), .6, [0, white, .15], [.6, white, .9], [1, white, 1]],
+  ]);
+  add(beam, 350, 0);
+
+  // The fan opens more upward, clear of the game's name; a few rays don't grow to fill it.
+  const far = w - x;
+  const each = Math.min(far * 0.42 / mods.length, 52);
+  const top = Math.max(y - far * 0.08 - each * mods.length / 2, 6);
+  mods.forEach((m, i) => {
+    const mid = top + each * (i + 0.5);
+    const at = y + (i - (mods.length - 1) / 2) * 2; // they leave the crystal side by side
+    // It runs on past the edge, so the blur never shows its end.
+    const ray = (half, start) => [[x, at - start], [x, at + start], [w + 40, mid + half], [w + 40, mid - half]];
+    const color = m.color;
+    // A bloom, the colour itself, and a core still white where it leaves the crystal.
+    const el = glow('ray' + i, x, w, [
+      [ray(each * 0.55, 5), 9, [0, color, .6], [1, color, .22]],
+      [ray(each * 0.3, 2), 2.5, [0, color, .95], [.5, color, .7], [1, color, .3]],
+      [ray(each * 0.1, 1.5), 1, [0, white, 1], [.22, white, .7], [.6, color, .5], [1, color, 0]],
+    ]);
+    const hit = svg('polygon', { class: 'hit', points: ray(each / 2, 1).join(' ') });
+    const name = svg('text', { x: w - 18, y: mid + 4 }, m.name);
+    showsName(hit, name, 'translateX(-12px)');
+    el.append(hit, name);
+    add(el, 600, 150 + i * 60);
+  });
+}
+
+// A name fades in from [away] and back; from wherever the last such move had got to.
+function slideName(name, away, on) {
+  if (still()) return;
+  const running = name.getAnimations();
+  const from = running.length ? Number(getComputedStyle(name).opacity) : on ? 0 : 1;
+  for (const a of running) a.cancel();
+  const at = (shown) => ({ opacity: shown, transform: `translateX(${-12 * (1 - shown)}px)`, visibility: 'visible' });
+  name.animate([at(from), at(on ? 1 : 0)], { duration: scaled(180), easing: OUT });
+}
+
+// Turned off is still installed: every "N installed" counts both.
+const nInstalled = () => t('nInstalled', { n: (S.installed?.on.length ?? 0) + (S.installed?.off.length ?? 0) });
+
+// Only the updates on show: the backend lists none that doesn't fit the game.
+const updateAll = () => runJob('modUpgrade', { slugs: [...new Set(S.installed.on.filter((m) => m.latest).map((m) => m.slug))] }, '*');
+
+function drawHome() {
+  const s = S.state;
+  const p = playState();
+  setText($('#home-game'), s?.found ? [s.version ? `ADOFAI ${s.version}` : 'ADOFAI', loaderShort(s.loader)].filter(Boolean).join(' · ') : '');
+  setText($('#home-count'), s?.found && s.loader !== 'none' && S.installed ? ' · ' + nInstalled() : '');
+  setText($('#play-text'), p.text);
+  $('#play').setAttribute('aria-disabled', String(p.off));
+  setText($('#play-status'), p.status);
+
+  const row = (text, ...actions) => h('div', { class: 'box row' }, h('span', { class: 'grow' }, text), actions);
+  const failed = loadProblems().length;
+  const ups = S.installed?.on.filter((m) => m.latest).length ?? 0;
+  fill($('#home-rows'), s && !s.found ? notFound(s) : s && [
+    s.loader === 'none' && !neoumm() && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
+    (S.doctor ?? []).filter((x) => x.problem).map((x) => row(t(x.key, x.args), remedy(x))),
+    failed > 0 && row(tn('failedTitle', failed), btn(t('show'), () => openTab('installed'), '', true)),
+    ups > 0 && row(tn('homeUpdates', ups), slot('*', btn(t(ups === 1 ? 'update' : 'updateAll'), updateAll))),
+  ]);
+  drawLight(); // last: the rows above move the crystal
+}
+
+// ---- Browse ----
+
+const neoumm = () => S.state?.loaderCopy === 'neoumm';
+const loaderShort = (l) => (neoumm() ? 'NeoUMM' : { melonLoader: 'MelonLoader', umm: 'UMM', celestine: 'Celestine' }[l] ?? t('noLoader'));
+
+function drawBrowse() {
+  $('#browse-sort').setAttribute('aria-label', t('sortBy'));
+  const chips = $('#chips');
+  const list = $('#browse-list');
+  if (S.catalogError) {
+    fill(chips);
+    return fill(list, h('div', { class: 'box' },
+      h('b', {}, t('catalogFailed')),
+      dim(S.catalogError),
+      h('div', {}, btn(t('retry'), loadCatalog, '', true))));
+  }
+  if (!S.catalog) {
+    fill(chips);
+    return fill(list, dim(t('loading')));
+  }
+
+  const shown = S.catalog.entries.filter((e) => e.visible);
+  const cats = [...new Set(shown.flatMap((e) => e.categories))].sort();
+  const chip = (c, text) => h('button', {
+    class: S.category === c ? 'chip on' : 'chip',
+    onclick: () => { S.category = c; render(); },
+  }, text);
+  fill(chips, chip(null, t('all')), cats.map((c) => chip(c, catName(c))));
+
+  const q = S.search.trim().toLowerCase();
+  const rows = shown
+    .filter((e) => !S.category || e.categories.includes(S.category))
+    .filter((e) => !q || [e.name, e.slug, e.author, e.summary].some((s) => s?.toLowerCase().includes(q)))
+    .sort((a, b) => BROWSE_SORTS[browseSort](a, b) || byName(a, b));
+
+  const inst = S.installed ?? { on: [], off: [] };
+  const on = new Map(inst.on.filter((m) => m.slug).map((m) => [m.slug.toLowerCase(), m]));
+  const off = new Set(inst.off.map((a) => a.slug?.toLowerCase()));
+
+  fill(list,
+    S.catalog.warnings.map((w) => dim(w, 'note')),
+    h('div', { class: 'list' },
+      rows.length ? rows.map((e) => browseRow(e, on.get(e.slug), off.has(e.slug))) : dim(t('noMatch'))));
+  placeCard(list);
+}
+
+// What a release means for the installed game build (mod-compat.json); see adviceWarns for the warnings.
+const adviceText = (a) => a && ({
+  fits: a.build && t('compatRecommended', { build: a.build }),
+  switch: t('compatSwitch', { installed: a.installed, branch: a.branch }),
+  update: t('compatUpdate', { installed: a.installed, build: a.build }),
+  wait: t(a.newer ? 'compatNewer' : 'compatWait', { build: a.build }),
+  misfit: t('compatMisfit'),
+  unchecked: t('compatUnchecked'),
+}[a.kind]);
+const adviceWarns = (a) => ['switch', 'update', 'wait', 'misfit'].includes(a?.kind);
+
+// Name, version and one line of details; the rest is on the mod's card,
+// which a click on the row (not its buttons), Enter or Space opens.
+function browseRow(e, mine, isOff) {
+  const meta = [
+    e.author && t('by', { name: e.author }),
+    e.downloads != null && tn('downloads', e.downloads, { n: e.downloads.toLocaleString(lang) }),
+    browseSort === 'updated' && Date.parse(e.updated) && ago(e.updated),
+    e.needs.length > 0 && t('needs', { names: e.needs.join(', ') }),
+    e.advice?.kind === 'unchecked' && adviceText(e.advice),
+  ].filter(Boolean).join(' · ');
+  return h('div', {
+    class: rowClass(e.slug),
+    'data-card': e.slug,
+    tabindex: 0,
+    onkeydown: (ev) => {
+      if (ev.target !== ev.currentTarget || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+      ev.preventDefault();
+      toggleCard(e.slug);
+    },
+  },
+  h('div', { class: 'grow' },
+    h('div', { class: 'ell' }, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),
+    meta && dim(meta, 'ell small'),
+    adviceWarns(e.advice) && h('div', { class: 'bad ell small' }, adviceText(e.advice))),
+  slot(e.slug, browseAction(e, mine, isOff)));
+}
+
+function browseAction(e, mine, isOff) {
+  if (mine?.latest) return btn(t('update'), () => runJob('modUpgrade', { slugs: [e.slug] }, e.slug), 'pri');
+  // The row names the newest release; when that one doesn't fit, yours may be an older one that does.
+  if (mine) return h('span', { class: 'ok' }, adviceWarns(e.advice) && mine.version ? t('installedVersion', { version: mine.version }) : t('installedTag'));
+  if (isOff) return h('span', { class: 'dim' }, t('offTag'));
+  // needsLoader is only ever 'melonloader'. Where switching can't help
+  // (JALib off macOS, or no MelonLoader for this build), say so instead.
+  if (e.needsLoader && !e.loaderFixable) {
+    return h('span', { class: 'dim' }, S.state?.os === 'linux' ? t('needsMelonMac') : t('needs', { names: 'MelonLoader' }));
+  }
+  // Fetched for every modlist.org mod when the catalog loads. A single
+  // branch is the stable one, so the picker shows only with a real choice.
+  const build = buildPicker(e.slug, S.build[e.slug] ?? '', (v) => { S.build[e.slug] = v; });
+  const install = () => {
+    const branch = S.build[e.slug]; // read now: picking a build doesn't redraw
+    runJob('modInstall', branch ? { slug: e.slug, branch } : { slug: e.slug }, e.slug);
+  };
+  return [build, btn(t('install'), e.needsLoader ? () => switchThenInstall(e, install) : install, 'pri')];
+}
+
+// The build picker for modlist.org mod [slug], showing [current] ('' is the
+// default branch), or null without a choice. Branches are fetched for every
+// modlist.org mod when the catalog loads; one branch is just the default.
+function buildPicker(slug, current, onpick) {
+  const b = S.branches[slug];
+  if (!Array.isArray(b) || b.length < 2) return null;
+  return h('select', {
+    class: 'build',
+    disabled: busy(),
+    onchange: (ev) => onpick(ev.target.value),
+  },
+  h('option', { value: '' }, t('stable')),
+  b.map((x) => h('option', { value: x.name, selected: current === x.name },
+    [x.name, x.version, x.beta && '(beta)'].filter(Boolean).join(' '))));
+}
+
+// A mod the loader can't take: once confirmed, the Loader tab's own switch to
+// Celestine, else MelonLoader (preview, then progress), and the install when it
+// succeeds. Celestine takes every mod MelonLoader does.
+function switchThenInstall(e, install) {
+  const to = hasCelestine(S.state) ? 'celestine' : 'ml';
+  ask({
+    text: t('switchAsk', { mod: e.name, from: loaderName(S.state.loader), to: methodLabel(to) }),
+    ok: t('switchAndInstall'),
+    onOk: () => {
+      S.then = install;
+      S.tab = 'loader';
+      S.card = null;
+      openPreview(to);
+    },
+  });
+}
+
+// ---- Mod card ----
+
+// Known categories are translated; others (TUF tags) are shown as they come.
+function catName(c) {
+  const key = 'cat_' + c.toLowerCase().replace(/\W+/g, '_');
+  if (STRINGS.en[key]) return t(key);
+  return c.length <= 2 ? c.toUpperCase() : c[0].toUpperCase() + c.slice(1);
+}
+
+function toggleCard(slug) {
+  S.card = S.card === slug ? null : slug;
+  render();
+}
+
+// Catalog links are untrusted: only https ones become links.
+const extLink = (url, text) => /^https:\/\//i.test(url ?? '') && h('a', { class: 'btn small', href: url }, text);
+
+function card(e) {
+  const kv = (k, v) => v && [h('span', { class: 'dim' }, k), h('span', {}, v)];
+  const links = [extLink(e.project, t('projectPage')), extLink(e.tufPage, t('tufPage'))].filter(Boolean);
+  return h('aside', { class: 'card' },
+    h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),
+    e.summary && h('div', {}, e.summary),
+    h('div', { class: 'kv' },
+      kv(t('cardAuthor'), e.author),
+      kv(t('cardDownloads'), e.downloads?.toLocaleString(lang)),
+      kv(t('cardCategories'), e.categories.map(catName).join(', ')),
+      kv(t('cardNeeds'), e.needs.join(', ')),
+      kv(t('cardSources'), e.sources.join(' · '))),
+    adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? 'bad' : e.advice.kind === 'unchecked' ? 'dim' : '' }, adviceText(e.advice)),
+    e.advice?.checked > 0 && dim(t('compatChecked', { checked: e.advice.checked, unchecked: e.advice.unchecked }), 'small'),
+    links.length > 0 && h('div', { class: 'row' }, links));
+}
+
+// Puts the open card in [scope]'s list under the row that opened it, or above
+// that row when below would run past the bottom of the window.
+function placeCard(scope) {
+  const e = S.card && S.catalog?.entries.find((x) => x.slug === S.card);
+  const row = e && [...scope.querySelectorAll('[data-card]')]
+    .find((el) => el.dataset.card === e.slug)?.closest('.list > div');
+  if (!row) return;
+  row.classList.add('sel'); // the row whose card is open keeps its accent strip
+  const c = card(e);
+  row.parentElement.append(c);
+  const room = $('main').getBoundingClientRect().bottom - row.getBoundingClientRect().bottom;
+  const up = c.offsetHeight > room && row.offsetTop >= c.offsetHeight;
+  if (up) c.dataset.up = 'true';
+  c.style.top = `${up ? row.offsetTop - c.offsetHeight + 1 : row.offsetTop + row.offsetHeight - 1}px`;
+}
+
+// ---- Installed ----
+
+function notFound(s) {
+  return h('div', { class: 'alert' },
+    h('b', {}, t('gameNotFound')),
+    dim(t('lookedIn', { path: s.gamePath })),
+    h('div', {}, btn(t('checkAgain'), refresh, '', true)));
+}
+
+// What failed in the last launch; a mod turned off since is no longer a problem.
+function loadProblems() {
+  const off = S.installed?.off ?? [];
+  const names = new Set(off.flatMap((a) => [a.name, a.slug]).filter(Boolean).map((x) => x.toLowerCase()));
+  return (S.failed?.problems ?? []).filter((p) => !p.mod || !names.has(p.mod.toLowerCase()));
+}
+
+// An Installed row that is its mod's on/off switch, or while picking several
+// its checkbox: a click anywhere but on its buttons, links and card-opening
+// name, or Space/Enter on the row, flips it. The mark only shows the state.
+function flipRow(role, key, isOn, name, flip, ...children) {
+  const turning = role === 'switch' && S.flips.has(key);
+  // While the game runs the change only joins the queue, so the switch stays.
+  if (turning && !S.state?.gameRunning) isOn = S.flips.get(key);
+  const locked = () => busy() && !flipping();
+  const go = () => { if (!locked() && !turning) flip(); };
+  return h('div', {
+    class: rowClass(key),
+    'data-key': key,
+    tabindex: 0,
+    role,
+    'aria-checked': String(isOn),
+    'aria-label': name,
+    'aria-disabled': locked() && 'true',
+    'aria-busy': turning && 'true',
+    onclick: (ev) => { if (!ev.target.closest('button, a, select, [data-card]')) go(); },
+    onkeydown: (ev) => {
+      if (ev.target !== ev.currentTarget || (ev.key !== ' ' && ev.key !== 'Enter')) return;
+      ev.preventDefault();
+      go();
+    },
+  }, h('span', { class: (role === 'switch' ? 'dot' : 'tick') + (isOn ? ' on' : '') }), children);
+}
+
+const switchRow = (...args) => flipRow('switch', ...args);
+
+// A row's key: a ref is one row's own (an unrecorded copy's is its path), so
+// two rows of one slug never share a spinner, a Remove or a pick.
+const modKey = (m) => m.key ?? m.ref ?? m.slug ?? m.name;
+
+function pickRow({ mod, key, name, isOn }) {
+  return flipRow('checkbox', key, S.picked.has(key), name, () => {
+    if (!S.picked.delete(key)) S.picked.add(key);
+    render();
+  },
+  h('div', { class: 'grow ell' }, h('b', {}, name), ' ',
+    h('span', { class: 'dim' }, mod.latest ? `${mod.version ?? '?'} → ${mod.latest}` : mod.version)),
+  !isOn && h('span', { class: 'dim' }, t('offTag')));
+}
+
+// What can be done to the picked ones of [items], each button only with the mods it applies to.
+function pickBar(items) {
+  const picked = items.filter((x) => S.picked.has(x.key));
+  const off = picked.filter((x) => !x.isOn);
+  const on = picked.filter((x) => x.isOn);
+  const action = (text, list, run, cls = '') => {
+    const b = btn(text, run, `small ${cls}`);
+    b.disabled ||= list.length === 0;
+    return b;
+  };
+  const each = (list, step) => () => runEach(list.map((x) => [...step(x.mod), x.key]));
+  const ups = on.filter((x) => x.mod.latest);
+  const all = picked.length === items.length;
+  const remove = () => ask({
+    text: picked.length === 1 ? t('removeAsk', { name: picked[0].name }) : t('removeMany', { n: picked.length }),
+    hint: `${picked.map((x) => x.name).join(', ')}. ${t(off.length ? 'removeManyOff' : 'removeManyHint')}`,
+    ok: t('deletePermanently'),
+    danger: true,
+    twoStep: true,
+    onOk: each(picked, (m) => (m.key ? ['modDelete', { key: m.key }] : ['modRemove', { name: m.ref }])),
+  });
+  return h('div', { class: 'labelrow picking' },
+    label(t('nSelected', { n: picked.length })),
+    btn(t(all ? 'selectNone' : 'selectAll'), () => { S.picked = new Set(all ? [] : items.map((x) => x.key)); render(); }, 'small', true),
+    action(t('turnOnPicked'), off, each(off, (m) => ['modOn', { key: m.key }])),
+    action(t('turnOffPicked'), on, each(on, (m) => ['modOff', { name: m.ref }])),
+    action(t('update'), ups, each(ups, (m) => ['modUpgrade', { slugs: [m.slug] }])),
+    action(t('remove'), picked, remove, 'warn'),
+    btn(t('done'), () => { S.picked = null; render(); }, 'small', true));
+}
+
+function statusLine() {
+  const s = S.state;
+  if (!s) return [];
+  const on = S.installed?.on ?? [];
+  const ups = on.filter((m) => m.latest).length;
+  const version = s.version ?? s.major;
+  return [
+    version ? `ADOFAI v${version}` : 'ADOFAI', ' · ',
+    loaderShort(s.loader), ' · ',
+    nInstalled(), ' · ',
+    h('span', { class: ups > 0 ? 'acc' : '' }, tn('nUpdates', ups)),
+  ];
+}
+
+function drawInstalled() {
+  const el = $('#installed');
+  const s = S.state;
+  if (s && !s.found) return fill(el, notFound(s));
+  if (!S.installed) {
+    return fill(el, S.installedError
+      ? h('div', { class: 'box' },
+        h('b', {}, t('installedFailed')),
+        dim(S.installedError),
+        h('div', {}, btn(t('retry'), refresh, '', true)))
+      : dim(t('loading')));
+  }
+  const { on, off } = S.installed;
+  const problems = loadProblems();
+  const log = S.failed?.sources?.[0];
+  const ups = on.filter((m) => m.latest).length;
+  const items = [...on, ...off]
+    .map((mod) => ({ mod, key: modKey(mod), name: mod.name, isOn: !mod.key }))
+    .sort((a, b) => INSTALLED_SORTS[installedSort](a, b) || byName(a, b));
+  const focused = el.contains(document.activeElement) && document.activeElement.dataset.key;
+
+  patch(el,
+    h('div', { class: 'dim ell' }, statusLine()),
+    problems.length > 0 && h('div', { class: 'alert' },
+      h('b', {}, tn('failedTitle', problems.length)),
+      // One line per problem; Show log once, beside the first one's Turn off.
+      problems.map((p, i) => h('div', { class: 'row' },
+        h('span', { class: 'dim grow ell' }, p.mod ? `${p.mod}: ${p.message}` : p.message),
+        i === 0 && log && btn(t('showLog'), () => openPath(log), '', true),
+        p.mod && slot('fail:' + p.mod, btn(t('turnOff', { name: p.mod }), () => runJob('modOff', { name: p.mod }, 'fail:' + p.mod), 'warn'))))),
+
+    S.picked ? pickBar(items) : h('div', { class: 'labelrow' },
+      label(t('installedCount', { n: items.length })),
+      h('select', {
+        class: 'build',
+        'data-key': 'sort',
+        'aria-label': t('sortBy'),
+        onchange: (ev) => { save('installedSort', installedSort = ev.target.value); render(); },
+      }, [['name', t('sortName')], ['updates', t('sortUpdates')], ['on', t('sortOn')]]
+        .map(([value, text]) => h('option', { value, selected: value === installedSort }, text))),
+      items.length > 1 && btn(t('select'), () => { S.picked = new Set(); S.card = null; render(); }, 'small'),
+      ups > 0 && slot('*', btn(t('updateAll'), updateAll, 'pri small'))),
+    h('div', { class: 'list' },
+      items.map((x) => (S.picked ? pickRow(x) : x.isOn ? onRow(x.mod) : offRow(x.mod))),
+      items.length === 0 && dim(t('noMods'))),
+
+    S.queue.length > 0 && [
+      h('div', { class: 'labelrow' },
+        label(t('queued', { n: S.queue.length })),
+        S.state && !S.state.gameRunning &&
+          slot('apply', btn(t('applyQueued'), () => runJob('pendingApply', { restart: false }, 'apply'), 'small'))),
+      h('div', { class: 'list' }, S.queue.map((o) => h('div', { class: 'dim' }, queuedText(o, off)))),
+    ],
+
+    // Collapsed until opened; kept open or shut across redraws.
+    h('details', { class: 'section', open: S.historyOpen, ontoggle: (ev) => { S.historyOpen = ev.target.open; } },
+      h('summary', { class: 'label' }, t('recentChanges')),
+      h('div', { class: 'list' },
+        S.history.map((x) => h('div', { class: rowClass('h:' + x.id) },
+          h('div', { class: 'grow ell' }, x.description, ' ', h('span', { class: 'dim' }, '· ' + ago(x.created))),
+          x.status === 'reverted'
+            ? h('span', { class: 'dim' }, t('undone'))
+            : slot('h:' + x.id, btn(t('undo'), () => runJob('revert', { id: x.id }, 'h:' + x.id))))),
+        S.history.length === 0 && dim(t('noChanges')))));
+  // The row or menu being used from the keyboard may have moved.
+  if (focused) [...el.querySelectorAll('[data-key]')].find((x) => x.dataset.key === focused)?.focus({ preventScroll: true });
+  placeCard(el);
+}
+
+// A mod's name on Installed; a click on it opens its card when the catalog
+// has the mod.
+function modName(slug, name) {
+  const s = slug?.toLowerCase();
+  const known = s && S.catalog?.entries.some((e) => e.slug === s);
+  return h('b', { 'data-card': known ? s : null }, name);
+}
+
+const turningText = (key) => S.flips.has(key)
+  && h('span', { class: 'dim turning' }, ' · ', t(S.flips.get(key) ? 'turningOn' : 'turningOff'));
+
+// A turned-off mod: its archive entry, which Remove deletes for good.
+function offRow(a) {
+  const remove = () => ask({
+    text: t('removeAsk', { name: a.name }),
+    hint: t('deleteHint'),
+    ok: t('deletePermanently'),
+    danger: true,
+    twoStep: true,
+    onOk: () => runJob('modDelete', { key: a.key }, a.key),
+  });
+  return switchRow(a.key, false, a.name, () => turn('modOn', { key: a.key }, a.key),
+    h('div', { class: 'grow ell' }, modName(a.slug, a.name), ' ', h('span', { class: 'dim' }, a.version), turningText(a.key)),
+    slot(a.key, btn(t('remove'), remove)));
+}
+
+// A PendingOp (core/lib/src/pending.dart) in words.
+function queuedText(o, off) {
+  const names = o.args.filter((a) => !a.startsWith('--'));
+  const list = names.map((n) => S.catalog?.entries.find((e) => e.slug === n.toLowerCase())?.name ?? n).join(', ');
+  switch (o.command) {
+    case 'install': return t('queuedInstall', { names: o.branch ? `${list} (${o.branch})` : list });
+    case 'upgrade': return names.length ? t('queuedUpdate', { names: list }) : t('updateAll');
+    case 'remove': return o.keep ? t('turnOff', { name: list }) : t('queuedRemove', { names: list });
+    case 'mr': return t('turnOff', { name: list });
+    case 'restore': return t('turnOn', { name: off.find((a) => a.key === names[0])?.name ?? list });
+  }
+  return [o.command, ...o.args].join(' ');
+}
+
+function onRow(m) {
+  const key = modKey(m);
+  const ref = { name: m.ref }; // what the backend matches; m.name is for display
+  const remove = () => ask({
+    text: t('removeAsk', { name: m.name }),
+    hint: t('removeHint'),
+    ok: t('deletePermanently'),
+    danger: true,
+    twoStep: true,
+    onOk: () => runJob('modRemove', ref, key),
+  });
+  return switchRow(key, true, m.name, () => turn('modOff', ref, key),
+    h('div', { class: 'grow' },
+      h('div', { class: 'ell' }, modName(m.slug, m.name), ' ',
+        h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version), turningText(key)),
+      // With Update beside it, no other way out: it may say to wait for one.
+      adviceWarns(m.advice) && h('div', { class: 'bad small' },
+        m.latest && m.advice.kind !== 'misfit' ? t('compatOutdated') : adviceText(m.advice))),
+    slot(key,
+      // Picking another build reinstalls the mod from it (undoable below);
+      // only a mod Celestine Client installed, or an unrecorded copy would stay beside it.
+      m.slug && m.recorded && (buildPicker(m.slug, m.branch ?? '', (v) =>
+        runJob('modInstall', v ? { slug: m.slug, branch: v } : { slug: m.slug }, key)) ?? versionPicker(m, key)),
+      m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
+      btn(t('remove'), remove)));
+}
+
+// Another release of [m] from its GitHub repo; picking one reinstalls the
+// mod from it, undoable under Recent changes.
+function versionPicker(m, key) {
+  const v = S.versions[m.slug];
+  if (!Array.isArray(v) || v.length < 2) return null;
+  const listed = v.some((x) => x.version === m.version);
+  return h('select', {
+    class: 'build',
+    'aria-label': t('changeVersion'),
+    disabled: busy(),
+    onchange: (ev) => runJob('modInstall', { slug: m.slug, version: ev.target.value }, key),
+  },
+  !listed && h('option', { value: '', selected: true, disabled: true }, m.version ?? '?'),
+  v.map((x) => h('option', { value: x.tag, selected: x.version === m.version },
+    x.beta ? `${x.version} (beta)` : x.version)));
+}
+
+// ---- Loader ----
+
+const loaderName = (l) => (l === 'umm' && !neoumm() ? 'Unity Mod Manager' : loaderShort(l));
+
+// Celestine is offered once it can be had: its files are in the game folder,
+// or there is a release to download.
+const hasCelestine = (s) => s.methods.includes('celestine') && (s.celestine || S.celestine);
+
+function methodLabel(m) {
+  if (m === 'ml') return 'MelonLoader';
+  if (m === 'celestine') return 'Celestine';
+  if (m === 'native') return t('ummNativeLabel');
+  return S.state?.appleSilicon ? t('ummRosettaLabel') : 'UMM';
+}
+
+const loads = { ml: 'loadsMelon', celestine: 'loadsCelestine', native: 'loadsUmm', rosetta: 'loadsUmm' };
+
+// What [m] would install, in one line.
+const offerFacts = (s, m) => [
+  t('loadsLine', { mods: t(loads[m]) }),
+  t('copy_' + s.copies[m]),
+  s.appleSilicon && t(m === 'rosetta' ? 'runsRosetta' : 'runsNative'),
+  s.os === 'linux' && m === 'rosetta' && t('needsMono'),
+].filter(Boolean).join(' · ');
+
+// The loaders on offer, each with its button; a first install marks the one to take.
+function offers(s, methods, action) {
+  const best = action === 'install' && (s.major === 2 ? 'rosetta' : hasCelestine(s) ? 'celestine' : 'ml');
+  return h('div', { class: 'findings' }, methods.map((m) =>
+    h('div', { class: 'box row' },
+      h('div', { class: 'grow' },
+        methodLabel(m), m === best && h('span', { class: 'dim' }, ' · ' + t('recommended')),
+        dim(offerFacts(s, m))),
+      btn(t(action), () => openPreview(m), m === best ? 'pri' : ''))));
+}
+
+function openPreview(method) {
+  const p = { method, re: S.state.loader !== 'none', plan: null, error: null, move: true };
+  S.preview = p;
+  render();
+  request('migrationPlan', { to: method }).then((r) => {
+    if (r.ok) p.plan = r.data;
+    else p.error = r.error;
+    render();
+  });
+}
+
+function drawLoader() {
+  const el = $('#loader');
+  const s = S.state;
+  const done = S.job?.op.startsWith('loader') ? S.job : S.panel;
+  if (done) return fill(el, progressPanel(done));
+  if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
+  if (!s.found) return fill(el, notFound(s));
+  if (S.preview) return fill(el, previewPanel(S.preview));
+  fill(el, (s.loader !== 'none' || neoumm()) && currentLoader(s), s.loader === 'none' && firstRun(s), checkup(s), loaderSettings(s), gameBox(s), switchLoader(s), goodToKnow());
+}
+
+// What 7th Beat Games' modding rules ask mod tools to tell players.
+function goodToKnow() {
+  return [
+    label(t('goodToKnow')),
+    h('div', { class: 'box dim' }, ['modsCanCrash', 'unofficial'].map((k) => h('div', {}, t(k)))),
+  ];
+}
+
+function currentLoader(s) {
+  const name = loaderName(s.loader);
+  const bad = S.doctor?.filter((x) => x.problem).length;
+  const uninstall = () => ask({
+    text: t('uninstallAsk', { name }),
+    ok: t('uninstall'),
+    danger: true,
+    onOk: () => runJob('loaderUninstall', {}, 'loader'),
+  });
+  return [
+    label(t('currentLoader')),
+    h('div', { class: 'box row' },
+      h('div', { class: 'grow' },
+        h('span', { class: 'big' }, [name, s.loaderVersion].filter(Boolean).join(' ')), ' ',
+        s.current && S.doctor && (bad > 0
+          ? h('span', { class: 'bad' }, '· ' + tn('nProblems', bad))
+          : h('span', { class: 'ok' }, '· ' + t('operational')))),
+      s.current && btn(t('reinstall'), () => openPreview(s.current)),
+      s.current && btn(t('uninstall'), uninstall, 'warn')),
+    h('div', { class: 'box kv' }, [
+      [t('loads'), t(neoumm() ? 'loadsNeo' : loads[s.current])],
+      s.loaderCopy && [t('loaderCopy'), t('copy_' + s.loaderCopy)],
+      // The game runs natively only with its arm64 slice.
+      s.appleSilicon && s.loaderCopy && !neoumm() && ['Apple Silicon', t(s.hasArm64Slice ? 'runsNative' : 'runsRosetta')],
+    ].filter(Boolean).map(([k, v]) => [h('span', { class: 'dim' }, k), h('span', {}, v)])),
+  ];
+}
+
+// The button that deals with something the doctor found.
+function remedy(x) {
+  const key = 'fix:' + x.key;
+  const run = () => runJob('doctorFix', { key: x.key }, key);
+  if (x.key === 'docArm64') return h('a', { class: 'btn', href: 'steam://validate/977950' }, t('verifySteam'));
+  if (x.key === 'docSteamStuck') {
+    return slot(key, btn(t('restartSteam'), () => ask({
+      text: t('restartSteamConfirm'),
+      ok: t('restartSteam'),
+      danger: true,
+      onOk: () => runJob('restartSteam', {}, key),
+    })));
+  }
+  if (x.key === 'docFiles') {
+    return btn(t('reinstall'), () => { openTab('loader'); openPreview(S.state.current); });
+  }
+  if (!x.fix) return btn(t('show'), () => openTab('installed'), '', true);
+  const steam = x.key === 'docLaunch' || x.key === 'docLaunchGone';
+  return slot(key, btn(t(x.key === 'docLeftovers' ? 'cleanUp' : 'fix'), steam ? () => ask({ text: t('steamRestarts'), ok: t('fix'), onOk: run }) : run));
+}
+
+// Everything the doctor found, harmless leftovers included.
+function checkup(s) {
+  if (!S.doctor || (s.loader === 'none' && S.doctor.length === 0)) return null;
+  return [
+    label(t('checkup')),
+    S.doctor.length === 0
+      ? h('div', { class: 'box dim' }, t('checkupClean'))
+      : h('div', { class: 'findings' }, S.doctor.map((x) =>
+        h('div', { class: 'box row' }, h('span', { class: 'grow' }, t(x.key, x.args)), remedy(x)))),
+  ];
+}
+
+// Celestine's settings that are the client's to set (LoaderSettings in core/). Saved at once, also while ADOFAI runs.
+function loaderSettings(s) {
+  const now = s.loaderSettings;
+  if (!now) return null;
+  const set = (key, value) => request('setLoaderSetting', { key, value }).then((r) => {
+    if (r.ok) S.state = { ...S.state, loaderSettings: r.data };
+    else S.notice = r.error;
+    render();
+  });
+  const toggle = (key, name, note) => switchRow('setting:' + key, now[key], t(name), () => set(key, !now[key]),
+    h('div', { class: 'grow' }, t(name), dim(t(note))));
+  return [
+    label(t('loaderSettings')),
+    h('div', { class: 'list' },
+      toggle('openOnStart', 'openOnStart', 'openOnStartNote'),
+      toggle('loadingScreen', 'loadingScreen', 'loadingScreenNote'),
+      toggle('detailedLoading', 'detailedLoading', 'detailedLoadingNote')),
+  ];
+}
+
+function firstRun(s) {
+  if (s.os === 'macos' && s.appleSilicon && s.major !== 2 && !s.hasArm64Slice) {
+    return h('div', { class: 'alert' },
+      h('b', {}, t('verifyTitle')),
+      h('div', { class: 'pre' }, t('verifyText')),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn pri', href: 'steam://validate/977950' }, t('verifySteam')),
+        btn(t('checkAgain'), refresh, '', true)));
+  }
+  // UMM is rosetta on v2, Intel and Linux, native otherwise.
+  const methods = s.major === 2
+    ? ['rosetta']
+    : [hasCelestine(s) && 'celestine', 'ml', s.appleSilicon ? 'native' : 'rosetta'].filter(Boolean);
+  const text = s.major === 2
+    ? t('confirmV2', { v: s.version ?? '?' })
+    : [s.version ? t('detected', { v: s.version }) : t('notDetected'), t('chooseLoader')].join(' ');
+  return [
+    label(t('installLoader')),
+    h('div', { class: 'box pre' }, text),
+    offers(s, methods, 'install'),
+  ];
+}
+
+// The button says so for a moment.
+function copyPath(path) {
+  // Through a field: a page from a file may not be allowed the clipboard itself.
+  const field = h('textarea', {}, path);
+  document.body.append(field);
+  field.select();
+  const ok = document.execCommand('copy');
+  field.remove();
+  if (!ok) navigator.clipboard?.writeText(path);
+  clearTimeout(S.copied);
+  S.copied = setTimeout(() => { S.copied = 0; render(); }, 1500);
+  render();
+}
+
+function gameBox(s) {
+  const unity = { 2: 'Unity 2022', 3: 'Unity 6' }[s.major];
+  const version = s.version ? `ADOFAI ${s.version}` : s.major ? `ADOFAI v${s.major}` : t('unknown');
+  return [
+    label(t('game')),
+    h('div', { class: 'box kv' },
+      h('span', { class: 'dim' }, t('version')), h('span', {}, unity ? `${version} (${unity})` : version),
+      h('span', { class: 'dim' }, t('folder')), h('span', { class: 'row' },
+        h('span', { class: 'grow ell', title: s.gamePath }, s.gamePath),
+        btn(t('openFolder'), () => openPath(s.gamePath), 'small', true),
+        btn(t(S.copied ? 'copied' : 'copyPath'), () => copyPath(s.gamePath), 'small', true)),
+      h('span', { class: 'dim' }, t('mods')), h('span', {}, nInstalled())),
+  ];
+}
+
+function switchLoader(s) {
+  if (s.loader === 'none') return null;
+  const others = s.methods.filter((m) => m !== s.current && (m !== 'celestine' || hasCelestine(s)));
+  if (others.length === 0) return null;
+  return [
+    label(t('switchLoader')),
+    offers(s, others, 'switchTo'),
+  ];
+}
+
+function previewPanel(p) {
+  const name = methodLabel(p.method);
+  const title = !p.re ? t('installTitle', { name })
+    : p.method === S.state.current ? t('reinstallTitle', { name }) : t('switchTitle', { name });
+  const cancel = btn(t('cancel'), () => { S.preview = null; S.then = null; render(); }, '', true);
+  if (!p.plan) {
+    return [label(title), h('div', { class: 'box' }, p.error ? h('div', { class: 'bad' }, plain(p.error)) : dim(t('loading'))), h('div', { class: 'row end' }, cancel)];
+  }
+  const mc = p.plan.moveChoice;
+  const choose = (move) => () => { p.move = move; render(); };
+  const confirm = () => {
+    S.preview = null;
+    const args = { method: p.method };
+    if (mc) args.moveMods = p.move;
+    runJob(p.re ? 'loaderReinstall' : 'loaderInstall', args, 'loader');
+  };
+  return [
+    label(title),
+    h('div', { class: 'box' },
+      h('ol', { class: 'steps' }, p.plan.steps.map((step) => h('li', {}, plain(step)))),
+      p.plan.warnings.map((w) => h('div', { class: 'bad' }, plain(w))),
+      mc && [
+        h('div', {}, tn('moveFound', mc.names.length, { from: mc.from }), ' ', h('span', { class: 'dim' }, mc.names.join(', '))),
+        h('div', { class: 'row' },
+          btn(t('moveTo', { to: mc.to }), choose(true), p.move ? 'pri' : ''),
+          btn(t('keepIn', { from: mc.from }), choose(false), p.move ? '' : 'pri')),
+      ]),
+    h('div', { class: 'row end' }, cancel, btn(t('confirm'), confirm, 'pri')),
+  ];
+}
+
+function progressPanel(j) {
+  const status = j.code == null ? t('running') : j.code === 0 ? t('finished') : t('failed');
+  const panel = h('div', { class: 'box' },
+    h('div', { class: 'row' },
+      h('b', { class: j.code == null ? '' : j.code === 0 ? 'ok' : 'bad' }, status),
+      h('span', { class: 'dim grow ell' }, plain(j.subtitle))),
+    j.progress && h('div', { class: 'prog' }, meter(j.progress.fraction), h('span', { class: 'dim' }, plain(j.progress.label))),
+    h('div', { class: 'log' }, j.lines.map((l) => h('div', { class: 'l-' + l.level }, lineText(l)))));
+  // Keep the newest line in view once the panel is on the page.
+  setTimeout(() => { const log = panel.querySelector('.log'); log.scrollTop = log.scrollHeight; });
+  return [
+    label(t('op_' + j.op)),
+    panel,
+    h('div', { class: 'row end' },
+      h('button', {
+        class: 'btn pri',
+        disabled: j.code == null,
+        onclick: () => {
+          if (S.job === j) S.job = null;
+          S.panel = null;
+          render();
+        },
+      }, t('done'))),
+  ];
+}
+
+// ---- Footer ----
+
+// Offered only once the game was asked to quit and stayed open.
+const forceQuit = () => ask({
+  text: t('forceQuitConfirm'),
+  ok: t('forceQuit'),
+  danger: true,
+  onOk: () => runJob('quitGame', { force: true }, 'quit'),
+});
+
+function drawFooter() {
+  const s = S.state;
+  if (s?.gameRunning) {
+    const apply = () => ask({
+      text: t('applyConfirm'),
+      ok: t('applyNow'),
+      onOk: () => runJob('pendingApply', { restart: true }, 'apply'),
+    });
+    const queued = S.queue.length > 0;
+    fill($('#foot-left'), h('span', { class: 'ell' }, t(queued ? 'gameRunning' : 'gameOpen')),
+      queued && slot('apply', btn(t('applyNow'), apply, 'small')),
+      slot('quit', btn(t('quitGame'), () => runJob('quitGame', {}, 'quit'), 'small')));
+  } else {
+    fill($('#foot-left'), h('span', { class: 'ell' },
+      S.catalogError ? t('catalogNotLoaded')
+        : !S.catalog ? t('loadingCatalog')
+          : t('catalogUpdated', { ago: ago(S.catalogAt) })));
+  }
+  fill($('#foot-right'),
+    S.update && [t('updateAvailable', { v: S.update }), slot('update', btn(t('update'), () => runJob('update', {}, 'update'), 'small pri'))],
+    S.version && h('span', {}, 'v' + S.version));
+}
+
+// ---- Report ----
+
+function openReport() {
+  const pv = $('#report-preview');
+  const dialog = $('#report .dialog');
+  fill(pv, dim(t('loading')));
+  const got = request('reportPreview').then((r) => {
+    const from = dialog.offsetHeight;
+    queueMicrotask(() => fit(dialog, from));
+    if (!r.ok) return fill(pv, h('div', { class: 'bad' }, r.error));
+    const section = (title, text) => h('details', {}, h('summary', {}, title), h('pre', {}, text));
+    fill(pv,
+      section(t('systemDetails'), JSON.stringify(r.data.meta, null, 2)),
+      Object.entries(r.data.logs).map(([name, text]) =>
+        section(`${name} · ${tn('nLines', text ? text.split('\n').length : 0)}`, text)));
+  });
+  // It mostly comes at once: then the dialog opens at its full height.
+  Promise.race([got, new Promise((r) => setTimeout(r, 150))]).then(() => {
+    S.report = { status: 'idle' };
+    render();
+  });
+}
+
+function reportArgs() {
+  return { note: $('#note').value.trim(), discord: $('#discord').value.trim() };
+}
+
+function reportDone(j) {
+  const R = S.report;
+  if (!R) return;
+  const ok = j.lines.find((l) => l.level === 'ok')?.text ?? '';
+  const err = j.lines.find((l) => l.level === 'error')?.text ?? t('failed');
+  if (j.code !== 0) {
+    R.status = 'failed';
+    R.error = err.startsWith('failure:') ? t('failure_' + err.slice(8)) : err;
+  } else if (j.op === 'reportSend') {
+    R.status = 'sent';
+    R.id = ok.match(/ID is (.+)\.$/)?.[1] ?? ok;
+    $('#note').value = '';
+  } else {
+    R.status = 'saved';
+    R.path = ok.replace(/^Report saved to /, '');
+  }
+}
+
+function drawReport() {
+  const R = S.report;
+  show($('#report'), !!R);
+  if (!R) return;
+  const dialog = $('#report .dialog');
+  const from = dialog.offsetHeight;
+  fillReport(R);
+  fit(dialog, from);
+}
+
+function fillReport(R) {
+  const close = btn(t('close'), () => { S.report = null; render(); }, '', true);
+  const send = btn(t('send'), () => runJob('reportSend', reportArgs(), 'report'), 'pri');
+  const save = btn(t('saveFile'), () => runJob('reportSave', reportArgs(), 'report'));
+  const status = $('#report-status');
+  const actions = $('#report-actions');
+  if (busy() && S.job.key === 'report') {
+    fill(status, dim(t(S.job.op === 'reportSend' ? 'sending' : 'saving')));
+    return fill(actions, close);
+  }
+  if (R.status === 'sent') {
+    const id = h('input', { type: 'text', readonly: true, value: R.id, size: Math.max(8, R.id.length) });
+    const copy = () => {
+      id.select();
+      if (!document.execCommand('copy')) navigator.clipboard?.writeText(R.id);
+      R.copied = true;
+      render();
+    };
+    fill(status, h('div', { class: 'row' }, h('span', { class: 'ok' }, t('reportSent')), id, btn(R.copied ? t('copied') : t('copy'), copy, '', true)));
+    return fill(actions, close);
+  }
+  if (R.status === 'saved') {
+    const dir = R.path.slice(0, R.path.lastIndexOf('/')) || '/';
+    fill(status, h('div', { class: 'ok' }, t('savedTo', { path: R.path })), btn(t('showFolder'), () => openPath(dir), '', true));
+    return fill(actions, close);
+  }
+  if (R.status === 'failed') {
+    fill(status, h('div', { class: 'bad' }, R.error));
+    return fill(actions, close, save, send);
+  }
+  fill(status);
+  fill(actions, close, send);
+}
+
+function drawModal() {
+  const c = S.confirm;
+  const m = $('#modal');
+  show(m, !!c);
+  if (!c) return;
+  const close = () => { S.confirm = null; render(); };
+  const ok = () => {
+    if (c.twoStep && !c.armed) {
+      c.armed = true;
+      return render();
+    }
+    S.confirm = null;
+    c.onOk();
+  };
+  fill(m, h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true' },
+    h('p', {}, c.text),
+    c.hint && h('p', { class: 'dim' }, c.hint),
+    h('div', { class: 'row end' },
+      btn(t('cancel'), close, '', true),
+      c.alt && btn(c.alt, () => { S.confirm = null; c.onAlt(); }),
+      btn(c.armed ? t('clickAgain') : c.ok, ok, c.danger ? 'warn' : 'pri'))));
+}
+
+// ---- Settings ----
+
+function drawSettings() {
+  $('#set-motion').value = motionMs();
+  setText($('#motion-ms'), still() ? t('off') : t('ms', { n: motionMs() }));
+}
+
+// ---- Start ----
+
+function start() {
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    b.onclick = () => openTab(b.dataset.tab);
+  }
+  $('#set-lang').value = lang;
+  $('#set-lang').onchange = (e) => { save('lang', lang = e.target.value); render(); };
+  $('#set-theme').value = theme;
+  $('#set-theme').onchange = (e) => { save('theme', e.target.value); shell('theme-' + e.target.value); };
+  shell('theme-' + theme);
+  $('#set-motion').oninput = (e) => { save('animationMs', animationMs = Number(e.target.value)); render(); };
+  $('#set-motion').onchange = sendSpeed;
+  reduced.onchange = () => { sendSpeed(); render(); };
+  $('#set-effect').value = effect;
+  $('#set-effect').onchange = (e) => save('effect', effect = e.target.value);
+  $('#set-hide').checked = hideWhilePlaying;
+  $('#set-hide').onchange = (e) => {
+    hideWhilePlaying = e.target.checked;
+    save('hideWhilePlaying', hideWhilePlaying ? 'on' : 'off');
+    watchGame();
+  };
+  $('#browse-sort').value = browseSort;
+  $('#browse-sort').onchange = (e) => { save('browseSort', browseSort = e.target.value); render(); };
+  $('#search').oninput = (e) => { S.search = e.target.value; render(); };
+  $('#play').onclick = play;
+  // Drawing the rays takes too long to keep up with a resize, so it's away until the window settles.
+  addEventListener('resize', () => {
+    if (effect !== 'rays') return;
+    $('#light').hidden = true;
+    clearTimeout(light.settling);
+    light.settling = setTimeout(() => { $('#light').hidden = false; render(); }, 120);
+  });
+  document.addEventListener('visibilitychange', render);
+  $('#report-open').onclick = openReport;
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (S.confirm) S.confirm = null;
+    else if (S.report) S.report = null;
+    else if (S.picked) S.picked = null;
+    else S.card = null;
+    render();
+  });
+  // A click on a [data-card] element (not its buttons or links) opens that
+  // mod's card, or closes it when it is open; any other click outside the
+  // card closes it.
+  document.addEventListener('click', (ev) => {
+    if (ev.target.closest('.card')) return;
+    const el = ev.target.closest('[data-card]');
+    if (el && !ev.target.closest('button, a, select, input')) toggleCard(el.dataset.card);
+    else if (S.card) toggleCard(S.card);
+  });
+  startMenus();
+  // What a foldout holds fades in as it opens, and a dialog around it grows along.
+  document.addEventListener('click', (ev) => {
+    const d = ev.target.closest('summary')?.parentElement;
+    const dialog = d?.closest('.dialog');
+    const from = dialog?.offsetHeight;
+    if (d && !still()) requestAnimationFrame(() => {
+      if (dialog) fit(dialog, from);
+      if (d.open) for (const el of [...d.children].slice(1)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: scaled(150), easing: OUT });
+    });
+  });
+  addEventListener('focus', refresh); // the game may have started or closed
+  setInterval(drawFooter, 60000); // keeps "Catalog updated N minutes ago" true
+
+  Promise.race([refresh().scene, new Promise((r) => setTimeout(r, 600))]).then(arrive);
+  loadCatalog();
+  request('celestineRelease').then((r) => { if (r.ok && r.data) { S.celestine = true; render(); } });
+  request('checkUpdate').then((r) => {
+    if (!r.ok) return;
+    S.version ||= r.data.current;
+    if (r.data.newer) S.update = r.data.latest;
+    render();
+  });
+  render();
+}
+
+if (new URLSearchParams(location.search).has('mock')) {
+  const s = document.createElement('script');
+  s.src = 'mock.js';
+  s.onload = start;
+  document.head.append(s);
+} else {
+  start();
+}

@@ -1,12 +1,13 @@
 import 'dart:io';
 import '../models.dart';
+import '../version.dart';
 import '../platform/game_paths.dart';
 
 /// Resolves which loader script to run for the current platform + loader.
 /// Returns null when a platform/loader combination isn't supported yet.
 class InstallScripts {
   static const _base =
-      'https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/';
+      'https://raw.githubusercontent.com/$repoSlug/$contentBranch/';
 
   /// UMM is scripted on macOS (native or the classic patch) and Linux (the
   /// classic patch); Windows uses MelonLoader only.
@@ -24,18 +25,21 @@ class InstallScripts {
 
   static ScriptCall? _call(Method m, String? os, String? gamePath,
       String mlSh, String ummSh, String mlPs) {
+    if (m == Method.celestine) return null; // CelestineLoader installs it.
     switch (os ?? Platform.operatingSystem) {
       case 'macos':
         return m == Method.ml
             ? ScriptCall('${_base}macos/$mlSh')
-            : ScriptCall('${_base}macos/$ummSh', [m.name]);
+            // Without the prefix: 2.x apps run the files named adofai-umm*.sh, and they
+            // don't set the launch option official UMM needs.
+            : ScriptCall('${_base}macos/${ummSh.substring('adofai-'.length)}', [m.name]);
       case 'linux':
         // UMM on Linux is the classic patch: the rosetta method, no Rosetta.
         final game = [gamePath ?? GamePaths.gamePath];
         return switch (m) {
           Method.ml => ScriptCall('${_base}linux/$mlSh', game),
           Method.rosetta => ScriptCall('${_base}linux/$ummSh', game),
-          Method.native => null,
+          _ => null,
         };
       case 'windows':
         return m == Method.ml ? ScriptCall('${_base}windows/$mlPs') : null;

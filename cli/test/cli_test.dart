@@ -5,6 +5,11 @@ import 'package:test/test.dart';
 import 'helpers.dart';
 
 void main() {
+  test('usage says final, not amm', () {
+    expect(usageText, contains('Usage: cmm '));
+    expect(RegExp(r'\bamm\b').hasMatch(usageText), isFalse);
+  });
+
   test('normalize maps -l, -s, mi', () {
     expect(normalize(['-l']), ['list']);
     expect(normalize(['-s', 'x']), ['search', 'x']);
@@ -29,6 +34,15 @@ void main() {
     );
     return (code, env.sink.toString());
   }
+
+  test('--beta and --branch need --mod and exclude each other', () async {
+    expect((await run(['install', '--beta'])).$1, 2);
+    expect((await run(['install', '--branch', 'x'])).$1, 2);
+    expect((await run(['mi', 'a', '--beta', '--branch', 'x'])).$1, 2);
+    expect((await run(['revert'])).$1, 2);
+    expect((await run(['mi', 'a', '--dry-run'])).$1, 2);
+    expect((await run(['pending', 'apply', '--wait', '--restart'])).$1, 2);
+  });
 
   test('two method flags is a usage error', () async {
     expect((await run(['install', '--ml', '--native'])).$1, 2);
