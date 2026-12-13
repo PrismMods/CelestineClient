@@ -47,8 +47,8 @@ its colour whole in the middle and running into the next. Its name shows above i
 **Crystals:** (added 2026-12-13)
 
 - The mods' own crystals, PrismMods' logos without the tile, stand beside Home's on the same ground, half on each side,
-  in the spectrum's order. CamDisplay and Facet have none: their marks are a small centred row under Play, as is a mod
-  newer than the client, as a plain gem in its colour.
+  in the spectrum's order. CamDisplay and Facet have none: their marks are a small centred row at the bottom of the
+  window, as is a mod newer than the client, as a plain gem in its colour.
 - A crystal's or mark's name slides up under it while the pointer is there, as the line's names do.
 - The crystals, Home's too, turn slowly and float, each at its own speed and some the other way, as on PrismMods' website: `crystals.js` draws
   them with the website's own code (WebGL). They hold still while the game is open, and stop on the other tabs.

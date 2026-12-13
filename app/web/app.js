@@ -877,7 +877,7 @@ function drawLight() {
   const box = $('#light');
   if (box.hidden) return;
   const mods = effect === 'off' ? [] : spectrum([...prismMods()].sort(byName));
-  if (effect !== 'gems') $('#home-marks').replaceChildren(); // first: it moves the crystal
+  if (effect !== 'gems') $('#home-marks').replaceChildren(); // first: it can move the crystal
   const img = $('#home > picture'); // not its img: while the picture moves, that one's offset is from the picture
   const w = box.clientWidth;
   const x = img.offsetLeft + 72, y = img.offsetTop + 62; // the middle of its tallest crystal
@@ -946,7 +946,7 @@ function gem(m, delay, style) {
   return part;
 }
 
-// The mods without a crystal, CamDisplay and Facet, are a row of small marks under Play; a mod newer than this client is
+// The mods without a crystal, CamDisplay and Facet, are a row of small marks at the bottom; a mod newer than this client is
 // a plain gem in its colour there.
 function drawGems(box, mods) {
   $('#home-marks').replaceChildren(...mods.filter((m) => !hasCrystal(m)).map((m, i) => gem(m, 200 + i * 70)));

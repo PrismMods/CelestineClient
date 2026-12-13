@@ -196,7 +196,7 @@ main > * { flex: none; }
 #light .line div { position: relative; flex: 1; height: 24px; pointer-events: auto; }
 #light .line span { position: absolute; inset: auto 0 10px; font-size: 12px; visibility: hidden; }
 #light .line div:hover span { visibility: visible; }
-/* The Crystals effect: their row is at the ground Home's crystal stands on (drawLight), the small marks under Play. */
+/* The Crystals effect: their row is at the ground Home's crystal stands on (drawLight), the small marks at the window's bottom. */
 #light .gems { position: absolute; inset: 0 0 auto; }
 .gem { position: relative; display: grid; justify-items: center; }
 .gem picture { width: 100%; }
@@ -208,7 +208,8 @@ picture.live { position: relative; }
 .live img { visibility: hidden; }
 .live canvas { position: absolute; left: 50%; pointer-events: none; }
 #light .gem { position: absolute; bottom: 0; width: 80px; margin-left: -40px; pointer-events: auto; }
-#home-marks { display: flex; justify-content: center; }
+#home-marks { position: absolute; inset: auto 0 20px; display: flex; justify-content: center; }
+#home:has(#home-marks > *) { padding-block: 60px; } /* room for them, and the rest stays in the middle */
 #home-marks .gem { width: 42px; padding: 2px 10px; }
 #home-marks i { width: 22px; height: 22px; clip-path: polygon(50% 0, 88% 26%, 88% 74%, 50% 100%, 12% 74%, 12% 26%); }
 #home h1 { margin: 16px 0 0; font-size: 26px; font-weight: 300; line-height: 1.25; }
