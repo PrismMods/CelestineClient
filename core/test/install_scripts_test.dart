@@ -2,7 +2,7 @@ import 'package:amm_core/amm_core.dart';
 import 'package:test/test.dart';
 
 void main() {
-  const base = 'https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/';
+  const base = 'https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/';
   ScriptCall c(String path, [List<String> args = const []]) =>
       ScriptCall('$base$path', args);
 
@@ -12,13 +12,13 @@ void main() {
     expect(InstallScripts.uninstall(Method.ml, os: 'macos'),
         c('macos/adofai-melonloader-uninstall.sh'));
     expect(InstallScripts.install(Method.rosetta, os: 'macos'),
-        c('macos/adofai-umm.sh', ['rosetta']));
+        c('macos/umm.sh', ['rosetta']));
     expect(InstallScripts.install(Method.native, os: 'macos'),
-        c('macos/adofai-umm.sh', ['native']));
+        c('macos/umm.sh', ['native']));
     expect(InstallScripts.uninstall(Method.native, os: 'macos'),
-        c('macos/adofai-umm-uninstall.sh', ['native']));
+        c('macos/umm-uninstall.sh', ['native']));
     expect(InstallScripts.uninstall(Method.rosetta, os: 'macos'),
-        c('macos/adofai-umm-uninstall.sh', ['rosetta']));
+        c('macos/umm-uninstall.sh', ['rosetta']));
   });
 
   test('linux', () {

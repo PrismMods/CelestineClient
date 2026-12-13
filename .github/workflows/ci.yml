@@ -23,15 +23,49 @@ jobs:
       - run: bash .github/scripts/test_scripts.sh
         working-directory: .
 
-  gui:
-    runs-on: macos-latest
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
-        working-directory: gui
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get && dart compile exe bin/amm.dart -o "$RUNNER_TEMP/amm"
+        working-directory: cli
+
+      - name: Build and smoke (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          app/macos/build.sh --amm-arm64 "$RUNNER_TEMP/amm"
+          "build/Celestine Client.app/Contents/MacOS/CelestineClient" --smoke
+          # No size check: one backend only, the cap is for the universal app.
+
+      - name: Build and smoke (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev xvfb
+          app/linux/build.sh --amm "$RUNNER_TEMP/amm"
+          kb=$(du -sk build/adofai-mod-installer | cut -f1)
+          echo "adofai-mod-installer: ${kb} KB"
+          [ "$kb" -le 10240 ]
+          WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a build/adofai-mod-installer/adofai_mod_installer --smoke
+          set +e
+          err=$(docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD/build:/b" ubuntu:24.04 bash -c \
+            'apt-get update -qq && apt-get install -y -qq libgtk-3-0t64 xvfb xauth >/dev/null && xvfb-run -a /b/adofai-mod-installer/adofai_mod_installer --smoke' 2>&1 >/dev/null)
+          rc=$?
+          echo "exit $rc"; echo "$err" | tail -5
+          [ "$rc" = 1 ] && grep -q WebKitGTK <<<"$err"
+
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          channel: stable
-          cache: true
-      - run: flutter pub get && flutter analyze
+          node-version: 22
+      - run: node --test report-worker/*.test.js

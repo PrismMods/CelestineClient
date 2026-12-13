@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../mod_registry.dart';
 import '../mod_store.dart';
+import '../journal.dart';
 import '../net.dart';
 
 class ModDownloadException implements Exception {
@@ -42,14 +43,19 @@ class ModDownloader {
   /// Extracts a downloaded zip and places it, returning the absolute path of
   /// each top-level item placed. Split from [install] for tests. With
   /// [melonNative], loose files go straight into [modsDir] instead of a folder.
-  /// [modId] names folders, so it must be a single path segment.
+  /// [modId] names folders, so it must be a single path segment. With [tx],
+  /// every placement (and whatever it replaces) goes into that transaction.
   static List<String> installBytes(
     List<int> bodyBytes, {
     required String modId,
     required String gameRoot,
     required String modsDir,
     bool melonNative = false,
+    Tx? tx,
   }) {
+    void put(String src, String dst) =>
+        tx == null ? ModStore.moveEntity(src, dst) : tx.put(src, dst);
+
     if (modId.isEmpty || modId == '.' || modId == '..' || modId != p.basename(modId)) {
       throw ModDownloadException('Bad mod id: $modId');
     }
@@ -101,7 +107,7 @@ class ModDownloader {
       if (rootDirs.isNotEmpty) {
         return [
           for (final d in rootDirs)
-            ..._merge(p.join(tmp.path, d), p.join(gameRoot, d)),
+            ..._merge(p.join(tmp.path, d), p.join(gameRoot, d), put),
         ];
       }
 
@@ -110,25 +116,27 @@ class ModDownloader {
       // Single top-level folder → move it whole into the mods dir.
       if (visible.length == 1 &&
           Directory(p.join(tmp.path, visible.first)).existsSync()) {
-        ModStore.moveEntity(p.join(tmp.path, visible.first), p.join(modsDir, visible.first));
+        put(p.join(tmp.path, visible.first), p.join(modsDir, visible.first));
         return [p.join(modsDir, visible.first)];
       }
 
       // Loose files for a MelonLoader-native mod → straight into the mods dir.
       if (melonNative) {
         for (final item in visible) {
-          ModStore.moveEntity(p.join(tmp.path, item), p.join(modsDir, item));
+          put(p.join(tmp.path, item), p.join(modsDir, item));
         }
         return [for (final item in visible) p.join(modsDir, item)];
       }
 
-      // Loose files → wrap them in a folder named after the mod.
-      final dest = p.join(modsDir, modId);
-      if (Directory(dest).existsSync()) Directory(dest).deleteSync(recursive: true);
-      Directory(dest).createSync(recursive: true);
+      // Loose files → wrap them in a folder named after the mod, built in tmp
+      // so the folder lands (and replaces an old one) in one move.
+      final wrap = Directory(p.join(tmp.path, '.wrap', modId))
+        ..createSync(recursive: true);
       for (final item in visible) {
-        ModStore.moveEntity(p.join(tmp.path, item), p.join(dest, item));
+        ModStore.moveEntity(p.join(tmp.path, item), p.join(wrap.path, item));
       }
+      final dest = p.join(modsDir, modId);
+      put(wrap.path, dest);
       return [dest];
     } finally {
       if (tmp.existsSync()) {
@@ -181,13 +189,14 @@ class ModDownloader {
 
   /// Moves each top-level child of [src] into [dst], replacing existing entries;
   /// returns the destination paths.
-  static List<String> _merge(String src, String dst) {
+  static List<String> _merge(
+      String src, String dst, void Function(String, String) put) {
     Directory(dst).createSync(recursive: true);
     final placed = <String>[];
     for (final entity in Directory(src).listSync()) {
       final name = p.basename(entity.path);
       if (name.startsWith('.')) continue;
-      ModStore.moveEntity(entity.path, p.join(dst, name));
+      put(entity.path, p.join(dst, name));
       placed.add(p.join(dst, name));
     }
     return placed;

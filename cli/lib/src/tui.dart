@@ -137,17 +137,17 @@ class PickerState {
   }
 }
 
-/// The methods the picker offers on [f]'s machine (Linux: ml only; macOS
+/// The methods the picker offers on [f]'s machine (Linux: no native UMM; macOS
 /// game v2: rosetta only) and the row to start on: [preselect] when offered.
 ({List<Method> methods, int selected}) methodChoices(
   GameFacts f, {
   required Method preselect,
 }) {
   final methods = f.os == 'linux'
-      ? [Method.ml, Method.rosetta]
+      ? [Method.celestine, Method.ml, Method.rosetta]
       : f.isV2
       ? [Method.rosetta]
-      : Method.values;
+      : [Method.celestine, Method.ml, Method.native, Method.rosetta];
   final i = methods.indexOf(preselect);
   return (methods: methods, selected: i < 0 ? 0 : i);
 }
@@ -242,10 +242,11 @@ class _Terminal {
 String _loaderLabel(LoaderKind k) => switch (k) {
   LoaderKind.melonLoader => 'MelonLoader',
   LoaderKind.umm => 'UMM',
+  LoaderKind.celestine => 'Celestine',
   LoaderKind.none => 'no loader',
 };
 
-/// The full-screen menu over the same commands as `amm`.
+/// The full-screen menu over the same commands as `cmm`.
 Future<int> runTui(Ctx c) async {
   // hasTerminal is also true for /dev/null, so probe the real thing.
   var tty = stdin.hasTerminal;
@@ -257,7 +258,7 @@ Future<int> runTui(Ctx c) async {
     }
   }
   if (!tty) {
-    c.out.line('ammtui needs a terminal.');
+    c.out.line('cmmtui needs a terminal.');
     return 1;
   }
   if (await autoUpdate(c)) return relaunch(const ['tui']);

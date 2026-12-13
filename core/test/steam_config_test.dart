@@ -4,6 +4,144 @@ import 'package:amm_core/amm_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  // Times and lines from the logs of a Steam that hung (2026-12-12), on an
+  // earlier day so that they are past in every time zone.
+  group('exiting', () {
+    late Directory tmp;
+    final started = DateTime(2026, 12, 1, 21, 18, 50);
+    DateTime at(int h, int m, int s) => DateTime(2026, 12, 1, h, m, s);
+    const start = '[2026-12-01 21:18:50] Console Log Start';
+    const asked = '[2026-12-01 21:48:49] ExecuteSteamURL: "steam://open/steam://exit"';
+    const on = '[2026-12-01 21:18:53] [Logged On, 4, 7] [U:1:1] RecvMsgClientLogOnResponse()';
+    const off = '[2026-12-01 21:48:59] [Logged Off, 0, 0] [U:1:1] Sending SteamServersDisconnected_t';
+
+    void logs(List<String> console, List<String> connection, DateTime last) {
+      for (final (name, lines, t) in [
+        ('console_log.txt', console, started),
+        ('connection_log.txt', connection, started),
+        ('cloud_log.txt', ['x'], last),
+      ]) {
+        File('${tmp.path}/logs/$name')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('${lines.join('\n')}\n')
+          ..setLastModifiedSync(t);
+      }
+    }
+
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('amm_steam');
+      SteamConfig.overrideRoots([tmp.path]);
+      SteamConfig.overrideRunning(true, started: started);
+      GameProcess.overrideRunning(false);
+      logs([start, asked], [on, off], at(21, 49, 3));
+    });
+    tearDown(() {
+      SteamConfig.overrideRoots(null);
+      SteamConfig.overrideRunning(null);
+      GameProcess.overrideRunning(null);
+      tmp.deleteSync(recursive: true);
+    });
+
+    test('normal exit: closing, then nothing once it is gone', () {
+      expect(SteamConfig.exiting(now: at(21, 49, 5)), SteamExit.closing);
+      SteamConfig.overrideRunning(false);
+      expect(SteamConfig.exiting(now: at(21, 59, 0)), isNull);
+    });
+
+    test('stuck once no log was written for a minute', () {
+      expect(SteamConfig.exiting(now: at(21, 50, 2)), SteamExit.closing);
+      expect(SteamConfig.exiting(now: at(21, 50, 3)), SteamExit.stuck);
+    });
+
+    test('a slow exit that still writes to a log is not stuck', () {
+      logs([start, asked], [on, off], at(21, 58, 30));
+      expect(SteamConfig.exiting(now: at(21, 59, 0)), SteamExit.closing);
+    });
+
+    test('one that has not logged off yet may be asking or syncing', () {
+      logs([start, asked], [on], at(21, 49, 3));
+      expect(SteamConfig.exiting(now: at(21, 59, 0)), isNull);
+    });
+
+    test('a cancelled exit is not one', () {
+      logs([start, asked], [
+        on,
+        off,
+        '[2026-12-01 21:49:30] [Logged On, 4, 7] [U:1:1] RecvMsgClientLogOnResponse()',
+      ], at(21, 49, 30));
+      expect(SteamConfig.exiting(now: at(21, 59, 0)), isNull);
+    });
+
+    test('a log-off from before the request does not count', () {
+      logs([start, asked],
+          ['[2026-12-01 21:30:00] [Logged Off, 0, 0] [U:1:1] x'], at(21, 49, 3));
+      expect(SteamConfig.exiting(now: at(21, 59, 0)), isNull);
+    });
+
+    test('restarted since: by its process, or by its log', () {
+      SteamConfig.overrideRunning(true, started: at(21, 55, 7));
+      expect(SteamConfig.exiting(now: at(21, 59, 0)), isNull);
+      SteamConfig.overrideRunning(true, started: started);
+      logs([start, asked, '[2026-12-01 21:55:08] Console Log Start'],
+          [on, off], at(21, 49, 3));
+      expect(SteamConfig.exiting(now: at(21, 59, 0)), isNull);
+    });
+
+    test('nothing while the game runs, and no request to quit either', () async {
+      GameProcess.overrideRunning(true);
+      expect(SteamConfig.exiting(now: at(21, 59, 0)), isNull);
+      expect(await SteamConfig.closeSteam(), isFalse);
+      expect(SteamConfig.isSteamRunning(), isTrue);
+      expect(await SteamConfig.restartStuck(), isFalse);
+    });
+
+    test('nobody asked, or no logs to tell from', () {
+      logs([start], [on, off], at(21, 49, 3));
+      expect(SteamConfig.exiting(now: at(21, 59, 0)), isNull);
+      Directory('${tmp.path}/logs').deleteSync(recursive: true);
+      expect(SteamConfig.exiting(now: at(21, 59, 0)), isNull);
+    });
+
+    test('its own request counts when Steam does not log it', () async {
+      logs([start], [on], started);
+      SteamConfig.overrideRunning(true, started: started, hangs: true);
+      expect(await SteamConfig.closeSteam(), isFalse);
+      final now = DateTime.now().add(const Duration(seconds: 2));
+      String two(int n) => '$n'.padLeft(2, '0');
+      logs([start], [
+        on,
+        '[${now.year}-${two(now.month)}-${two(now.day)} ${two(now.hour)}:'
+            '${two(now.minute)}:${two(now.second)}] [Logged Off, 0, 0] [U:1:1] x',
+      ], now);
+      expect(SteamConfig.exiting(now: now.add(const Duration(minutes: 2))),
+          SteamExit.stuck);
+    });
+
+    test('restartStuck restarts only a stuck Steam', () async {
+      expect(await SteamConfig.restartStuck(), isTrue); // asked long before now
+      expect(SteamConfig.exiting(), isNull);
+      expect(await SteamConfig.restartStuck(), isFalse);
+    });
+  });
+
+  test('clientProcess reads Steam itself, not its helpers', () {
+    const app = '/Users/x/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents';
+    expect(SteamConfig.clientProcess(' 6180    03:17 $app/MacOS/steam_osx'),
+        (pid: 6180, age: const Duration(minutes: 3, seconds: 17)));
+    expect(SteamConfig.clientProcess('77 2-01:02:03 steam'),
+        (pid: 77, age: const Duration(days: 2, hours: 1, minutes: 2, seconds: 3)));
+    for (final other in [
+      '$app/Frameworks/Steam Helper.app/Contents/MacOS/Steam Helper',
+      '$app/MacOS/ipcserver',
+      'steamwebhelper',
+      'steam <defunct>',
+      '/Users/x/Library/Application Support/Steam/steamapps/common/'
+          'A Dance of Fire and Ice/ADanceOfFireAndIce.app/Contents/MacOS/ADanceOfFireAndIce',
+    ]) {
+      expect(SteamConfig.clientProcess(' 1 03:17 $other'), isNull, reason: other);
+    }
+  });
+
   test('readLaunchOptions unescapes the value for 977950', () {
     const vdf = r'"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "977950" { "LaunchOptions" "\"/g/setup_helper.sh\" %command%" } } } } } }';
     expect(SteamConfig.readLaunchOptions(vdf), '"/g/setup_helper.sh" %command%');
@@ -92,6 +230,26 @@ void main() {
           '%command% -force-wayland');
       expect(SteamConfig.withoutHelper('"$h" %command%'), '');
       expect(SteamConfig.withoutHelper('A=1 "$h" %command%'), 'A=1 %command%');
+    });
+  });
+
+  group("Celestine's scripts", () {
+    setUp(() => GamePaths.overrideGamePath('/g g'));
+    tearDown(() => GamePaths.overrideGamePath(null));
+    test("replace MelonLoader's helper, and the other way round", () {
+      final c = SteamConfig.withHelper('A=1 "/g g/setup_helper.sh" %command% -x', '/g g/run.sh');
+      expect(c, 'A=1 "/g g/run.sh" %command% -x');
+      expect(SteamConfig.withHelper(c, '/g g/setup_helper.sh'),
+          'A=1 "/g g/setup_helper.sh" %command% -x');
+    });
+    test('include the ones its dev tool writes', () {
+      expect(SteamConfig.withoutHelper('"/g g/run_dev.sh" %command%'), '');
+      expect(SteamConfig.loaderIn('"/g g/run_dev.sh" %command%'), LoaderKind.celestine);
+    });
+    test("a run.sh outside the game is the user's own", () {
+      const own = '"/home/me/run.sh" %command%';
+      expect(SteamConfig.withoutHelper(own), own);
+      expect(SteamConfig.loaderIn(own), isNull);
     });
   });
 

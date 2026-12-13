@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'net.dart';
+import 'version.dart';
 
 /// A mod entry from mods.json, mirroring the macOS app's `Mod`.
 class Mod {
@@ -15,6 +16,10 @@ class Mod {
   final String? version; // newest version of `url`, when the bot tracks it
   final String? versionMelon; // same for `urlMelon`
   final String? summary; // one line, shown when modlist.org has none
+  final String? repo; // GitHub `owner/name` that `url` is a release of
+  final String? asset; // pattern (Python's) for the release file `url` is
+  final String? repoMelon; // same for `urlMelon` (falls back to repo)
+  final String? assetMelon;
 
   const Mod({
     required this.id,
@@ -29,6 +34,10 @@ class Mod {
     this.version,
     this.versionMelon,
     this.summary,
+    this.repo,
+    this.asset,
+    this.repoMelon,
+    this.assetMelon,
   });
 
   factory Mod.fromJson(Map<String, dynamic> j) => Mod(
@@ -44,6 +53,10 @@ class Mod {
         version: j['version'] as String?,
         versionMelon: j['versionMelon'] as String?,
         summary: j['summary'] as String?,
+        repo: j['repo'] as String?,
+        asset: j['asset'] as String?,
+        repoMelon: j['repoMelon'] as String?,
+        assetMelon: j['assetMelon'] as String?,
       );
 
   String resolvedUrl({required bool isGameV2, required bool isMelonLoader}) {
@@ -58,6 +71,20 @@ class Mod {
     if (isGameV2 && urlV2 != null) return null;
     return version;
   }
+
+  /// The GitHub repo and release file pattern [resolvedUrl] comes from;
+  /// null when it isn't a tracked release (a `urlV2` pin, or none listed).
+  ({String repo, RegExp asset})? releaseSource(
+      {required bool isGameV2, required bool isMelonLoader}) {
+    final melon = isMelonLoader && urlMelon != null;
+    if (!melon && isGameV2 && urlV2 != null) return null;
+    final r = melon ? repoMelon ?? repo : repo;
+    final a = melon ? assetMelon : asset;
+    if (r == null || a == null) return null;
+    // mods.json patterns are Python's, and Dart has no inline (?i).
+    final i = a.startsWith('(?i)');
+    return (repo: r, asset: RegExp(i ? a.substring(4) : a, caseSensitive: !i));
+  }
 }
 
 class ModRegistryException implements Exception {
@@ -71,7 +98,7 @@ class ModRegistry {
   /// Source of truth at runtime — edit mods.json in the repo to change the mod
   /// list without rebuilding the app.
   static const registryUrl =
-      'https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/mods.json';
+      'https://raw.githubusercontent.com/$repoSlug/$contentBranch/mods.json';
 
   /// Fetches the mod list from the repo. Throws on any network/decode failure
   /// so the caller can surface the error rather than masking it.

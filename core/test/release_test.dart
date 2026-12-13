@@ -21,6 +21,44 @@ void main() {
     expect(isNewerVersion('v2.0.1-beta', '2.0.1'), isFalse);
   });
 
+  group('GithubRelease.all', () {
+    const list = '[{"tag_name":"v1","assets":[]},{"tag_name":"v0","draft":true}]';
+    tearDown(() => GithubRelease.proxy = releasesProxy);
+
+    test('asks the Celestine proxy first', () async {
+      final asked = <Uri>[];
+      GithubRelease.proxy = 'https://w.test/releases';
+      httpClient = MockClient((req) async {
+        asked.add(req.url);
+        return http.Response(list, 200);
+      });
+      expect((await GithubRelease.all('o/r')).map((r) => r.tag), ['v1']);
+      expect(asked.single.toString(), 'https://w.test/releases/o/r');
+    });
+
+    test("falls back to GitHub's API when the proxy fails", () async {
+      final asked = <String>[];
+      GithubRelease.proxy = 'https://w.test/releases';
+      httpClient = MockClient((req) async {
+        asked.add(req.url.host);
+        return req.url.host == 'w.test' ? http.Response('', 502) : http.Response(list, 200);
+      });
+      expect((await GithubRelease.all('o/r')).map((r) => r.tag), ['v1']);
+      expect(asked, ['w.test', 'api.github.com']);
+    });
+
+    test('goes straight to GitHub without a proxy', () async {
+      final asked = <String>[];
+      GithubRelease.proxy = '';
+      httpClient = MockClient((req) async {
+        asked.add(req.url.host);
+        return http.Response(list, 200);
+      });
+      await GithubRelease.all('o/r');
+      expect(asked, ['api.github.com']);
+    });
+  });
+
   test('appVersion is a plain x.y.z', () {
     expect(appVersion, matches(RegExp(r'^\d+\.\d+\.\d+$')));
   });
@@ -29,13 +67,17 @@ void main() {
     httpClient = MockClient((req) async {
       expect(
         req.url.toString(),
-        'https://api.github.com/repos/sbrothers7/UMMInstall/releases/latest',
+        'https://api.github.com/repos/sbrothers7/CelestineClient/releases/latest',
       );
       return http.Response(
         jsonEncode({
           'tag_name': 'v9.9.9',
           'assets': [
-            {'name': 'amm-linux-x64', 'browser_download_url': 'https://d/a'},
+            {
+              'name': 'amm-linux-x64',
+              'browser_download_url': 'https://d/a',
+              'digest': 'sha256:ABC123',
+            },
             {'name': 'Gui-macos.zip', 'browser_download_url': 'https://d/g'},
           ],
         }),
@@ -45,6 +87,26 @@ void main() {
     final r = await GithubRelease.latest();
     expect(r.tag, 'v9.9.9');
     expect(r.assets, {'amm-linux-x64': 'https://d/a', 'Gui-macos.zip': 'https://d/g'});
+    expect(r.digests, {'https://d/a': 'abc123'});
+  });
+
+  test('GithubRelease.tagged asks for the release with that tag', () async {
+    httpClient = MockClient((req) async {
+      expect(req.url.toString(),
+          'https://api.github.com/repos/o/r/releases/tags/v1.1.1%3E');
+      expect(req.headers['Accept'], 'application/vnd.github+json');
+      return http.Response(
+        jsonEncode({
+          'tag_name': 'v1.1.1>',
+          'assets': [
+            {'name': 'A.zip', 'browser_download_url': 'https://d/a.zip'},
+          ],
+        }),
+        200,
+      );
+    });
+    final r = await GithubRelease.tagged('o', 'r', 'v1.1.1>');
+    expect(r.assets, {'A.zip': 'https://d/a.zip'});
   });
 
   test('guiAsset picks this platform\'s GUI download', () {

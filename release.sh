@@ -1,25 +1,23 @@
 #!/bin/bash
 #
-# release.sh — tag a v2 release and leave it on GitHub as a draft.
+# release.sh — tag a v3 release and leave it on GitHub as a draft.
 #
-#   ./release.sh 2.2.0       # release v2.2.0
+#   ./release.sh 3.0.1       # release v3.0.1
 #   ./release.sh             # bump the patch of the latest release
-#   ./release.sh -n 2.2.0    # dry run: check and print the plan, change nothing
+#   ./release.sh -n 3.0.1    # dry run: check and print the plan, change nothing
 #   ./release.sh --no-wait   # don't wait for the builds
 #
-# Sets appVersion and the GUI's pubspec version, commits and pushes that to
-# v2, creates a draft release with notes drafted from the commits since the
-# last release, then pushes the tag. The tag starts the "Release GUI (v2)"
-# workflow, which builds the GUI and amm and uploads them to the draft.
+# Sets appVersion, commits and pushes that to v3, creates a draft release with notes drafted from the commits since the
+# last release, then pushes the tag. The tag starts the "Release Celestine Client"
+# workflow, which builds the app and amm and uploads them to the draft.
 # Write the "What's new" section and publish the draft on GitHub when ready.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
-BRANCH=v2
+BRANCH=v3
 WORKFLOW=release-gui.yml
 VERSION_FILE=core/lib/src/version.dart
-PUBSPEC=gui/pubspec.yaml
 # What the workflow uploads; the updaters look for these names.
 ASSETS=(Installer-macos.zip Installer-linux.tar.gz amm-darwin-arm64 amm-darwin-x64 amm-linux-x64)
 
@@ -30,13 +28,16 @@ for arg in "$@"; do
     case "$arg" in
         -n|--dry-run) DRY=true ;;
         --no-wait) WAIT=false ;;
-        -h|--help) sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '3,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;;
         -*) echo "error: unknown option $arg" >&2; exit 2 ;;
         *) VERSION="$arg" ;;
     esac
 done
 
 die() { echo "error: $*" >&2; exit 1; }
+# Branch, sync and version checks only report in a dry run; a real run still dies.
+SOFT=0
+soft() { if $DRY; then echo "note: $*" >&2; SOFT=$((SOFT + 1)); else die "$*"; fi; }
 run() { if $DRY; then echo "  would run: $*"; else "$@"; fi; }
 
 command -v gh >/dev/null || die "gh (GitHub CLI) is required."
@@ -52,14 +53,14 @@ if [ -z "$VERSION" ]; then
 fi
 VERSION="${VERSION#v}"
 TAG="v$VERSION"
-[[ "$VERSION" =~ ^2\.[0-9]+\.[0-9]+$ ]] || die "$VERSION isn't a v2 version like 2.2.0 (the workflow only builds v2.* tags)."
+[[ "$VERSION" =~ ^3\.[0-9]+\.[0-9]+$ ]] || soft "$VERSION isn't a v3 version like 3.0.1 (the workflow only builds v3.* tags)."
 
-# --- The tree must be the pushed v2, and the tag new. ---
-[ "$(git branch --show-current)" = "$BRANCH" ] || die "check out $BRANCH first."
+# --- The tree must be the pushed v3, and the tag new. ---
+[ "$(git branch --show-current)" = "$BRANCH" ] || soft "check out $BRANCH first."
 [ -z "$(git status --porcelain)" ] || die "commit or stash your changes first."
-git fetch -q origin "$BRANCH" --tags
-[ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$BRANCH")" ] ||
-    die "$BRANCH differs from origin/$BRANCH; pull or push first."
+git fetch -q origin --tags
+[ "$(git rev-parse HEAD)" = "$(git rev-parse -q --verify "origin/$BRANCH" || echo none)" ] ||
+    soft "$BRANCH differs from origin/$BRANCH; pull or push first."
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null ||
     [ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
     die "tag $TAG already exists."
@@ -72,7 +73,7 @@ if [ -n "$LATEST" ]; then
 fi
 
 # --- Notes: the commits since the last release, for you to rewrite. ---
-PREV="$(git describe --tags --abbrev=0 --match 'v2.*' 2>/dev/null || true)"
+PREV="$(git describe --tags --abbrev=0 --match 'v3.*' 2>/dev/null || true)"
 CHANGES="$(git log --no-merges --format='- %s' ${PREV:+"$PREV"..HEAD})"
 NOTES="$(mktemp)"
 trap 'rm -f "$NOTES"' EXIT
@@ -82,11 +83,11 @@ cat >"$NOTES" <<EOF
 ${CHANGES:-- (no commits)}
 
 ### Installation | 설치 방법
-[![Downloads](https://img.shields.io/github/downloads/sbrothers7/UMMInstall/total?style=flat-square&logo=github&label=Downloads&color=2ea44f)]()
+[![Downloads](https://img.shields.io/github/downloads/sbrothers7/CelestineClient/total?style=flat-square&logo=github&label=Downloads&color=2ea44f)]()
 
 - macOS: \`Installer-macos.zip\`
 - Linux (x64): \`Installer-linux.tar.gz\`
-- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/UMMInstall/v2/cli/install.sh | bash\`, or \`amm update\`
+- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/install.sh | bash\`, or \`cmm update\`
 
 Unzip Installer-macos.zip, then open the resulting app
 Installer-macos.zip을 압축 해제 후 설치기 앱을 실행해주세요
@@ -106,17 +107,12 @@ if $DRY; then
     echo "-------------------"
 fi
 
-# --- Bump the versions the updaters compare (and the workflow checks). ---
-# The pubspec build number goes up by one each release.
-BUILD="$(sed -n 's/^version: [0-9.]*+\([0-9]*\)$/\1/p' "$PUBSPEC")"
-BUILD=$(( ${BUILD:-0} + 1 ))
-echo "Setting appVersion and $PUBSPEC to $VERSION+$BUILD"
+# --- Bump the version the updaters compare (and the workflow checks). ---
+echo "Setting appVersion to $VERSION"
 if ! $DRY; then
     sed -i.bak "s/^const appVersion = '.*';/const appVersion = '$VERSION';/" "$VERSION_FILE"
-    sed -i.bak "s/^version: .*/version: $VERSION+$BUILD/" "$PUBSPEC"
-    rm -f "$VERSION_FILE.bak" "$PUBSPEC.bak"
+    rm -f "$VERSION_FILE.bak"
     grep -qx "const appVersion = '$VERSION';" "$VERSION_FILE" || die "couldn't set appVersion."
-    grep -qx "version: $VERSION+$BUILD" "$PUBSPEC" || die "couldn't set the pubspec version."
 fi
 if $DRY || ! git diff --quiet; then
     run git commit -q -am "Release $TAG"
@@ -132,6 +128,7 @@ run git push -q origin "$TAG"
 URL="https://github.com/$(gh repo view --json nameWithOwner -q .nameWithOwner)/releases"
 if $DRY; then
     echo "Dry run: nothing changed."
+    [ "$SOFT" -eq 0 ] || echo "A real run would stop at $SOFT check(s)."
     exit 0
 fi
 if ! $WAIT; then

@@ -47,7 +47,7 @@ void main() {
 
   test('other os refuses', () {
     final d = resolveInstall(facts(os: 'windows'), fallback: Method.ml);
-    expect((d as Refuse).message, 'amm supports macOS and Linux only.');
+    expect((d as Refuse).message, 'final supports macOS and Linux only.');
   });
 
   test('v2 forces rosetta over default', () {
@@ -114,6 +114,41 @@ void main() {
     expect(m(LoaderKind.melonLoader, false, true, true), Method.ml);
   });
 
+  group('pickLoader', () {
+    LoaderKind pick({bool c = false, bool m = false, bool u = false, LoaderKind? launch}) =>
+        pickLoader(celestine: c, melon: m, umm: u, launch: launch);
+    test('the launch option decides between Celestine and MelonLoader', () {
+      expect(pick(c: true, m: true, launch: LoaderKind.celestine), LoaderKind.celestine);
+      expect(pick(c: true, m: true, launch: LoaderKind.melonLoader), LoaderKind.melonLoader);
+    });
+    test('Celestine left beside another loader is not the one that runs', () {
+      expect(pick(c: true, m: true), LoaderKind.melonLoader);
+      expect(pick(c: true, u: true), LoaderKind.umm);
+    });
+    test('its files alone are enough, a launch option alone is not', () {
+      expect(pick(c: true), LoaderKind.celestine);
+      expect(pick(launch: LoaderKind.celestine), LoaderKind.none);
+    });
+  });
+
+  test('Celestine runs on macOS and Linux, not on game v2', () {
+    Decision d({String os = 'macos', int major = 3, bool slice = true}) => resolveInstall(
+        facts(os: os, major: major, hasArm64Slice: slice),
+        requested: Method.celestine, fallback: Method.ml);
+    expect((d() as Proceed).method, Method.celestine);
+    expect((d(os: 'linux') as Proceed).method, Method.celestine);
+    expect(d(major: 2), isA<Refuse>());
+    expect((d(slice: false) as Refuse).message, contains('arm64'));
+  });
+
+  test('missingLoaderFiles lists what Celestine cannot start without', () {
+    final dir = Directory.systemTemp.createTempSync('amm_game_state');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/celestine/Celestine.Core.dll').createSync(recursive: true);
+    expect(missingLoaderFiles(facts(loader: LoaderKind.celestine, gamePath: dir.path)),
+        ['celestine/0Harmony.dll', 'run.sh', 'libdoorstop.dylib']);
+  });
+
   Method installed(Method? recorded, LoaderKind loader, {bool v2 = false}) =>
       installedMethod(
         recorded: recorded,
@@ -136,6 +171,9 @@ void main() {
     expect(installed(Method.rosetta, LoaderKind.umm), Method.rosetta);
     expect(installed(Method.ml, LoaderKind.melonLoader), Method.ml);
     expect(installed(null, LoaderKind.umm), Method.native);
+    expect(installed(null, LoaderKind.celestine), Method.celestine);
+    expect(installed(Method.ml, LoaderKind.celestine), Method.celestine);
+    expect(installed(Method.celestine, LoaderKind.umm), Method.native);
   });
 
   test('missingLoaderFiles lists absent ml files', () {

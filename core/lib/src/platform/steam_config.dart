@@ -1,5 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
+
+import '../game_state.dart';
+import '../pending.dart';
+import 'game_paths.dart';
 
 class SteamLaunchOptionsOutcome {
   final int updated;
@@ -13,6 +18,10 @@ class SteamLaunchOptionsOutcome {
     this.error,
   });
 }
+
+/// A Steam that was told to quit: on its way out, or hung there. A hung one
+/// starts no game until it is killed.
+enum SteamExit { closing, stuck }
 
 /// Sets/clears the per-user Steam Launch Options for ADOFAI (appid 977950) by a
 /// targeted edit of each `userdata/<id>/config/localconfig.vdf`. Ported from the
@@ -33,10 +42,23 @@ class SteamConfig {
   static void overrideRoots(List<String>? roots) => _rootsOverride = roots;
 
   static bool? _runningOverride;
+  static DateTime? _startedOverride;
+  static bool _hangs = false;
 
-  /// Fakes whether Steam is running (for tests), so [closeSteam] and
-  /// [openSteam] flip it instead of touching the real client; null restores.
-  static void overrideRunning(bool? running) => _runningOverride = running;
+  /// Fakes whether Steam is running (for tests), so [closeSteam],
+  /// [restartStuck] and [openSteam] flip it instead of touching the real
+  /// client; null restores. [started] is when it started, and with [hangs] it
+  /// doesn't close when asked.
+  static void overrideRunning(bool? running,
+      {DateTime? started, bool hangs = false}) {
+    _runningOverride = running;
+    _startedOverride = started;
+    _hangs = hangs;
+    _askedAt = null;
+  }
+
+  /// When [closeSteam] last asked, for a Steam that doesn't log it.
+  static DateTime? _askedAt;
 
   static List<String> _steamRoots() {
     if (_rootsOverride != null) return _rootsOverride!;
@@ -83,31 +105,150 @@ class SteamConfig {
         final r = Process.runSync('tasklist', const []);
         return (r.stdout as String).toLowerCase().contains('steam.exe');
       }
-      // On Linux the client process is named exactly `steam`; a loose match
-      // would also catch steamwebhelper and the runtime's helpers, which
-      // outlive the client by a moment.
-      final r = Process.runSync(
-        'pgrep',
-        Platform.isLinux ? const ['-x', 'steam'] : const ['-i', 'steam'],
-      );
-      return r.exitCode == 0 && (r.stdout as String).trim().isNotEmpty;
+      return _clients().isNotEmpty;
     } catch (_) {
       return false;
     }
   }
 
+  /// Steam's client processes by pid, with how long each has run.
+  static Map<int, Duration> _clients() {
+    final r = Process.runSync('ps', ['-A', '-o', 'pid=,etime=,comm=']);
+    return {
+      for (final l in (r.stdout as String).split('\n'))
+        if (clientProcess(l) case final c?) c.pid: c.age
+    };
+  }
+
+  /// Reads a line of `ps -o pid=,etime=,comm=`; null unless it is Steam's
+  /// client itself. Its helpers (`Steam Helper`, `steamwebhelper`,
+  /// `ipcserver`) can outlive it.
+  static ({int pid, Duration age})? clientProcess(String line) {
+    final m = RegExp(r'^\s*(\d+)\s+(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+)\s+(.+?)\s*$')
+        .firstMatch(line);
+    if (m == null || !const ['steam_osx', 'steam'].contains(p.basename(m[6]!))) {
+      return null;
+    }
+    int n(int i) => int.parse(m[i] ?? '0');
+    return (
+      pid: n(1),
+      age: Duration(days: n(2), hours: n(3), minutes: n(4), seconds: n(5)),
+    );
+  }
+
+  /// A normal exit takes about 3 seconds, and one that is still syncing or
+  /// updating keeps writing to its logs.
+  static const _hungAfter = Duration(minutes: 1);
+
+  /// Whether the running Steam was told to quit, by anyone, and how that goes.
+  /// Null while the game runs, since Steam waits for it, and when nobody
+  /// asked, Steam started again since, or the exit was cancelled.
+  ///
+  /// From Steam's logs: `console_log.txt` has each request to quit, and
+  /// `connection_log.txt` the log-off, which a Steam that still asks or syncs
+  /// hasn't reached and one in use undoes. Hung is when no log has been
+  /// written to for [_hungAfter].
+  static SteamExit? exiting({DateTime? now}) {
+    now ??= DateTime.now();
+    if (GameProcess.isRunning() || !isSteamRunning()) return null;
+    for (final root in _steamRoots()) {
+      try {
+        final DateTime started;
+        if (_runningOverride != null) {
+          started = _startedOverride ?? now;
+        } else {
+          final ages = _clients().values;
+          started = now.subtract(ages.reduce((a, b) => a < b ? a : b));
+        }
+        final logs = p.join(root, 'logs');
+        // The first request counts: asking again changes nothing.
+        DateTime? asked;
+        for (final l in _tail(p.join(logs, 'console_log.txt'))) {
+          if (l.contains('Console Log Start')) asked = null;
+          if (!l.contains('steam://exit')) continue;
+          final at = _stamp(l);
+          if (at != null && !at.isBefore(started)) asked ??= at;
+        }
+        if (_askedAt case final at? when !at.isBefore(started)) {
+          asked = asked == null || at.isBefore(asked) ? at : asked;
+        }
+        if (asked == null) continue;
+        final session = _tail(p.join(logs, 'connection_log.txt'))
+            .lastWhere((l) => RegExp(r'^\[[^\]]+\] \[[A-Z][^\]]*, \d').hasMatch(l));
+        if (!session.contains('] [Logged Off,') ||
+            _stamp(session)!.isBefore(asked)) {
+          continue;
+        }
+        final last = [
+          for (final f in Directory(logs).listSync())
+            if (f is File) f.statSync().modified
+        ].reduce((a, b) => a.isAfter(b) ? a : b);
+        return now.difference(last) < _hungAfter
+            ? SteamExit.closing
+            : SteamExit.stuck;
+      } catch (_) {
+        // A log is missing or reads differently: don't guess.
+      }
+    }
+    return null;
+  }
+
+  /// `[2026-12-12 21:48:49] …`, in local time.
+  static DateTime? _stamp(String line) =>
+      line.length < 20 ? null : DateTime.tryParse(line.substring(1, 20));
+
+  /// The last 64 KB of a log, in lines: some grow to megabytes.
+  static List<String> _tail(String path) {
+    final f = File(path).openSync();
+    try {
+      final from = f.lengthSync() - 65536;
+      if (from > 0) f.setPositionSync(from);
+      return const LineSplitter()
+          .convert(utf8.decode(f.readSync(65536), allowMalformed: true));
+    } finally {
+      f.closeSync();
+    }
+  }
+
+  /// Kills a [SteamExit.stuck] Steam and starts it again; false when it isn't
+  /// stuck or won't go. It cuts off downloads and other games: only for
+  /// someone who was told so and chose it.
+  static Future<bool> restartStuck() async {
+    if (exiting() != SteamExit.stuck) return false;
+    if (_runningOverride != null) {
+      overrideRunning(true, started: DateTime.now());
+      return true;
+    }
+    for (final pid in _clients().keys) {
+      Process.killPid(pid, ProcessSignal.sigkill);
+    }
+    for (var i = 0; i < 20 && isSteamRunning(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    if (isSteamRunning()) return false;
+    await openSteam();
+    return true;
+  }
+
   /// Asks a running Steam to quit and waits for it to exit. Steam keeps
   /// localconfig.vdf in memory and writes it back on exit, so launch options
   /// edited while it runs are lost. True once Steam is no longer running.
+  /// Never asks while the game runs: that closes the game, and Steam can hang.
   static Future<bool> closeSteam({
     Duration timeout = const Duration(seconds: 30),
   }) async {
     if (!isSteamRunning()) return true;
+    if (GameProcess.isRunning()) return false;
+    final already = exiting();
+    if (already == SteamExit.stuck) return false;
+    if (already == null) _askedAt = DateTime.now();
     if (_runningOverride != null) {
-      _runningOverride = false;
-      return true;
+      if (!_hangs) _runningOverride = false;
+      return !_hangs;
     }
-    final attempts = Platform.isMacOS
+    final attempts = already != null
+        ? const <List<String>>[]
+        : Platform.isMacOS
         ? const [
             ['osascript', '-e', 'quit app "Steam"'],
           ]
@@ -227,8 +368,24 @@ class SteamConfig {
   static String _escape(String v) =>
       v.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
 
-  // A quoted or bare path ending in setup_helper.sh, and the space after it.
-  static final _helperRe = RegExp(r'("[^"]*setup_helper\.sh"|\S*setup_helper\.sh)\s*');
+  // A quoted or bare path to a script, and the space after it.
+  static final _scriptRe = RegExp(r'(?:"([^"]*\.sh)"|(\S*\.sh))\s*');
+
+  /// The loader script [path] starts; null for a script of the user's own.
+  static LoaderKind? _loaderOf(String path) => switch (p.basename(path)) {
+        'setup_helper.sh' => LoaderKind.melonLoader,
+        // run_dev.sh and run_x64.sh come from Celestine's tools/ingame.sh.
+        'run.sh' || 'run_dev.sh' || 'run_x64.sh'
+            when p.equals(p.dirname(path), GamePaths.gamePath) =>
+          LoaderKind.celestine,
+        'umm-run.sh' when p.equals(p.dirname(path), GamePaths.gameAppPath) => LoaderKind.umm,
+        _ => null,
+      };
+
+  /// The loader the Launch Options [value] starts, or null.
+  static LoaderKind? loaderIn(String value) => [
+        for (final m in _scriptRe.allMatches(value)) ?_loaderOf(m[1] ?? m[2]!),
+      ].firstOrNull;
 
   /// [existing] Launch Options with the helper put in front of `%command%`,
   /// keeping the user's own options (env vars before it, args after it).
@@ -246,22 +403,27 @@ class SteamConfig {
   /// [existing] Launch Options with the helper taken out; empty when only
   /// `%command%` would be left.
   static String withoutHelper(String existing) {
-    final rest = existing.replaceAll(_helperRe, '').trim();
+    final rest = existing
+        .replaceAllMapped(_scriptRe, (m) => _loaderOf(m[1] ?? m[2]!) == null ? m[0]! : '')
+        .trim();
     return rest == '%command%' ? '' : rest;
   }
 
-  /// Whether Launch Options point at setup_helper.sh; null when no
-  /// `localconfig.vdf` exists.
-  static bool? launchOptionsSet() {
-    final paths = localConfigPaths();
-    if (paths.isEmpty) return null;
-    for (final path in paths) {
+  /// Whether Launch Options start [loader]; null when no `localconfig.vdf`
+  /// exists.
+  static bool? launchOptionsSet([LoaderKind loader = LoaderKind.melonLoader]) =>
+      localConfigPaths().isEmpty ? null : launchLoader() == loader;
+
+  /// The loader Launch Options start, from the first Steam account that names
+  /// one; null when none does.
+  static LoaderKind? launchLoader() {
+    for (final path in localConfigPaths()) {
       try {
-        final v = readLaunchOptions(File(path).readAsStringSync());
-        if (v != null && v.contains('setup_helper.sh')) return true;
+        final l = loaderIn(readLaunchOptions(File(path).readAsStringSync()) ?? '');
+        if (l != null) return l;
       } catch (_) {}
     }
-    return false;
+    return null;
   }
 
   // MARK: - Targeted VDF edit
@@ -294,7 +456,7 @@ class SteamConfig {
     final vr = _launchOptionsValueRange(text, block[0], block[1]);
     if (vr == null) return null;
     final old = _unescape(text.substring(vr[0] + 1, vr[1] - 1));
-    if (!old.contains('setup_helper.sh')) return null;
+    if (loaderIn(old) == null) return null;
     return text.replaceRange(vr[0], vr[1], '"${_escape(withoutHelper(old))}"');
   }
 
