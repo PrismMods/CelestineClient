@@ -153,6 +153,7 @@ final Map<String, Query> queries = {
   },
   'state': (c, _) async {
     final f = await c.facts();
+    final info = loaderInfo(f);
     return {
       'found': f.found,
       'gamePath': f.gamePath,
@@ -162,6 +163,10 @@ final Map<String, Query> queries = {
       'version': f.version,
       'major': f.major,
       'loader': f.loader.name,
+      'loaderVersion': info.version,
+      'loaderCopy': info.copy?.name,
+      // Whose copy each method installs.
+      'copies': {for (final m in Method.values) m.name: offeredCopy(m).name},
       'method': c.config.defaultMethod.name,
       'gameRunning': GameProcess.isRunning(),
       // 'closing' or 'stuck' once Steam was told to quit; the doctor says the rest.
