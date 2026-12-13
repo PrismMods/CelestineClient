@@ -31,10 +31,12 @@ void main() {
     bin = File('${env.tmp.path}/bin/amm')
       ..createSync(recursive: true)
       ..writeAsStringSync('old');
-    final exe = ammExecutable, apps = appFolders;
+    final exe = ammExecutable, apps = appFolders, webKit = webKitPresent;
+    webKitPresent = () => true; // CI machines don't have it
     ammExecutable = () => bin.path;
     appFolders = () => ['${env.tmp.path}/Apps', '${env.tmp.path}/none'];
     addTearDown(() {
+      webKitPresent = webKit;
       ammExecutable = exe;
       appFolders = apps;
     });
