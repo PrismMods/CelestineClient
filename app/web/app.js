@@ -14,7 +14,7 @@ const save = (key, value) => { try { localStorage.setItem(key, value); } catch {
 let lang = ['en', 'ko'].find((l) => l === saved('lang')) ?? (/^ko\b/i.test(navigator.language) ? 'ko' : 'en');
 let animationMs = parseInt(saved('animationMs'), 10); // NaN until the player picks one
 let effect = ['line', 'rays', 'off'].find((x) => x === saved('effect')) ?? 'gems';
-let floating = saved('floating') === 'on'; // Home's crystals
+let floating = saved('floating') === 'on'; // Home's crystals turn and float
 let hideWhilePlaying = saved('hideWhilePlaying') === 'on';
 const icon = ['light', 'dark', 'mono'].find((x) => x === saved('icon')) ?? 'blue';
 const theme = ['light', 'dark'].find((x) => x === saved('theme')) ?? 'system';
@@ -883,7 +883,7 @@ function drawLight() {
   const w = box.clientWidth;
   const x = img.offsetLeft + 72, y = img.offsetTop + 62; // the middle of its tallest crystal
   // The line is the same wherever the crystal is: drawn again, it would lose its motion.
-  const live = effect === 'gems' && !still();
+  const live = effect === 'gems' && floating && !still();
   const shown = [effect, live, ...(effect === 'rays' ? [w, x, y] : []), ...mods.map((m) => m.name)].join('\n');
   if (shown !== light.shown) {
     light.shown = shown;
@@ -892,7 +892,7 @@ function drawLight() {
     if (mods.length) effect === 'rays' ? castLight(box, mods, w, x, y) : effect === 'gems' ? drawGems(box, mods) : drawLine(box, mods);
     // Still while the game is open, which needs the graphics card more.
     Crystals.show(live ? [['celestine', img, 144], ...mods.filter(hasCrystal).map((m) => [m.prism, $(`.gems [data-mod=${m.prism}] picture`), 80])] : [],
-      () => S.tab === 'home' && !S.state?.gameRunning, () => floating);
+      () => S.tab === 'home' && !S.state?.gameRunning);
   }
   if (live) Crystals.run();
   if (box.firstChild?.className === 'gems') box.firstChild.style.top = `${img.offsetTop + img.offsetHeight}px`; // on its ground
@@ -1927,7 +1927,7 @@ function drawModal() {
 function drawSettings() {
   $('#set-motion').value = motionMs();
   setText($('#motion-ms'), still() ? t('off') : t('ms', { n: motionMs() }));
-  $('#float-row').hidden = effect !== 'gems' || still(); // only the moving crystals float
+  $('#float-row').hidden = effect !== 'gems' || still(); // only the crystals move
 }
 
 // ---- Start ----
