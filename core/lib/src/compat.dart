@@ -21,8 +21,7 @@ class CompatResult {
   final List<(int, int)> fits;
   final String? recommended;
   final int checked, unchecked;
-  final List<String> missing;
-  const CompatResult(this.fits, this.recommended, this.checked, this.unchecked, this.missing);
+  const CompatResult(this.fits, this.recommended, this.checked, this.unchecked);
 
   bool fitsBuild(int i) => fits.any((r) => r.$1 <= i && i <= r.$2);
 }
@@ -60,7 +59,6 @@ class ModCompat {
             r['recommended'] as String?,
             r['checked'] as int,
             r['unchecked'] as int,
-            (r['missing'] as List).cast<String>(),
           );
       return ModCompat(builds, (j['branches'] as Map).cast<String, String>(), {
         for (final m in (j['mods'] as Map<String, dynamic>).entries)

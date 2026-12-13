@@ -14,7 +14,7 @@ Status: done 2026-12-12. Steam serves old manifests to the owner's account (QR l
        DepotDownloader -app 977950 -depot <DEPOT> -manifest <MANIFEST> -username <you> \
          -filelist /tmp/adofai-filelist.txt -dir ~/GameBuilds/adofai/spike
 
-5. Tell Claude when it finishes (or paste the error). Claude then compares its `Releases.releaseNumber` with the
+5. Tell Claude when it finishes (or paste the error). Claude then compares its release number with the
    installed game's.
 
 ## Findings

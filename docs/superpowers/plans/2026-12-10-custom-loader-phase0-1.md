@@ -81,7 +81,7 @@ This is throwaway code. It gets no tests and no review loop. Its only output tha
   - **Before touching anything, ask the owner.** This step changes the Steam launch option. It must not touch ML's files or the existing `libdoorstop.dylib` in the game root.
   - Unpack Doorstop 4.6.0's macOS release into `<game>/spike/`.
   - Point its run script at `spike/Spike.dll`. That assembly holds `Doorstop.Entrypoint.Start()`, which writes `spike/Logs/spike.log` and then tries the two startup hooks:
-    - **(a)** On `AppDomain.AssemblyLoad` of `Assembly-CSharp`, HarmonyX-postfix `GameController.Awake` (or `GameBase`'s earliest Awake if `GameController` isn't created at the menu). The postfix logs a line.
+    - **(a)** On `AppDomain.AssemblyLoad` of `Assembly-CSharp`, HarmonyX-postfix the game controller's `Awake` (or its base class's earliest Awake if the controller isn't created at the menu). The postfix logs a line.
     - **(b)** A Cecil patch of `UnityEngine.CoreModule` before it loads, BepInEx 5 style.
   - Owner sets the Steam launch option to `"<absolute path to spike/run.sh>" %command%` and launches.
   - Expected: `spike.log` shows `Start`, then the postfix line.

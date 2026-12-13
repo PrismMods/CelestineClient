@@ -7,9 +7,9 @@
   ],
   "branches": { "public": "15800211", "alpha": "16010530" },
   "mods": {
-    "AdofaiTweaks": { "default": { "2.6.0": { "fits": [[0, 3]], "recommended": "16010530", "checked": 212, "unchecked": 1, "missing": [] } } },
-    "TUFHelper": { "default": { "3.2.0": { "fits": [[0, 1]], "recommended": "15800211", "checked": 412, "unchecked": 3, "missing": [] } } },
-    "XPerfect": { "default": { "3.0.0": { "fits": [[0, 0]], "recommended": "15000001", "checked": 88, "unchecked": 0, "missing": [] } } },
-    "Reflecty": { "default": { "1.0.0": { "fits": [], "recommended": null, "checked": 0, "unchecked": 4, "missing": [] } } }
+    "AdofaiTweaks": { "default": { "2.6.0": { "fits": [[0, 3]], "recommended": "16010530", "checked": 212, "unchecked": 1 } } },
+    "TUFHelper": { "default": { "3.2.0": { "fits": [[0, 1]], "recommended": "15800211", "checked": 412, "unchecked": 3 } } },
+    "XPerfect": { "default": { "3.0.0": { "fits": [[0, 0]], "recommended": "15000001", "checked": 88, "unchecked": 0 } } },
+    "Reflecty": { "default": { "1.0.0": { "fits": [], "recommended": null, "checked": 0, "unchecked": 4 } } }
   }
 }

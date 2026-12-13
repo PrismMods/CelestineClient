@@ -88,7 +88,7 @@ void main() {
       report: const [ReportMod('New', '1.0', 'umm')],
       latest: const {},
       compat: ModCompat(c.builds, c.branches, const {
-        'New': {'default': {'1.0': CompatResult([(3, 3)], '16010530', 9, 0, [])}},
+        'New': {'default': {'1.0': CompatResult([(3, 3)], '16010530', 9, 0)}},
       }),
       build: const InstalledBuild(buildId: '15900000', branch: 'alpha'),
     );
@@ -102,9 +102,9 @@ void main() {
           compat: ModCompat(c.builds, c.branches, const {
             'A': {
               'default': {
-                '2.0': CompatResult([(0, 1)], '15800211', 9, 0, []),
-                '2.1': CompatResult([(3, 3)], '16010530', 9, 0, []),
-                '2.2': CompatResult([], null, 0, 4, []),
+                '2.0': CompatResult([(0, 1)], '15800211', 9, 0),
+                '2.1': CompatResult([(3, 3)], '16010530', 9, 0),
+                '2.2': CompatResult([], null, 0, 4),
               },
             },
           }),
