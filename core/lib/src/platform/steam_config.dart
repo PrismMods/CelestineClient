@@ -296,7 +296,10 @@ class SteamConfig {
     }
   }
 
-  static SteamLaunchOptionsOutcome setLaunchOptions(String setupHelperPath) {
+  /// Puts [setupHelperPath] in the launch options, behind [launcher] when one
+  /// is given. Without a script, only [launcher].
+  static SteamLaunchOptionsOutcome setLaunchOptions(String? setupHelperPath,
+      {String? launcher}) {
     final paths = localConfigPaths();
     if (paths.isEmpty) return const SteamLaunchOptionsOutcome(noConfig: true);
 
@@ -308,7 +311,7 @@ class SteamConfig {
       } catch (_) {
         continue;
       }
-      final newText = _apply(text, setupHelperPath);
+      final newText = _apply(text, setupHelperPath, launcher);
       if (newText == null) continue;
       if (newText == text) {
         updated++;
@@ -372,6 +375,23 @@ class SteamConfig {
   // A quoted or bare path to a script, and the space after it.
   static final _scriptRe = RegExp(r'(?:"([^"]*\.sh)"|(\S*\.sh))\s*');
 
+  // CamDisplay's launcher, which goes in front of the loader's script.
+  static final _launcherRe = RegExp(r'(?:"[^"]*/CamDisplayLaunch"|\S*/CamDisplayLaunch)\s*');
+
+  /// Whether Launch Options name a program called [name]; null when no
+  /// `localconfig.vdf` exists.
+  static bool? launchesWith(String name) {
+    final paths = localConfigPaths();
+    if (paths.isEmpty) return null;
+    return paths.any((path) {
+      try {
+        return (readLaunchOptions(File(path).readAsStringSync()) ?? '').contains('/$name');
+      } catch (_) {
+        return false;
+      }
+    });
+  }
+
   /// The loader script [path] starts; null for a script of the user's own.
   static LoaderKind? _loaderOf(String path) => switch (p.basename(path)) {
         'setup_helper.sh' => LoaderKind.melonLoader,
@@ -393,9 +413,14 @@ class SteamConfig {
 
   /// [existing] Launch Options with the helper put in front of `%command%`,
   /// keeping the user's own options (env vars before it, args after it).
-  static String withHelper(String existing, String setupHelperPath) {
+  static String withHelper(String existing, String? setupHelperPath,
+      {String? launcher}) {
     final rest = withoutHelper(existing);
-    final helper = '"$setupHelperPath" %command%';
+    final helper = [
+      for (final path in [launcher, setupHelperPath])
+        if (path != null) '"$path"',
+      '%command%',
+    ].join(' ');
     if (rest.isEmpty) return helper;
     if (rest.contains('%command%')) {
       return rest.replaceFirst('%command%', helper);
@@ -408,6 +433,7 @@ class SteamConfig {
   /// `%command%` would be left.
   static String withoutHelper(String existing) {
     final rest = existing
+        .replaceAll(_launcherRe, '')
         .replaceAllMapped(_scriptRe, (m) => _loaderOf(m[1] ?? m[2]!) == null ? m[0]! : '')
         .trim();
     return rest == '%command%' ? '' : rest;
@@ -432,17 +458,17 @@ class SteamConfig {
 
   // MARK: - Targeted VDF edit
 
-  static String? _apply(String text, String setupHelperPath) {
+  static String? _apply(String text, String? setupHelperPath, String? launcher) {
     final apps = _steamApps(text);
     if (apps == null) return null;
-    final escapedValue = _escape(withHelper('', setupHelperPath));
+    final escapedValue = _escape(withHelper('', setupHelperPath, launcher: launcher));
     final block = _blockRange(text, appId, apps[0], apps[1]);
     if (block != null) {
       final vr = _launchOptionsValueRange(text, block[0], block[1]);
       if (vr != null) {
         final old = _unescape(text.substring(vr[0] + 1, vr[1] - 1));
         return text.replaceRange(
-            vr[0], vr[1], '"${_escape(withHelper(old, setupHelperPath))}"');
+            vr[0], vr[1], '"${_escape(withHelper(old, setupHelperPath, launcher: launcher))}"');
       }
       return text.replaceRange(
           block[0], block[0], '\n\t\t\t\t\t"LaunchOptions"\t\t"$escapedValue"');
@@ -460,7 +486,7 @@ class SteamConfig {
     final vr = _launchOptionsValueRange(text, block[0], block[1]);
     if (vr == null) return null;
     final old = _unescape(text.substring(vr[0] + 1, vr[1] - 1));
-    if (loaderIn(old) == null) return null;
+    if (loaderIn(old) == null && !_launcherRe.hasMatch(old)) return null;
     return text.replaceRange(vr[0], vr[1], '"${_escape(withoutHelper(old))}"');
   }
 

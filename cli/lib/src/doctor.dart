@@ -45,6 +45,13 @@ List<Finding> examine(GameFacts f) {
     // No fix here, so `--fix` never kills Steam: see [restartSteam].
     if (SteamConfig.exiting() == SteamExit.stuck)
       const Finding(Msg.docSteamStuck, {}),
+    if (CamDisplay.signatureBroken)
+      Finding(
+        Msg.docSignature,
+        const {},
+        // Without a backup, only Steam has the original file.
+        fix: CamDisplay.hasBackup ? repairSignature : null,
+      ),
     if (missing.isNotEmpty)
       Finding(Msg.docFiles, {
         'loader': name,
@@ -78,6 +85,30 @@ List<Finding> examine(GameFacts f) {
         {'loader': name},
         fix: (c) async {
           await applyLaunchOptions(c, f, m);
+          return 0;
+        },
+      ),
+    // After [Msg.docSignature]: the mod's script wants a sound game.
+    if (any && !CamDisplay.signatureBroken && CamDisplay.needsCamera)
+      Finding(
+        Msg.docCamera,
+        const {},
+        fix: (c) async {
+          if (_enableCamera(c) case final code when code != 0) return code;
+          await applyLaunchOptions(c, f, m);
+          return 0;
+        },
+      ),
+    if (!CamDisplay.installed &&
+        SteamConfig.launchesWith(CamDisplay.launcher) == true &&
+        !File(CamDisplay.launcherPath).existsSync())
+      Finding(
+        Msg.docCameraGone,
+        const {},
+        fix: (c) async {
+          await (script == null
+              ? clearLaunchOptions(c)
+              : applyLaunchOptions(c, f, m));
           return 0;
         },
       ),
@@ -132,6 +163,29 @@ List<Finding> examine(GameFacts f) {
         problem: false,
       ),
   ];
+}
+
+/// Lets macOS start the game again; 1 when only Steam can.
+Future<int> repairSignature(Ctx c) async {
+  if (!CamDisplay.restore()) {
+    c.out.say(LogLevel.error, Msg.signatureFailed);
+    return 1;
+  }
+  c.out.say(LogLevel.ok, Msg.signatureFixed);
+  // The camera was set up before, and the game's own signature lost it.
+  if (CamDisplay.needsCamera) _enableCamera(c);
+  return 0;
+}
+
+int _enableCamera(Ctx c) {
+  final error = CamDisplay.enableCamera();
+  if (error == null) {
+    c.out.say(LogLevel.ok, Msg.cameraSet);
+    return 0;
+  }
+  c.out.say(LogLevel.error, Msg.cameraFailed);
+  c.out.log(LogLevel.detail, error);
+  return 1;
 }
 
 /// By name or slug, as Installed lists them: mods with more than one copy in

@@ -61,6 +61,9 @@
     celestine: [stranded, leftovers],
     idle: [finding('docLaunch', { loader: 'MelonLoader' }), finding('docLeftovers', { names: 'Celestine' }, false)],
     sick: [
+      finding('docSignature', {}),
+      finding('docCamera', {}),
+      finding('docCameraGone', {}),
       finding('docFiles', { loader: 'MelonLoader', files: 'MelonLoader.Bootstrap.dylib, setup_helper.sh' }),
       finding('docArm64', { loader: 'MelonLoader' }, true, false),
       finding('docScript', { file: 'setup_helper.sh' }),

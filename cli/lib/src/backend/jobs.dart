@@ -175,6 +175,8 @@ Future<int> _play(Ctx c, Map<String, Object?> a) async {
     final code = await pending(c, 'apply');
     if (code != 0) return code;
   }
+  // macOS would end it without a word.
+  if (CamDisplay.signatureBroken && await repairSignature(c) != 0) return 1;
   if (steam
       ? await GameProcess.launch()
       : await GameProcess.launchDirect(f.gamePath, f.loader)) {

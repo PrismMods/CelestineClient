@@ -212,4 +212,106 @@ void main() {
     expect(SteamConfig.exiting(), isNull);
     expect(await restartSteam(c), 0); // nothing left to do
   });
+
+  group('CamDisplay on macOS', () {
+    late Directory backup;
+    String plist(String key) => '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>'
+        '<key>CFBundleExecutable</key><string>game</string>'
+        '<key>CFBundleIdentifier</key><string>test.game</string>$key</dict></plist>\n';
+    const camera = '<key>NSCameraUsageDescription</key><string>x</string>';
+
+    /// A signed game, and the original Info.plist the mod's script keeps.
+    setUp(() {
+      celestine();
+      final info = file('ADanceOfFireAndIce.app/Contents/Info.plist')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(plist(''));
+      final exe = file('ADanceOfFireAndIce.app/Contents/MacOS/game')..parent.createSync();
+      File('/usr/bin/true').copySync(exe.path);
+      Process.runSync('codesign', ['--force', '--sign', '-', GamePaths.gameAppPath]);
+      backup = Directory('${env.tmp.path}/backup')..createSync();
+      info.copySync('${backup.path}/Info.plist');
+      CamDisplay.backupOverride = backup.path;
+      addTearDown(() => CamDisplay.backupOverride = null);
+    });
+    void damage() => file('ADanceOfFireAndIce.app/Contents/Info.plist').writeAsStringSync(plist(camera));
+
+    /// The mod with its two files; the script only notes that it ran.
+    void mod() {
+      write(['Mods/CamDisplay/Info.json', 'Mods/CamDisplay/CamDisplayUmm.dll']);
+      File('/usr/bin/true').copySync(file('Mods/CamDisplay/CamDisplayLaunch').path);
+      file('Mods/CamDisplay/mac-camera-patch.sh').writeAsStringSync(
+        'here=\$(dirname "\$0")\n'
+        '[ "\$1" = status ] && { [ -f "\$here/done" ] && echo patched || echo stock; exit; }\n'
+        '[ -f "\$here/fail" ] && { echo "no certificate" >&2; exit 1; }\n'
+        // As the real one does; it must end.
+        'LC_ALL=C tr -dc a-z </dev/urandom | head -c 8 > "\$here/done"\n',
+      );
+    }
+
+    test('a damaged signature is found and repaired; patched DLLs are fine', () async {
+      expect(found(), isEmpty);
+      file('ADanceOfFireAndIce.app/Contents/Resources/extra.dll').createSync(recursive: true);
+      expect(found(), isEmpty);
+      damage();
+      expect(found().keys, [Msg.docSignature]);
+      expect(await fix(), 0);
+      expect(file('ADanceOfFireAndIce.app/Contents/Info.plist').readAsStringSync(), plist(''));
+    });
+
+    test('without the right backup, only Steam can repair it', () async {
+      damage();
+      File('${backup.path}/Info.plist').writeAsStringSync(plist('<key>A</key><string>b</string>'));
+      expect(await repairSignature(env.ctx(facts: facts())), 1);
+      expect(env.sink.toString(), contains('Verify the game files in Steam'));
+      expect(file('ADanceOfFireAndIce.app/Contents/Info.plist').readAsStringSync(), plist(camera));
+      File('${backup.path}/Info.plist').deleteSync();
+      expect(examine(facts()).single.fix, isNull);
+    });
+
+    test('the camera is set up: patch, launcher and launch options', () async {
+      mod();
+      expect(found().keys, [Msg.docCamera]);
+      expect(await fix(), 0);
+      final l = file('CamDisplayLaunch').path;
+      expect(options(), '"$l" "${file('run.sh').path}" %command%');
+      expect('${Process.runSync('codesign', ['-dv', l]).stderr}', contains('adhoc'));
+      expect(found(), isEmpty);
+      steam();
+      expect(found().keys, [Msg.docLaunch, Msg.docCamera]);
+      expect(await fix(), 0);
+      expect(options(), startsWith('"$l" '));
+    });
+
+    test('repairing the signature brings the camera back', () async {
+      mod();
+      await fix();
+      file('Mods/CamDisplay/done').deleteSync();
+      damage();
+      expect(found().keys, [Msg.docSignature]);
+      expect(await fixOne(env.ctx(facts: facts()), 'docSignature'), 0);
+      expect(found(), isEmpty);
+    });
+
+    test('a failed patch says why', () async {
+      mod();
+      write(['Mods/CamDisplay/fail']);
+      expect(await fix(), 1);
+      expect(env.sink.toString(), contains('no certificate'));
+    });
+
+    test('not offered before the mod has brought its files', () {
+      mod();
+      file('Mods/CamDisplay/CamDisplayLaunch').deleteSync();
+      expect(found(), isEmpty);
+    });
+
+    test('a launcher that is gone leaves the launch options', () async {
+      steam();
+      SteamConfig.setLaunchOptions(file('run.sh').path, launcher: file('CamDisplayLaunch').path);
+      expect(found().keys, [Msg.docCameraGone]);
+      expect(await fix(), 0);
+      expect(options(), '"${file('run.sh').path}" %command%');
+    });
+  }, skip: Platform.isMacOS ? false : 'macOS only');
 }

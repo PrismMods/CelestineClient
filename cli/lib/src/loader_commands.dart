@@ -626,17 +626,22 @@ Future<void> clearLaunchOptions(Ctx c) async {
   }
 }
 
-/// Points Steam's launch options at [m]'s script; nothing to do without one.
+/// Points Steam's launch options at [m]'s script, through CamDisplay's launcher
+/// while that mod is in use; nothing to do without either.
 Future<void> applyLaunchOptions(Ctx c, GameFacts f, Method m) async {
   final helper = MigrationPlan.installedScript(f.gamePath, m);
-  if (helper == null) return;
+  final launcher = CamDisplay.wantsLauncher ? CamDisplay.launcherPath : null;
+  if (helper == null && launcher == null) return;
   final o = await _editLaunchOptions(
     c,
-    () => SteamConfig.setLaunchOptions(helper),
+    () => SteamConfig.setLaunchOptions(helper, launcher: launcher),
   );
   if (o == null || o.noConfig) {
     c.out.say(LogLevel.info, Msg.launchOptionsManual);
-    c.out.log(LogLevel.detail, '"$helper" %command%');
+    c.out.log(
+      LogLevel.detail,
+      SteamConfig.withHelper('', helper, launcher: launcher),
+    );
   } else if (o.error != null) {
     c.out.say(LogLevel.error, Msg.launchOptionsFailed);
     c.out.log(LogLevel.detail, o.error!);

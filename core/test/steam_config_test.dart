@@ -225,6 +225,15 @@ void main() {
           SteamConfig.withHelper('"/old/setup_helper.sh" %command% -x', h),
           '"$h" %command% -x');
     });
+    test("CamDisplay's launcher goes in front of the script, once", () {
+      const l = '/g g/CamDisplayLaunch';
+      expect(SteamConfig.withHelper('', h, launcher: l), '"$l" "$h" %command%');
+      expect(SteamConfig.withHelper('A=1 "$l" "/old/setup_helper.sh" %command% -x', h, launcher: l),
+          'A=1 "$l" "$h" %command% -x');
+      expect(SteamConfig.withHelper('', null, launcher: l), '"$l" %command%');
+      expect(SteamConfig.withHelper('"$l" "$h" %command%', h), '"$h" %command%');
+      expect(SteamConfig.withoutHelper('"$l" "$h" %command%'), '');
+    });
     test('withoutHelper gives back the user\'s options', () {
       expect(SteamConfig.withoutHelper('"$h" %command% -force-wayland'),
           '%command% -force-wayland');

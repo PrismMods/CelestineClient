@@ -1558,7 +1558,7 @@ function currentLoader(s) {
 function remedy(x) {
   const key = 'fix:' + x.key;
   const run = () => runJob('doctorFix', { key: x.key }, key);
-  if (x.key === 'docArm64') return h('a', { class: 'btn', href: 'steam://validate/977950' }, t('verifySteam'));
+  if (x.key === 'docArm64' || (x.key === 'docSignature' && !x.fix)) return h('a', { class: 'btn', href: 'steam://validate/977950' }, t('verifySteam'));
   if (x.key === 'docSteamStuck') {
     return slot(key, btn(t('restartSteam'), () => ask({
       text: t('restartSteamConfirm'),
@@ -1571,7 +1571,8 @@ function remedy(x) {
     return btn(t('reinstall'), () => { openTab('loader'); openPreview(S.state.current); });
   }
   if (!x.fix) return btn(t('show'), () => openTab('installed'), '', true);
-  const steam = x.key === 'docLaunch' || x.key === 'docLaunchGone';
+  if (x.key === 'docCamera') return slot(key, btn(t('setUp'), () => ask({ text: t('cameraAsk'), ok: t('setUp'), onOk: run })));
+  const steam = ['docLaunch', 'docLaunchGone', 'docCameraGone'].includes(x.key);
   return slot(key, btn(t(x.key === 'docLeftovers' ? 'cleanUp' : 'fix'), steam ? () => ask({ text: t('steamRestarts'), ok: t('fix'), onOk: run }) : run));
 }
 
