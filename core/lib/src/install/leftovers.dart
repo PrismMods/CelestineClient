@@ -15,6 +15,7 @@ class Leftovers {
   static const names = {
     LoaderKind.melonLoader: 'MelonLoader',
     LoaderKind.celestine: 'Celestine',
+    LoaderKind.umm: 'Unity Mod Manager',
   };
 
   static const _melon = [

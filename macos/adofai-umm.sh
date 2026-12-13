@@ -12,52 +12,6 @@ if [ ! -d "$APP" ]; then
     exit 1
 fi
 
-# Use sysctl rather than `uname -m` so we get the real hardware arch even when
-# this script happens to be running under Rosetta.
-if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then
-    BREW_BIN="/opt/homebrew/bin/brew"
-else
-    BREW_BIN="/usr/local/bin/brew"
-fi
-
-# When spawned from a .app (no login shell), brew isn't on PATH. Source the
-# arch-appropriate shellenv before deciding brew is missing.
-if [ -x "$BREW_BIN" ]; then
-    eval "$($BREW_BIN shellenv)"
-fi
-
-if ! command -v brew &>/dev/null; then
-    echo "Homebrew not found — installing (you may be prompted for your password)..."
-
-    BREW_INSTALLER="/tmp/homebrew-install.sh"
-    if ! curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$BREW_INSTALLER"; then
-        echo "error:Failed to download Homebrew installer (network?). Install manually from https://brew.sh and re-run." >&2
-        exit 1
-    fi
-
-    # set -e is on; the installer can fail (cancelled sudo, etc.) and we still
-    # want to surface a clear error rather than aborting silently.
-    set +e
-    NONINTERACTIVE=1 /bin/bash "$BREW_INSTALLER"
-    BREW_INSTALL_EXIT=$?
-    set -e
-    rm -f "$BREW_INSTALLER"
-    if [ "$BREW_INSTALL_EXIT" -ne 0 ]; then
-        echo "error:Homebrew installer exited with code $BREW_INSTALL_EXIT." >&2
-    fi
-
-    if [ -x "$BREW_BIN" ]; then
-        eval "$($BREW_BIN shellenv)"
-    fi
-fi
-
-if ! command -v brew &>/dev/null; then
-    echo "error:Homebrew install failed. Install manually from https://brew.sh and re-run." >&2
-    exit 1
-fi
-
-echo "Using brew at: $(command -v brew)"
-
 GAME_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist" 2>/dev/null)
 GAME_MAJOR="${GAME_VERSION%%.*}"
 
@@ -85,10 +39,72 @@ if [ -f "$REAL" ]; then
     fi
 fi
 
+# kkorenn's installer, which this app used before, patches this DLL and keeps
+# the original beside it. After a game update the DLL is clean again and that
+# copy is out of date, so it is only put back over a patched one.
+unpatch_core() {
+    local core="$MANAGED/UnityEngine.CoreModule.dll"
+    if grep -qa UnityModManager "$core" 2>/dev/null; then
+        if [ ! -f "$core.original_" ]; then
+            echo "error:The game is patched and its original UnityEngine.CoreModule.dll is missing. Verify game files in Steam, then try again." >&2
+            exit 1
+        fi
+        echo "Restoring UnityEngine.CoreModule.dll from .original_"
+        mv -f "$core.original_" "$core"
+    fi
+    rm -f "$core.original_"
+}
+
 if [ "$MODE" = "rosetta" ]; then
     # ============================================================
     # v2.x: legacy Unity 2022 build — Console.exe + arm64 strip
     # ============================================================
+    # Use sysctl rather than `uname -m` so we get the real hardware arch even when
+    # this script happens to be running under Rosetta.
+    if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then
+        BREW_BIN="/opt/homebrew/bin/brew"
+    else
+        BREW_BIN="/usr/local/bin/brew"
+    fi
+
+    # When spawned from a .app (no login shell), brew isn't on PATH. Source the
+    # arch-appropriate shellenv before deciding brew is missing.
+    if [ -x "$BREW_BIN" ]; then
+        eval "$($BREW_BIN shellenv)"
+    fi
+
+    if ! command -v brew &>/dev/null; then
+        echo "Homebrew not found — installing (you may be prompted for your password)..."
+
+        BREW_INSTALLER="/tmp/homebrew-install.sh"
+        if ! curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$BREW_INSTALLER"; then
+            echo "error:Failed to download Homebrew installer (network?). Install manually from https://brew.sh and re-run." >&2
+            exit 1
+        fi
+
+        # set -e is on; the installer can fail (cancelled sudo, etc.) and we still
+        # want to surface a clear error rather than aborting silently.
+        set +e
+        NONINTERACTIVE=1 /bin/bash "$BREW_INSTALLER"
+        BREW_INSTALL_EXIT=$?
+        set -e
+        rm -f "$BREW_INSTALLER"
+        if [ "$BREW_INSTALL_EXIT" -ne 0 ]; then
+            echo "error:Homebrew installer exited with code $BREW_INSTALL_EXIT." >&2
+        fi
+
+        if [ -x "$BREW_BIN" ]; then
+            eval "$($BREW_BIN shellenv)"
+        fi
+    fi
+
+    if ! command -v brew &>/dev/null; then
+        echo "error:Homebrew install failed. Install manually from https://brew.sh and re-run." >&2
+        exit 1
+    fi
+
+    echo "Using brew at: $(command -v brew)"
+
     command -v mono &>/dev/null || brew install mono
     command -v expect &>/dev/null || brew install expect
     command -v wget &>/dev/null || brew install wget
@@ -148,32 +164,60 @@ EOF
     rm -rf "$HOME/Downloads/UnityModManager.zip" "$HOME/Downloads/UnityModManagerInstaller"
 else
     # ============================================================
-    # v3.x+: Unity 6 build (use kkorenn/unity-mod-manager)
+    # v3.x+: official UMM, loaded by Doorstop. Places the files UMM's own
+    # Console.exe would, so it needs no mono.
     # ============================================================
-    command -v git &>/dev/null || brew install git
-    command -v dotnet &>/dev/null || brew install dotnet
+    MANAGED="$APP/Contents/Resources/Data/Managed"
+    UMM="$MANAGED/UnityModManager"
+    URL="https://adof.ai/umm"
+    WORK="$(mktemp -d)"
+    trap 'rm -rf "$WORK"' EXIT
 
-    CACHE_DIR="$HOME/.cache/adofai-umm-installer"
-    SRC_DIR="$CACHE_DIR/src"
-    INSTALLER_BIN="$CACHE_DIR/adofai-umm"
-
-    mkdir -p "$CACHE_DIR"
-    if [ ! -x "$INSTALLER_BIN" ]; then
-        echo "Fetching kkorenn/unity-mod-manager..."
-        rm -rf "$SRC_DIR"
-        git clone --depth=1 https://github.com/kkorenn/unity-mod-manager.git "$SRC_DIR"
-
-        echo "Building MacTuiInstaller (one-time, ~30-60s)..."
-        dotnet publish "$SRC_DIR/MacTuiInstaller/MacTuiInstaller.csproj" \
-            -c Release -r osx-arm64 --self-contained true \
-            -o "$CACHE_DIR/build" --nologo --verbosity quiet
-        cp "$CACHE_DIR/build/adofai-umm" "$INSTALLER_BIN"
-        chmod +x "$INSTALLER_BIN"
-        rm -rf "$SRC_DIR" "$CACHE_DIR/build"
+    echo "Downloading UnityModManager..."
+    if ! curl -fLsS -o "$WORK/umm.zip" "$URL"; then
+        echo "error:Failed to download Unity Mod Manager from $URL" >&2
+        exit 1
     fi
+    ditto -x -k "$WORK/umm.zip" "$WORK/umm"
+    SRC="$(dirname "$(find "$WORK/umm" -name UnityModManager.dll | head -1)")"
+    for f in UnityModManager.dll UnityModManager.xml 0Harmony.dll dnlib.dll libdoorstop.dylib run.sh; do
+        if [ ! -f "$SRC/$f" ]; then
+            echo "error:$f not found in the Unity Mod Manager download." >&2
+            exit 1
+        fi
+    done
 
-    echo "Installing Unity Mod Manager via MacTuiInstaller..."
-    "$INSTALLER_BIN" --install --yes --game "$APP"
+    unpatch_core
+    echo "Installing Unity Mod Manager..."
+    # Params.xml holds which mods are on.
+    mkdir -p "$UMM" "$GAME_PATH/Mods"
+    find "$UMM" -mindepth 1 -maxdepth 1 ! -name Params.xml -exec rm -rf {} +
+    for f in UnityModManager.dll UnityModManager.xml 0Harmony.dll dnlib.dll; do
+        cp "$SRC/$f" "$UMM/$f"
+    done
+    cp "$SRC/libdoorstop.dylib" "$APP/libdoorstop.dylib"
+    # As Console.exe writes it for this game, down to the missing last newline.
+    printf '%s' '<?xml version="1.0" encoding="utf-8"?>
+<Config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" Name="A Dance of Fire and Ice">
+  <Folder>ADOFAI</Folder>
+  <ModsDirectory>Mods</ModsDirectory>
+  <ModInfo>Info.json</ModInfo>
+  <GameExe>A Dance of Fire and Ice.exe</GameExe>
+  <EntryPoint>[UnityEngine.CoreModule.dll]UnityEngine.MonoBehaviour.cctor:Before</EntryPoint>
+  <StartingPoint>[Assembly-CSharp.dll]ADOStartup.Startup:Before</StartingPoint>
+  <UIStartingPoint>[Assembly-CSharp.dll]ADOStartup.Startup:After</UIStartingPoint>
+  <MinimalManagerVersion>0.22.14</MinimalManagerVersion>
+  <Comment>Required minimum game version 2.7.0</Comment>
+</Config>' > "$UMM/Config.xml"
+    sed -e 's|^executable_name=""|executable_name="Contents/MacOS/ADanceOfFireAndIce"|' \
+        -e 's|^target_assembly="Doorstop.dll"|target_assembly="Contents/Resources/Data/Managed/UnityModManager/UnityModManager.dll"|' \
+        "$SRC/run.sh" > "$APP/run.sh"
+    # UMM 0.34 ships run.sh with Windows line endings, which macOS won't run.
+    # AWC's helper checks UMM's files, so run.sh stays as released and Steam
+    # starts this copy.
+    tr -d '\r' < "$APP/run.sh" > "$APP/umm-run.sh"
+    chmod +x "$APP/run.sh" "$APP/umm-run.sh"
+    xattr -d com.apple.quarantine "$APP/libdoorstop.dylib" 2>/dev/null || true
 fi
 
 echo "Done! Launch the game via Steam and press Ctrl+F10 for the UMM menu."

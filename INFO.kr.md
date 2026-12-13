@@ -44,7 +44,7 @@ cd cli && dart compile exe bin/amm.dart -o <out>
 
 - **v2.x (Unity 2022):** Mono에서 UMM의 `Console.exe`를 통해 `UnityEngine.CoreModule.dll`을 패치하며, Apple Silicon에서는 게임 바이너리의 arm64 슬라이스를 제거하여 Rosetta에서 실행되도록 합니다 (이 빌드의 UMM 런타임은 x86_64 전용). 제거 후 arm64 슬라이스를 완전히 복원하려면 Steam → 속성 → 설치 파일에서 게임 파일 무결성을 검증하세요.
 
-- **v3.x+ (Unity 6):** [kkorenn/unity-mod-manager](https://github.com/kkorenn/unity-mod-manager)의 `MacTuiInstaller`를 사용하며, 한 번만 빌드되어 `~/.cache/adofai-umm-installer/`에 캐시됩니다. Apple Silicon에서는 Steam.app이 "Rosetta를 사용하여 열기"로 설정되어 있지 않은지 확인하세요 (Steam.app → 정보 가져오기) — Steam이 Rosetta로 실행되면 네이티브 설치 프로그램이 실패합니다.
+- **v3.x+ (Unity 6):** [adof.ai/umm](https://adof.ai/umm)에서 공식 [Unity Mod Manager](https://github.com/newman55/unity-mod-manager)를 내려받아 설치하며, Doorstop으로 불러옵니다. Steam이 `ADanceOfFireAndIce.app/umm-run.sh`로 게임을 실행해야 하므로 설치할 때 Steam 실행 옵션을 설정합니다. 이 스크립트는 Apple Silicon에서 게임을 네이티브로 실행합니다.
 
 ## GUI 기능
 

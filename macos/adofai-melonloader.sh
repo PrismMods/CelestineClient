@@ -71,6 +71,7 @@ if [ -d "$MANAGED" ]; then
     done
     rm -rf "$MANAGED/UnityModManager"
 fi
+rm -f "$APP/run.sh" "$APP/umm-run.sh" "$APP/libdoorstop.dylib"
 
 if [ -d "$ASSEMBLY" ]; then
     rm -rf "$ASSEMBLY/UnityModManager"

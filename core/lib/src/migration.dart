@@ -97,12 +97,21 @@ class MigrationPlan {
         _ => 'Unity Mod Manager',
       };
 
-  /// The script Steam has to start [m] with; null for UMM, which needs none.
-  static String? launchScript(String gameRoot, Method m) => switch (loaderOf(m)) {
-        LoaderKind.melonLoader => p.join(gameRoot, 'setup_helper.sh'),
-        LoaderKind.celestine => p.join(gameRoot, 'run.sh'),
-        _ => null,
+  /// The script Steam has to start [m] with; null for UMM's classic patch,
+  /// which needs none.
+  static String? launchScript(String gameRoot, Method m) => switch (m) {
+        Method.ml => p.join(gameRoot, 'setup_helper.sh'),
+        Method.celestine => p.join(gameRoot, 'run.sh'),
+        Method.native => p.join(gameRoot, 'ADanceOfFireAndIce.app', 'umm-run.sh'),
+        Method.rosetta => null,
       };
+
+  /// [launchScript] of the installed loader. Older versions of this app
+  /// installed kkorenn's UMM, which patches the game and has no script.
+  static String? installedScript(String gameRoot, Method m) {
+    final script = launchScript(gameRoot, m);
+    return m == Method.native && !File(script!).existsSync() ? null : script;
+  }
 
   /// [from] is the installed loader's method, null when there is none.
   static MigrationPlan of(String gameRoot, {Method? from, required Method to}) {
@@ -119,7 +128,7 @@ class MigrationPlan {
         // Celestine is replaced in place, so its settings stay.
         if (from != null && !(from == to && to == Method.celestine))
           'Uninstall ${loaderName(from)} (${from.name})',
-        if (from != null && launchScript(gameRoot, from) != null && script == null)
+        if (from != null && installedScript(gameRoot, from) != null && script == null)
           'Clear the Steam launch options',
         'Install ${loaderName(to)} (${to.name})',
         if (script != null) 'Set the Steam launch options to "$script" %command%',

@@ -44,7 +44,7 @@ To try a build as your installed app (macOS, Apple Silicon): `app/macos/dev.sh t
 
 - **v2.x (Unity 2022):** patches `UnityEngine.CoreModule.dll` via UMM's `Console.exe` under Mono, then on Apple Silicon strips the arm64 slice so the game runs under Rosetta (UMM's runtime is x86_64-only on this build). To fully restore the arm64 slice after uninstall, verify game files via Steam → Properties → Installed Files.
 
-- **v3.x+ (Unity 6):** uses [kkorenn/unity-mod-manager](https://github.com/kkorenn/unity-mod-manager)'s `MacTuiInstaller`, which is built once and cached at `~/.cache/adofai-umm-installer/`. On Apple Silicon, make sure Steam is **not** set to "Open using Rosetta" (Steam.app → Get Info) — the native installer fails if Steam runs under Rosetta.
+- **v3.x+ (Unity 6):** installs the official [Unity Mod Manager](https://github.com/newman55/unity-mod-manager), downloaded from [adof.ai/umm](https://adof.ai/umm) and loaded by Doorstop. Steam has to start the game through `ADanceOfFireAndIce.app/umm-run.sh`, so the installer sets that in Steam's launch options. The script starts the game natively on Apple Silicon.
 
 ## GUI Features
 

@@ -188,6 +188,11 @@ Method installedMethod({
   );
 }
 
+const _ummDoorstop = [
+  'ADanceOfFireAndIce.app/umm-run.sh',
+  'ADanceOfFireAndIce.app/libdoorstop.dylib',
+];
+
 /// The installed loader's files that are absent under the game folder.
 List<String> missingLoaderFiles(GameFacts f) {
   final lib = f.os == 'macos' ? 'dylib' : 'so';
@@ -209,6 +214,9 @@ List<String> missingLoaderFiles(GameFacts f) {
         'run.sh',
         'libdoorstop.$lib',
       ],
+      // UMM patched in by an older version of this app has neither.
+      LoaderKind.umm when f.os == 'macos' && _ummDoorstop.any((n) => File(p.join(f.gamePath, n)).existsSync()) =>
+        _ummDoorstop,
       _ => const <String>[],
     })
       if (FileSystemEntity.typeSync(p.join(f.gamePath, n)) ==
