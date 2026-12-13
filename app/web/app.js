@@ -998,7 +998,7 @@ function drawHome() {
   const failed = loadProblems().length;
   const ups = S.installed?.on.filter((m) => m.latest).length ?? 0;
   fill($('#home-rows'), s && !s.found ? notFound(s) : s && [
-    s.loader === 'none' && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
+    s.loader === 'none' && !neoumm() && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
     (S.doctor ?? []).filter((x) => x.problem).map((x) => row(t(x.key, x.args), remedy(x))),
     failed > 0 && row(tn('failedTitle', failed), btn(t('show'), () => openTab('installed'), '', true)),
     ups > 0 && row(tn('homeUpdates', ups), slot('*', btn(t(ups === 1 ? 'update' : 'updateAll'), updateAll))),
@@ -1008,7 +1008,8 @@ function drawHome() {
 
 // ---- Browse ----
 
-const loaderShort = (l) => ({ melonLoader: 'MelonLoader', umm: 'UMM', celestine: 'Celestine' })[l] ?? t('noLoader');
+const neoumm = () => S.state?.loaderCopy === 'neoumm';
+const loaderShort = (l) => (neoumm() ? 'NeoUMM' : { melonLoader: 'MelonLoader', umm: 'UMM', celestine: 'Celestine' }[l] ?? t('noLoader'));
 
 function drawBrowse() {
   $('#browse-sort').setAttribute('aria-label', t('sortBy'));
@@ -1451,7 +1452,7 @@ function versionPicker(m, key) {
 
 // ---- Loader ----
 
-const loaderName = (l) => (l === 'umm' ? 'Unity Mod Manager' : loaderShort(l));
+const loaderName = (l) => (l === 'umm' && !neoumm() ? 'Unity Mod Manager' : loaderShort(l));
 
 // Celestine is offered once it can be had: its files are in the game folder,
 // or there is a release to download.
@@ -1462,6 +1463,27 @@ function methodLabel(m) {
   if (m === 'celestine') return 'Celestine';
   if (m === 'native') return t('ummNativeLabel');
   return S.state?.appleSilicon ? t('ummRosettaLabel') : 'UMM';
+}
+
+const loads = { ml: 'loadsMelon', celestine: 'loadsCelestine', native: 'loadsUmm', rosetta: 'loadsUmm' };
+
+// What [m] would install, in one line.
+const offerFacts = (s, m) => [
+  t('loadsLine', { mods: t(loads[m]) }),
+  t('copy_' + s.copies[m]),
+  s.appleSilicon && t(m === 'rosetta' ? 'runsRosetta' : 'runsNative'),
+  s.os === 'linux' && m === 'rosetta' && t('needsMono'),
+].filter(Boolean).join(' · ');
+
+// The loaders on offer, each with its button; a first install marks the one to take.
+function offers(s, methods, action) {
+  const best = action === 'install' && (s.major === 2 ? 'rosetta' : hasCelestine(s) ? 'celestine' : 'ml');
+  return h('div', { class: 'findings' }, methods.map((m) =>
+    h('div', { class: 'box row' },
+      h('div', { class: 'grow' },
+        methodLabel(m), m === best && h('span', { class: 'dim' }, ' · ' + t('recommended')),
+        dim(offerFacts(s, m))),
+      btn(t(action), () => openPreview(m), m === best ? 'pri' : ''))));
 }
 
 function openPreview(method) {
@@ -1483,7 +1505,7 @@ function drawLoader() {
   if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
   if (!s.found) return fill(el, notFound(s));
   if (S.preview) return fill(el, previewPanel(S.preview));
-  fill(el, s.loader === 'none' ? firstRun(s) : currentLoader(s), checkup(s), loaderSettings(s), gameBox(s), switchLoader(s), goodToKnow());
+  fill(el, (s.loader !== 'none' || neoumm()) && currentLoader(s), s.loader === 'none' && firstRun(s), checkup(s), loaderSettings(s), gameBox(s), switchLoader(s), goodToKnow());
 }
 
 // What 7th Beat Games' modding rules ask mod tools to tell players.
@@ -1507,12 +1529,18 @@ function currentLoader(s) {
     label(t('currentLoader')),
     h('div', { class: 'box row' },
       h('div', { class: 'grow' },
-        h('span', { class: 'big' }, name), ' ',
-        S.doctor && (bad > 0
+        h('span', { class: 'big' }, [name, s.loaderVersion].filter(Boolean).join(' ')), ' ',
+        s.current && S.doctor && (bad > 0
           ? h('span', { class: 'bad' }, '· ' + tn('nProblems', bad))
           : h('span', { class: 'ok' }, '· ' + t('operational')))),
       s.current && btn(t('reinstall'), () => openPreview(s.current)),
-      btn(t('uninstall'), uninstall, 'warn')),
+      s.current && btn(t('uninstall'), uninstall, 'warn')),
+    h('div', { class: 'box kv' }, [
+      [t('loads'), t(neoumm() ? 'loadsNeo' : loads[s.current])],
+      s.loaderCopy && [t('loaderCopy'), t('copy_' + s.loaderCopy)],
+      // The game runs natively only with its arm64 slice.
+      s.appleSilicon && s.loaderCopy && !neoumm() && ['Apple Silicon', t(s.hasArm64Slice ? 'runsNative' : 'runsRosetta')],
+    ].filter(Boolean).map(([k, v]) => [h('span', { class: 'dim' }, k), h('span', {}, v)])),
   ];
 }
 
@@ -1578,31 +1606,17 @@ function firstRun(s) {
         h('a', { class: 'btn pri', href: 'steam://validate/977950' }, t('verifySteam')),
         btn(t('checkAgain'), refresh, '', true)));
   }
-  const v2 = s.major === 2;
-  const canUmm = s.os === 'macos' || s.os === 'linux';
-  // The old GUI's guiMethod: UMM is rosetta on v2 or Intel, native otherwise.
-  const umm = v2 || !s.appleSilicon ? 'rosetta' : 'native';
-  const ummLine = s.os === 'linux' ? 'ummLinux' : s.appleSilicon ? 'ummNative' : 'ummIntel';
-  const text = v2
+  // UMM is rosetta on v2, Intel and Linux, native otherwise.
+  const methods = s.major === 2
+    ? ['rosetta']
+    : [hasCelestine(s) && 'celestine', 'ml', s.appleSilicon ? 'native' : 'rosetta'].filter(Boolean);
+  const text = s.major === 2
     ? t('confirmV2', { v: s.version ?? '?' })
-    : [
-      s.version ? t('detected', { v: s.version }) : t('notDetected'), ' ', t('chooseLoader'), '\n\n',
-      canUmm ? t(ummLine) + '\n' : '',
-      hasCelestine(s) ? t('melonLine') + '\n' + t('celestineRecommended') : t('melonRecommended'),
-    ].join('');
-  const choices = v2
-    ? [btn(t('proceed'), () => openPreview('rosetta'), 'pri')]
-    : canUmm
-      ? [btn(s.os === 'macos' && s.appleSilicon ? t('nativeUmm') : 'UMM', () => openPreview(umm)),
-        btn('MelonLoader', () => openPreview('ml'), 'pri')]
-      : [btn(t('installMelon'), () => openPreview('ml'), 'pri')];
-  if (!v2 && hasCelestine(s)) {
-    choices.at(-1).classList.remove('pri');
-    choices.push(btn('Celestine', () => openPreview('celestine'), 'pri'));
-  }
+    : [s.version ? t('detected', { v: s.version }) : t('notDetected'), t('chooseLoader')].join(' ');
   return [
     label(t('installLoader')),
-    h('div', { class: 'box' }, h('div', { class: 'pre' }, text), h('div', { class: 'row' }, choices)),
+    h('div', { class: 'box pre' }, text),
+    offers(s, methods, 'install'),
   ];
 }
 
@@ -1641,7 +1655,7 @@ function switchLoader(s) {
   if (others.length === 0) return null;
   return [
     label(t('switchLoader')),
-    h('div', { class: 'row' }, others.map((m) => btn(methodLabel(m), () => openPreview(m)))),
+    offers(s, others, 'switchTo'),
   ];
 }
 
