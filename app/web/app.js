@@ -13,7 +13,7 @@ const saved = (key) => { try { return localStorage.getItem(key); } catch { retur
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
 let lang = ['en', 'ko'].find((l) => l === saved('lang')) ?? (/^ko\b/i.test(navigator.language) ? 'ko' : 'en');
 let animationMs = parseInt(saved('animationMs'), 10); // NaN until the player picks one
-let effect = ['rays', 'gems', 'off'].find((x) => x === saved('effect')) ?? 'line';
+let effect = ['line', 'rays', 'off'].find((x) => x === saved('effect')) ?? 'gems';
 let hideWhilePlaying = saved('hideWhilePlaying') === 'on';
 const icon = ['light', 'dark', 'mono'].find((x) => x === saved('icon')) ?? 'blue';
 const theme = ['light', 'dark'].find((x) => x === saved('theme')) ?? 'system';
@@ -839,7 +839,7 @@ const setText = (el, text) => { if (el.textContent !== text) el.textContent = te
 // Home's crystal as a prism, a beam coming in and leaving as a ray each, or their own crystals beside it. Still, but for
 // drawIn.
 const GEMS = { quartz: '#e5484d', topaz: '#f0703c', sapphire: '#3a6ff0', amethyst: '#8b5cf6' };
-// parts: what drawIn moves, as [element, the clip it starts from, ms, delay]. enter: it moves once it's drawn; as the
+// parts: what drawIn moves, as [element, the clip or move it starts from, ms, delay]. enter: it moves once it's drawn; as the
 // client opens, the rays don't.
 const light = { shown: '', parts: [], enter: effect !== 'rays', settling: 0 };
 
@@ -877,18 +877,24 @@ function drawLight() {
   const box = $('#light');
   if (box.hidden) return;
   const mods = effect === 'off' ? [] : spectrum([...prismMods()].sort(byName));
+  if (effect !== 'gems') $('#home-marks').replaceChildren(); // first: it moves the crystal
   const img = $('#home > picture'); // not its img: while the picture moves, that one's offset is from the picture
   const w = box.clientWidth;
   const x = img.offsetLeft + 72, y = img.offsetTop + 62; // the middle of its tallest crystal
   // The line is the same wherever the crystal is: drawn again, it would lose its motion.
-  const shown = [effect, ...(effect === 'rays' ? [w, x, y] : []), ...mods.map((m) => m.name)].join('\n');
+  const live = effect === 'gems' && !still();
+  const shown = [effect, live, ...(effect === 'rays' ? [w, x, y] : []), ...mods.map((m) => m.name)].join('\n');
   if (shown !== light.shown) {
     light.shown = shown;
     light.parts = [];
     box.replaceChildren();
     if (mods.length) effect === 'rays' ? castLight(box, mods, w, x, y) : effect === 'gems' ? drawGems(box, mods) : drawLine(box, mods);
+    // Still while the game is open, which needs the graphics card more.
+    Crystals.show(live ? [['celestine', img, 144], ...mods.filter(hasCrystal).map((m) => [m.prism, $(`.gems [data-mod=${m.prism}] picture`), 80])] : [],
+      () => S.tab === 'home' && !S.state?.gameRunning);
   }
-  if (effect === 'gems' && mods.length) box.firstChild.style.top = `${img.offsetTop + img.offsetHeight}px`; // on its ground
+  if (live) Crystals.run();
+  if (box.firstChild?.className === 'gems') box.firstChild.style.top = `${img.offsetTop + img.offsetHeight}px`; // on its ground
   if (arriving || !light.enter || !light.parts.length) return;
   light.enter = false;
   drawIn();
@@ -898,7 +904,8 @@ function drawLight() {
 function drawIn() {
   if (still()) return;
   for (const [el, from, ms, delay] of light.parts) {
-    el.animate([{ opacity: 0, clipPath: from }, { opacity: 1, clipPath: 'inset(0)' }],
+    const [prop, rest] = from.startsWith('inset') ? ['clipPath', 'inset(0)'] : ['transform', 'none'];
+    el.animate([{ opacity: 0, [prop]: from }, { opacity: 1, [prop]: rest }],
       { duration: scaled(ms), delay: scaled(delay), easing: OUT, fill: 'backwards' });
   }
 }
@@ -923,24 +930,30 @@ function drawLine(box, mods) {
   light.parts.push([line, 'inset(0 50%)', 700, 0]); // outward from under Play
 }
 
-// Their crystals (PrismMods' logos without the tile), half on each side of Home's. The two that have none, CamDisplay and
-// Facet, show their smaller mark, and a mod newer than this client a plain gem in its colour: those stand outermost.
+// Their crystals (PrismMods' logos without the tile), half on each side of Home's.
 const ART = { quartz: 'webp', topaz: 'webp', sapphire: 'webp', amethyst: 'webp', camdisplay: 'svg', facet: 'svg' };
+const hasCrystal = (m) => ART[m.prism] === 'webp';
+
+// [m]'s picture with its name under it; it fades and slides in after [delay].
+function gem(m, delay, style) {
+  const file = `crystals/${m.prism}`, type = ART[m.prism];
+  const art = type
+    ? h('picture', {}, h('source', { srcset: `${file}-light.${type}`, media: '(prefers-color-scheme: light)' }), h('img', { src: `${file}-dark.${type}`, alt: '' }))
+    : h('i', { style: `background:${m.color}` });
+  const name = h('span', {}, m.name), part = h('div', { class: 'gem', 'data-mod': m.prism, style }, art, name);
+  showsName(part, name, 'translateY(12px)');
+  light.parts.push([art, 'translateY(14px)', 380, delay]); // as arrive
+  return part;
+}
+
+// The mods without a crystal, CamDisplay and Facet, are a row of small marks under Play; a mod newer than this client is
+// a plain gem in its colour there.
 function drawGems(box, mods) {
-  const small = mods.filter((m) => ART[m.prism] !== 'webp'), left = small.splice(0, small.length >> 1);
-  mods = [...left, ...mods.filter((m) => ART[m.prism] === 'webp'), ...small];
-  const half = Math.ceil(mods.length / 2);
-  box.append(h('div', { class: 'gems' }, mods.map((m, i) => {
-    const file = `crystals/${m.prism}`, type = ART[m.prism];
-    const art = type
-      ? h('picture', {}, h('source', { srcset: `${file}-light.${type}`, media: '(prefers-color-scheme: light)' }), h('img', { src: `${file}-dark.${type}`, alt: '', class: type }))
-      : h('i', { style: `background:${m.color}` });
-    const name = h('span', {}, m.name), out = i < half ? half - 1 - i : i - half; // 0: next to Home's
-    const part = h('div', { style: `left:calc(50% + ${(i < half ? -1 : 1) * (126 + out * 84)}px)` }, art, name);
-    showsName(part, name, 'translateY(12px)');
-    // Up out of the ground, the nearest to Home's crystal first.
-    light.parts.push([art, 'inset(100% 0 0)', 500, out * 70]);
-    return part;
+  $('#home-marks').replaceChildren(...mods.filter((m) => !hasCrystal(m)).map((m, i) => gem(m, 200 + i * 70)));
+  const crystals = mods.filter(hasCrystal), half = Math.ceil(crystals.length / 2);
+  box.append(h('div', { class: 'gems' }, crystals.map((m, i) => {
+    const out = i < half ? half - 1 - i : i - half; // 0: next to Home's
+    return gem(m, out * 70, `left:calc(50% + ${(i < half ? -1 : 1) * (126 + out * 84)}px)`);
   })));
 }
 

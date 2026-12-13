@@ -486,7 +486,7 @@ const STRINGS = {
     effect: 'Prism 효과',
     effectLine: '스펙트럼 선',
     effectRays: '빛줄기',
-    effectGems: '크리스털',
+    effectGems: '크리스탈',
     hideClient: '게임이 열려 있는 동안 Celestine Client 숨기기',
     hideClientHint: '게임을 종료하면 다시 나타납니다.',
     report: '문제 보고',
