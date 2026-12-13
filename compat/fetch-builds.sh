@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Downloads the game code of each ADOFAI build in builds.tsv and indexes it into game-api.json.gz.
+# Downloads the game code of each ADOFAI build in builds.tsv and indexes it into
+# ~/GameBuilds/game-api.json.gz (or $GAME_API). The index lists the game's code, so it is never committed or uploaded.
 #
 #   STEAM_USER=<your steam name> compat/fetch-builds.sh compat/builds.tsv ~/GameBuilds/adofai
 #
@@ -16,6 +17,7 @@ out=${2:?usage: STEAM_USER=<name> fetch-builds.sh <builds.tsv> <outRoot>}
 here=$(cd "$(dirname "$0")" && pwd)
 dd=${DEPOTDOWNLOADER:-$HOME/GameBuilds/DepotDownloader-3.4.0/DepotDownloader}
 gc="$here/../tools/GameCompat/bin/Release/net8.0/GameCompat.dll"
+api=${GAME_API:-$HOME/GameBuilds/game-api.json.gz}
 app=977950 depot=977952 # macOS depot: the game code is the same on every platform
 
 [ -f "$gc" ] || dotnet build -c Release "$here/../tools/GameCompat" >/dev/null
@@ -53,9 +55,4 @@ while IFS=$'\t' read -r id manifest branch date; do
 done < "$tsv"
 
 grep -qv '^#' "$index" || { echo "no build could be read; the old index is kept" >&2; exit 1; }
-dotnet "$gc" index "$index" "${GAME_API:-$here/game-api.json.gz}"
-# Only the encrypted copy is committed: the index lists the game's code, which 7th Beat Games' modding rules keep
-# out of public. CI decrypts it with the GAME_API_KEY secret; the key also lives in your Keychain.
-key=$(security find-generic-password -s celestine-game-api -w)
-GAME_API_KEY=$key openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:GAME_API_KEY \
-  -in "${GAME_API:-$here/game-api.json.gz}" -out "$here/game-api.json.gz.enc"
+dotnet "$gc" index "$index" "$api"

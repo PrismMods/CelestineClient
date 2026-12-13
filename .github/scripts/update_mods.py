@@ -6,8 +6,8 @@
                                      write broken links to REPORT (deleted if none)
     update_mods.py compat            scan new mod releases for the game builds they fit
                                      (mods.json's, then modlist.org's and TUF's)
-                                     (compat/mod-compat.json, from compat/game-api.json.gz,
-                                     which CI decrypts from game-api.json.gz.enc)
+                                     (compat/mod-compat.json, from the game index, which
+                                     only its maker's computer has: see compat/README.md)
     update_mods.py backfill          rescan every mod release
     update_mods.py selftest          offline tests
 
@@ -38,7 +38,8 @@ import urllib.request
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 MODS_JSON = os.path.join(ROOT, "mods.json")
-GAME_API = os.path.join(ROOT, "compat", "game-api.json.gz")
+# Outside the repo: it lists the game's code, which stays off GitHub.
+GAME_API = os.environ.get("GAME_API") or os.path.expanduser("~/GameBuilds/game-api.json.gz")
 MOD_COMPAT = os.path.join(ROOT, "compat", "mod-compat.json")
 GAMECOMPAT = os.path.join(ROOT, "tools", "GameCompat", "bin", "Release", "net8.0", "GameCompat.dll")
 # mod-compat.json variant -> (url field, version field). urlV2 has no version, so it isn't scanned.
@@ -393,7 +394,11 @@ def scan_release(url):
             raise RuntimeError((p.stderr or p.stdout).strip() or f"exit {p.returncode}")
         if p.stderr.strip():
             print(f"note: {url}: {p.stderr.strip()}")
-        return dict(json.loads(p.stdout), onDisk=on_disk(d))
+        result = dict(json.loads(p.stdout), onDisk=on_disk(d))
+        missing = result.pop("missing", None)  # the game's own names: printed here, never published
+        if missing:
+            print(f"note: {url}: no game build has {', '.join(missing)}")
+        return result
 
 
 def label_start(label, game):
@@ -433,13 +438,12 @@ def scan_games(url, builds, scan=scan_release, get=get_json):
                 fits[-1][1] = i
             else:
                 fits.append([i, i])
-    return dict(newest, fits=fits, recommended=builds[fits[-1][1]]["id"] if fits else None,
-                missing=[] if fits else newest["missing"])
+    return dict(newest, fits=fits, recommended=builds[fits[-1][1]]["id"] if fits else None)
 
 
 def run_compat(data, fresh=False):
-    """compat over mods.json against the committed game index; writes mod-compat.json if it changed.
-    Without an index yet (it is built by hand), does nothing. Returns problems."""
+    """compat over mods.json against the local game index; writes mod-compat.json if it changed.
+    Without the index (on GitHub, say), does nothing. Returns problems."""
     if not os.path.exists(GAME_API):
         return []
     if not os.path.exists(GAMECOMPAT):
@@ -592,7 +596,7 @@ def selftest():
     assert any("game" in e for e in validate({"mods": [{"id": "A", "slug": "a", "url": "u", "game": "x"}]}))
 
     api = {"builds": [{"id": "1"}, {"id": "2"}], "branches": {"public": "2"}}
-    res = lambda: {"fits": [[0, 1]], "recommended": "2", "checked": 5, "unchecked": 0, "missing": []}
+    res = lambda: {"fits": [[0, 1]], "recommended": "2", "checked": 5, "unchecked": 0}
     mods = {"mods": [
         {"id": "TUFHelper", "url": "https://dl/3.3.0/T.zip", "version": "3.3.0"},
         {"id": "Over", "url": "https://dl/1/O.zip", "version": "1", "game": {"recommended": "15800211"},

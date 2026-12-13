@@ -48,7 +48,7 @@ void main() {
 
   test('adviceFor_overrideBuild_fits', () {
     // Review I2: mods.json's hand-written recommendation names a build the scan didn't fit.
-    const over = CompatResult([(0, 0)], '15800211', 9, 0, []);
+    const over = CompatResult([(0, 0)], '15800211', 9, 0);
     expect(adviceFor(c, over, const InstalledBuild(buildId: '15800211', branch: 'public')), isA<Fits>());
     final a = adviceFor(c, over, alphaNow);
     expect(a, isA<SwitchBranch>());
@@ -62,7 +62,7 @@ void main() {
       [(3, 3)],
       [(0, 1), (3, 3)],
     ]) {
-      final a = adviceFor(c, CompatResult(fits, '16010530', 9, 0, []), older);
+      final a = adviceFor(c, CompatResult(fits, '16010530', 9, 0), older);
       expect(a, isA<UpdateGame>());
       expect((a as UpdateGame).build.id, '16010530');
     }
@@ -72,7 +72,7 @@ void main() {
     // Game v2 and v3 take different loaders: switching between them would leave the player without one.
     final both = ModCompat(const [Build('1', '2.9.8', 130, 'old'), Build('2', '3.4.0', 150, 'public')],
         const {'old': '1', 'public': '2'}, const {});
-    final a = adviceFor(both, const CompatResult([(0, 0)], '1', 9, 0, []), const InstalledBuild(buildId: '2', branch: 'public'));
+    final a = adviceFor(both, const CompatResult([(0, 0)], '1', 9, 0), const InstalledBuild(buildId: '2', branch: 'public'));
     expect(a, isA<WaitForUpdate>());
   });
 }
