@@ -257,6 +257,10 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
           if (Platform.isLinux) {
             LinuxBundle.maintain(p.dirname(Platform.resolvedExecutable));
           }
+          // The link as the loader needs it, whoever changed the loader last.
+          c.facts().then((f) {
+            if (f.found && !GameProcess.isRunning()) UmmLink.ensure(f.gamePath, f.loader);
+          }, onError: (_) {});
         },
         exit: () async {
           await stdout.flush();

@@ -68,14 +68,14 @@ Future<int> _announced(
   final name = {'name': loader};
   c.out.say(LogLevel.info, keys.$1, name);
   final code = await run();
+  final now = await c.facts();
+  // So Unity Mod Manager can switch mods while the game runs; also after a failure, which may have changed the loader.
+  if (now.found) UmmLink.ensure(now.gamePath, now.loader);
   if (code != 0) {
     c.out.say(LogLevel.error, keys.$3, name);
-    return code;
+  } else if (landed(now)) {
+    c.out.say(LogLevel.ok, keys.$2, name);
   }
-  final now = await c.facts();
-  // So Unity Mod Manager can switch mods while the game runs.
-  if (now.found) UmmLink.ensure(now.gamePath, now.loader);
-  if (landed(now)) c.out.say(LogLevel.ok, keys.$2, name);
   return code;
 }
 
