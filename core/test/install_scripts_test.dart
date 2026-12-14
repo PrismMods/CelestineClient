@@ -2,7 +2,7 @@ import 'package:amm_core/amm_core.dart';
 import 'package:test/test.dart';
 
 void main() {
-  const base = 'https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/';
+  const base = 'https://raw.githubusercontent.com/PrismMods/CelestineClient/main/';
   ScriptCall c(String path, [List<String> args = const []]) =>
       ScriptCall('$base$path', args);
 

@@ -2,7 +2,7 @@
 #
 # install.sh — install cmm, the Celestine mod manager CLI (and the cmmtui and cmmgui aliases).
 #
-#   curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/install.sh | bash
 #
 # Downloads the latest release binary for this OS/CPU into ~/.local/bin
 # (override with AMM_INSTALL_DIR) and puts that folder on PATH via the

@@ -1,10 +1,10 @@
-name: Mirror v2 and main
+name: Mirror v2 and v3
 
-# Apps before 2.1.0 (and the old Swift app) read mods.json and the install
-# scripts from main, and 2.x apps from v2. Keep v2 and main identical to v3 so they stay current.
+# main is the release branch. 3.0.x apps read mods.json and the install scripts from v3, and 2.x apps from v2. Keep
+# both identical to main so they stay current.
 on:
   push:
-    branches: [v3]
+    branches: [main]
 
 permissions:
   contents: write
@@ -16,4 +16,4 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: git push origin HEAD:v2 HEAD:main
+      - run: git push origin HEAD:v2 HEAD:v3

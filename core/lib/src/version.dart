@@ -6,7 +6,7 @@ const appVersion = '3.0.0';
 /// The GitHub repo, and the branch whose raw files (scripts, mods.json) the
 /// app and installed copies read by name.
 const repoSlug = 'PrismMods/CelestineClient';
-const contentBranch = 'v3';
+const contentBranch = 'main';
 
 /// Where `cmm report` and the GUI's Report button POST (the Celestine
 /// Worker, report-worker/); empty would make sending report `notSetUp`.

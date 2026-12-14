@@ -7,7 +7,7 @@
 #   ./release.sh -n 3.0.1    # dry run: check and print the plan, change nothing
 #   ./release.sh --no-wait   # don't wait for the builds
 #
-# Sets appVersion, commits and pushes that to v3, creates a draft release with notes drafted from the commits since the
+# Sets appVersion, commits and pushes that to main, creates a draft release with notes drafted from the commits since the
 # last release, then pushes the tag. The tag starts the "Release Celestine Client"
 # workflow, which builds the app and amm and uploads them to the draft.
 # Write the "What's new" section and publish the draft on GitHub when ready.
@@ -15,7 +15,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-BRANCH=v3
+BRANCH=main
 WORKFLOW=release-gui.yml
 VERSION_FILE=core/lib/src/version.dart
 # What the workflow uploads; the updaters look for these names.
@@ -87,7 +87,7 @@ ${CHANGES:-- (no commits)}
 
 - macOS: \`Installer-macos.zip\`
 - Linux (x64): \`Installer-linux.tar.gz\`
-- Command line: \`curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/install.sh | bash\`, or \`cmm update\`
+- Command line: \`curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/install.sh | bash\`, or \`cmm update\`
 
 Unzip Installer-macos.zip, then open the resulting app
 Installer-macos.zip을 압축 해제 후 설치기 앱을 실행해주세요

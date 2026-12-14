@@ -76,13 +76,13 @@ https://github.com/PrismMods/CelestineClient/releases/latest
 `cmm` 명령어 설치:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/install.sh | bash
 ```
 
 제거(설정을 유지하려면 `bash` 뒤에 `-s -- --keep-config`를 추가하세요. 모드 로더, 모드, 앱은 제거되지 않습니다):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/uninstall.sh | bash
 ```
 
 | 명령어 | 설명 |

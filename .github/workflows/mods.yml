@@ -1,9 +1,8 @@
 name: mods.json
 
 # Validates mods.json on every change. Once a day, bumps entries that track a
-# GitHub repo to their newest release and commits straight to v3 (2.x apps
-# read mods.json from v2, apps before 2.1.0 from main, so both get the
-# commit too). Broken links are kept in one open issue that closes itself once
+# GitHub repo to their newest release and commits straight to main (2.x apps
+# read mods.json from v2, 3.0.x apps from v3, so both get the commit too). Broken links are kept in one open issue that closes itself once
 # every link works again. Which game builds a release fits is worked out on the
 # maintainer's computer instead (compat/README.md).
 on:
@@ -38,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: v3
+          ref: main
 
       - name: Bump tracked mods
         run: python3 .github/scripts/update_mods.py update broken-links.md
@@ -52,8 +51,8 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'mods.json: bump to latest releases'
-          # A GITHUB_TOKEN push starts no workflows, so mirror v2 and main here.
-          git push origin HEAD:v3 HEAD:v2 HEAD:main
+          # A GITHUB_TOKEN push starts no workflows, so mirror v2 and v3 here.
+          git push origin HEAD:main HEAD:v2 HEAD:v3
 
       - name: Sync broken-links issue
         env:

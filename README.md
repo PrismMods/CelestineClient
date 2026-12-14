@@ -76,13 +76,13 @@ https://github.com/PrismMods/CelestineClient/releases/latest
 Install the `cmm` command:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/install.sh | bash
 ```
 
 Uninstall it (append `-s -- --keep-config` after `bash` to keep its settings; mod loaders, mods and the app are not removed):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/uninstall.sh | bash
 ```
 
 | Command | What it does |
