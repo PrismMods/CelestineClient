@@ -364,11 +364,12 @@ final Map<String, Query> queries = {
     if (cat != null) await _writeUpdates(f.gamePath, ups);
     String rel(String path) =>
         p.relative(path, from: f.gamePath).replaceAll(r'\', '/');
-    final offInGame = f.loader == LoaderKind.celestine ? CelestineOff.read(f.gamePath) : const <String>{};
-    // Written by Celestine while the game runs.
-    final switches = f.loader == LoaderKind.celestine
-        ? CelestineOff.switches(f.gamePath)
-        : const <String, ({String id, bool on, bool live})>{};
+    final offDir = CelestineOff.dir(f.gamePath, f.loader);
+    final offInGame = offDir == null ? const <String>{} : CelestineOff.read(offDir);
+    // Written by the loader while the game runs.
+    final switches = offDir == null
+        ? const <String, ({String id, bool on, bool live})>{}
+        : CelestineOff.switches(offDir);
     List<String> at(InstalledItem i) => [
       ?i.file?.path,
       for (final x in record.mods[i.slug]?.paths ?? const <String>[]) p.join(f.gamePath, x),

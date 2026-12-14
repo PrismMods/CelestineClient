@@ -433,6 +433,54 @@ void main() {
     });
   });
 
+  group('Unity Mod Manager link', () {
+    late File list;
+    setUp(() {
+      File('$game/Mods/Course/Info.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(jsonEncode({'Id': 'CourseMod'}));
+      UmmLink.ensure(game, LoaderKind.umm);
+      list = File('${UmmLink.dir(game)}/mods-off.json');
+    });
+
+    test('the link is there under UMM only; Installed never lists it', () async {
+      expect(File('${UmmLink.dir(game)}/CelestineClientLink.dll').readAsBytesSync().take(2), 'MZ'.codeUnits, reason: 'a .NET DLL');
+      expect(jsonDecode(File('${UmmLink.dir(game)}/Info.json').readAsStringSync())['EntryMethod'], 'CelestineClientLink.Main.Load');
+      final rows = (await run('installed', {}, catalog: Catalog([])))[1]['data']['on'] as List;
+      expect(rows.map((m) => m['ref']), ['Mods/Course']);
+      UmmLink.ensure(game, LoaderKind.celestine);
+      expect(Directory(UmmLink.dir(game)).existsSync(), isFalse);
+    });
+
+    test('a mod off in UMM shows off; Turn on with the game closed clears it for the next launch', () async {
+      list.writeAsStringSync(jsonEncode(['CourseMod']));
+      final rows = (await run('installed', {}, catalog: Catalog([])))[1]['data']['on'] as List;
+      expect(rows.single['offInGame'], true);
+      expect((await run('modOn', {'name': 'Mods/Course'})).last['code'], 0);
+      expect(jsonDecode(list.readAsStringSync()), isEmpty);
+    });
+
+    test('while the game runs a mod UMM switches live is switched through the link', () async {
+      GameProcess.overrideRunning(true);
+      liveSwitchWait = Duration.zero;
+      addTearDown(() {
+        GameProcess.overrideRunning(false);
+        liveSwitchWait = const Duration(seconds: 5);
+      });
+      File('${UmmLink.dir(game)}/switches.json').writeAsStringSync(jsonEncode({
+        'mods': [
+          {'id': 'CourseMod', 'on': false, 'live': true},
+        ],
+      }));
+      final off = await run('modOff', {'name': 'Mods/Course'});
+      expect(off.last['code'], 0);
+      expect(off.map((e) => e['text']), contains('Mods/Course: switched off in game'));
+      expect(jsonDecode(list.readAsStringSync()), ['CourseMod']);
+      expect(ModStore.scanArchived(), isEmpty, reason: 'still in Mods/');
+      expect(PendingQueue.load(game), isEmpty);
+    });
+  });
+
   group('on and off', () {
     setUp(() {
       File('$game/Mods/Foo/Foo.dll')

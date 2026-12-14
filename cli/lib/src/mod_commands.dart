@@ -418,36 +418,38 @@ Future<int> remove(
 /// How long a switch in the running game waits for Celestine to say it's done.
 Duration liveSwitchWait = const Duration(seconds: 5);
 
-/// While the game runs under Celestine, switches [which] (a record's slug or
-/// a path in the game folder) [on] or off in game, when Celestine's
-/// switches.json says each id the mod goes by switches live: through its off
-/// list, which it follows within a second; then waits for it to say so. False,
-/// and nothing changed, when it can't: the caller queues the change as before.
+/// While the game runs under Celestine, or Unity Mod Manager with
+/// [UmmLink], switches [which] (a record's slug or a path in the game folder)
+/// [on] or off in game, when the loader's switches.json says each id the mod
+/// goes by switches live: through its off list, which it follows within a
+/// second; then waits for it to say so. False, and nothing changed, when it
+/// can't: the caller queues the change as before.
 Future<bool> switchLive(Ctx c, GameFacts f, String which, {required bool on}) async {
-  if (f.loader != LoaderKind.celestine || !GameProcess.isRunning()) return false;
+  final dir = CelestineOff.dir(f.gamePath, f.loader);
+  if (dir == null || !GameProcess.isRunning()) return false;
   final paths = AmmRecord.load(f.gamePath).mods[which]?.paths ?? [which];
   final ids = CelestineOff.liveIds(
     f.gamePath,
     [for (final x in paths) p.join(f.gamePath, x)],
-    CelestineOff.switches(f.gamePath),
+    CelestineOff.switches(dir),
   );
   if (ids == null) return false;
   if (on) {
-    CelestineOff.clear(f.gamePath, {for (final id in ids) id.toLowerCase()});
+    CelestineOff.clear(dir, {for (final id in ids) id.toLowerCase()});
   } else {
-    CelestineOff.add(f.gamePath, ids);
+    CelestineOff.add(dir, ids);
   }
   final end = DateTime.now().add(liveSwitchWait);
   do {
-    final now = CelestineOff.switches(f.gamePath);
+    final now = CelestineOff.switches(dir);
     if (ids.every((id) => now[id.toLowerCase()]?.on == on)) {
       c.out.log(LogLevel.ok, '$which: switched ${on ? 'on' : 'off'} in game');
       return true;
     }
     await Future<void>.delayed(const Duration(milliseconds: 100));
   } while (DateTime.now().isBefore(end));
-  // The list says so already: Celestine follows it if it is still running, else at the next launch.
-  c.out.line('$which: switched ${on ? 'on' : 'off'}; Celestine has not confirmed it yet');
+  // The list says so already: the loader follows it if the game still runs, else at the next launch.
+  c.out.line('$which: switched ${on ? 'on' : 'off'}; the game has not confirmed it yet');
   return true;
 }
 
@@ -464,16 +466,16 @@ Future<int> restore(Ctx c, String which, {bool queued = false}) async {
           .where((a) => a.name.toLowerCase() == w || a.slug?.toLowerCase() == w)
           .firstOrNull;
   if (a == null) {
-    if (f.loader == LoaderKind.celestine) {
+    if (CelestineOff.dir(f.gamePath, f.loader) case final dir?) {
       final paths = AmmRecord.load(f.gamePath).mods[which]?.paths ?? [which];
       final ids = CelestineOff.idsAt(f.gamePath, [for (final x in paths) p.join(f.gamePath, x)])
-          .intersection(CelestineOff.read(f.gamePath));
+          .intersection(CelestineOff.read(dir));
       if (ids.isNotEmpty) {
         if (await switchLive(c, f, which, on: true)) return 0;
-        // Celestine rewrites the list on each switch in its menu.
+        // The loader rewrites the list on each switch in the game.
         if (queueIfRunning(c, f.gamePath, PendingOp('restore', [which]))) return 0;
-        CelestineOff.clear(f.gamePath, ids);
-        c.out.log(LogLevel.ok, '$which: turned on in Celestine');
+        CelestineOff.clear(dir, ids);
+        c.out.log(LogLevel.ok, '$which: turned on in ${f.loader == LoaderKind.celestine ? 'Celestine' : 'Unity Mod Manager'}');
         return 0;
       }
     }
@@ -496,8 +498,8 @@ Future<int> restore(Ctx c, String which, {bool queued = false}) async {
     return 1;
   }
   c.out.log(LogLevel.ok, '${a.name}: restored');
-  if (f.loader == LoaderKind.celestine) {
-    CelestineOff.clear(f.gamePath, CelestineOff.idsAt(f.gamePath, [for (final (to, _) in a.items) to]));
+  if (CelestineOff.dir(f.gamePath, f.loader) case final dir?) {
+    CelestineOff.clear(dir, CelestineOff.idsAt(f.gamePath, [for (final (to, _) in a.items) to]));
   }
   // Turned off under another loader, it may have come back as a loose DLL.
   if (f.loader == LoaderKind.neoumm) foldDlls(c, f);

@@ -70,9 +70,12 @@ Future<int> _announced(
   final code = await run();
   if (code != 0) {
     c.out.say(LogLevel.error, keys.$3, name);
-  } else if (landed(await c.facts())) {
-    c.out.say(LogLevel.ok, keys.$2, name);
+    return code;
   }
+  final now = await c.facts();
+  // So Unity Mod Manager can switch mods while the game runs.
+  if (now.found) UmmLink.ensure(now.gamePath, now.loader);
+  if (landed(now)) c.out.say(LogLevel.ok, keys.$2, name);
   return code;
 }
 
@@ -187,6 +190,7 @@ Future<int> _play(Ctx c, Map<String, Object?> a) async {
     final code = await pending(c, 'apply');
     if (code != 0) return code;
   }
+  UmmLink.ensure(f.gamePath, f.loader);
   // macOS would end it without a word.
   if (CamDisplay.signatureBroken && await repairSignature(c) != 0) return 1;
   if (steam
