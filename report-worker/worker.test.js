@@ -173,6 +173,14 @@ test('releases: only repos named in mods.json, nothing asked of GitHub otherwise
   assert.ok(calls.every((c) => c.url === MODS));
 });
 
+test("releases: the app's own repos, without reading mods.json", async () => {
+  const { f, calls } = gh();
+  for (const p of ['/releases/PrismMods/CelestineClient', '/releases/PrismMods/Celestine', '/releases/modlist-org/NeoUMM']) {
+    assert.equal((await releases(get(p), renv, f, memCache())).status, 200, p);
+  }
+  assert.ok(calls.every((c) => c.url !== MODS));
+});
+
 test("releases: passes GitHub's list through, asked with the token", async () => {
   const { f, calls } = gh();
   const r = await releases(get('/releases/owner/mod'), renv, f, memCache());

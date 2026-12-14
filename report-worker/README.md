@@ -10,9 +10,11 @@ One Cloudflare Worker for Celestine Client:
   mentions in a report never ping anyone. Limits: 5 MB body, 2 reports a
   minute per IP (per Cloudflare location).
 - `GET /releases/<owner>/<repo>`: GitHub's release list for a repo that
-  mods.json (`MODS_JSON`) names, asked with `GITHUB_TOKEN` and kept an hour.
-  The app's version picker uses it so users never meet GitHub's 60-an-hour
-  limit; anything mods.json doesn't name is a 404.
+  mods.json (`MODS_JSON`) names, or for the app's own (CelestineClient,
+  Celestine, NeoUMM), asked with `GITHUB_TOKEN` and kept an hour. The app's
+  version picker and its update checks use it so users never meet GitHub's
+  60-an-hour limit, which players behind one address share; anything else is a
+  404.
 
 The webhooks should go to private channels: reports carry users' logs, notes
 and Discord names.

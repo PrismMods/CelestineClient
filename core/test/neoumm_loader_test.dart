@@ -37,8 +37,11 @@ void main() {
     Directory(root).createSync();
     NeoUmmLoader.cacheDir = p.join(tmp.path, 'cache');
   });
+  // Releases straight from GitHub's API: the mock below serves every other host as the download.
+  setUp(() => GithubRelease.proxy = '');
   tearDown(() {
     httpClient = saved;
+    GithubRelease.proxy = releasesProxy;
     NeoUmmLoader.cacheDir = cache;
     tmp.deleteSync(recursive: true);
   });

@@ -24,9 +24,20 @@ class GithubRelease {
   const GithubRelease(this.tag, this.assets,
       {this.digests = const {}, this.prerelease = false, this.notes = ''});
 
-  /// Throws on any network or decode failure.
-  static Future<GithubRelease> latest([String slug = repo]) =>
-      _get(Uri.parse('https://api.github.com/repos/$slug/releases/latest'));
+  /// [slug]'s newest release that is no prerelease, as GitHub's "latest":
+  /// from [proxy]'s list, or GitHub's API when it has none, fails or lists
+  /// only prereleases. Throws on any network or decode failure.
+  static Future<GithubRelease> latest([String slug = repo]) async {
+    if (proxy.isNotEmpty) {
+      try {
+        final r = (await _list(Uri.parse('$proxy/$slug'))).where((r) => !r.prerelease).firstOrNull;
+        if (r != null) return r;
+      } on Exception {
+        // GitHub may still answer.
+      }
+    }
+    return _get(Uri.parse('https://api.github.com/repos/$slug/releases/latest'));
+  }
 
   /// The release of `[owner]/[name]` tagged [tag]. Throws on any network or
   /// decode failure.
@@ -36,7 +47,7 @@ class GithubRelease {
           host: 'api.github.com',
           pathSegments: ['repos', owner, name, 'releases', 'tags', tag]));
 
-  /// Where [all] asks first (see [releasesProxy]); tests swap it.
+  /// Where [all] and [latest] ask first (see [releasesProxy]); tests swap it.
   static String proxy = releasesProxy;
 
   /// The 30 newest published releases of [slug] (`owner/name`), newest

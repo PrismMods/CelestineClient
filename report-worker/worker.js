@@ -112,9 +112,13 @@ export async function handle(request, env, fetchImpl = fetch, limits = {}) {
   return sent ? reply(200, { id }) : reply(502);
 }
 
-// ---- GET /releases/<owner>/<repo>: a mod's GitHub releases, for the app's
-// version picker. Asked with a token and kept an hour, so users never meet
-// GitHub's 60-an-hour limit; only repos mods.json names, so it is no open proxy.
+// ---- GET /releases/<owner>/<repo>: GitHub's releases of a mod, for the app's
+// version picker, or of the app and the loaders it installs, for its update
+// checks. Asked with a token and kept an hour, so users never meet GitHub's
+// 60-an-hour limit (players behind one address share it); only repos mods.json
+// names and the app's own, so it is no open proxy.
+
+const OWN = new Set(['prismmods/celestineclient', 'prismmods/celestine', 'modlist-org/neoumm']);
 
 const HOUR = 3600;
 const RELEASES = /^\/releases\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/;
@@ -151,9 +155,11 @@ export async function releases(request, env, fetchImpl = fetch, cache = caches.d
   const m = RELEASES.exec(new URL(request.url).pathname);
   if (!m || m[1].startsWith('.') || m[2].startsWith('.')) return reply(404);
   const repo = `${m[1]}/${m[2]}`.toLowerCase();
-  const repos = await listed(env, fetchImpl, cache);
-  if (!repos) return reply(502);
-  if (!repos.has(repo)) return reply(404);
+  if (!OWN.has(repo)) {
+    const repos = await listed(env, fetchImpl, cache);
+    if (!repos) return reply(502);
+    if (!repos.has(repo)) return reply(404);
+  }
   // ponytail: no rate limit here; the hour's cache means a flood costs GitHub nothing.
   return cached(cache, `https://releases.celestine/${repo}`, async () => {
     try {

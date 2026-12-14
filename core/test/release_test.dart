@@ -21,6 +21,34 @@ void main() {
     expect(isNewerVersion('v2.0.1-beta', '2.0.1'), isFalse);
   });
 
+  group('GithubRelease.latest', () {
+    tearDown(() => GithubRelease.proxy = releasesProxy);
+
+    test("is the proxy's newest release that is no prerelease", () async {
+      final asked = <String>[];
+      GithubRelease.proxy = 'https://w.test/releases';
+      httpClient = MockClient((req) async {
+        asked.add(req.url.toString());
+        return http.Response('[{"tag_name":"v3","prerelease":true},{"tag_name":"v2"},{"tag_name":"v1"}]', 200);
+      });
+      expect((await GithubRelease.latest('o/r')).tag, 'v2');
+      expect(asked, ['https://w.test/releases/o/r']);
+    });
+
+    test("asks GitHub's API when the proxy fails or lists only prereleases", () async {
+      for (final proxied in [http.Response('', 502), http.Response('[{"tag_name":"v3","prerelease":true}]', 200)]) {
+        final asked = <String>[];
+        GithubRelease.proxy = 'https://w.test/releases';
+        httpClient = MockClient((req) async {
+          asked.add(req.url.host);
+          return req.url.host == 'w.test' ? proxied : http.Response('{"tag_name":"v2","assets":[]}', 200);
+        });
+        expect((await GithubRelease.latest('o/r')).tag, 'v2');
+        expect(asked, ['w.test', 'api.github.com']);
+      }
+    });
+  });
+
   group('GithubRelease.all', () {
     const list = '[{"tag_name":"v1","assets":[]},{"tag_name":"v0","draft":true}]';
     tearDown(() => GithubRelease.proxy = releasesProxy);
