@@ -26,7 +26,9 @@ fi
 dir="${AMM_INSTALL_DIR:-$HOME/.local/bin}"
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
-curl -fL "https://github.com/PrismMods/CelestineClient/releases/latest/download/cmm-$os-$arch" -o "$tmp"
+base=https://github.com/PrismMods/CelestineClient/releases/latest/download
+# Releases before 3.0 only have amm binaries.
+curl -fsL "$base/cmm-$os-$arch" -o "$tmp" || curl -fL "$base/amm-$os-$arch" -o "$tmp"
 chmod +x "$tmp"
 mkdir -p "$dir"
 # 2.x only answers to its old names.
