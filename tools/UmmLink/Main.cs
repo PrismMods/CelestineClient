@@ -12,7 +12,8 @@ namespace CelestineClientLink;
 /// Celestine Client's link into Unity Mod Manager: what Celestine does for the client, in this mod's folder.
 /// mods-off.json lists the mods that are off (UMM's Enabled); it follows UMM, and an edit of it by the client is
 /// switched as UMM's own window would, also one made while the game was closed. switches.json says per mod whether it
-/// is on and whether flipping it applies now; it is there only while the game runs.
+/// is on and whether flipping it applies now; it is there only while the game runs. It keeps out of UMM's window: once
+/// every mod has loaded it leaves UMM's list of mods, so players see only their own, and runs from an object of its own.
 /// </summary>
 static class Main
 {
@@ -31,14 +32,24 @@ static class Main
         _switchesPath = Path.Combine(entry.Path, "switches.json");
         File.Delete(_switchesPath); // left by a run that crashed
         Application.quitting += () => File.Delete(_switchesPath);
-        entry.OnUpdate = (_, _) =>
+        var host = new GameObject("CelestineClientLink") { hideFlags = HideFlags.HideInHierarchy };
+        UnityEngine.Object.DontDestroyOnLoad(host);
+        host.AddComponent<Ticker>();
+        return true;
+    }
+
+    // UMM calls a mod's OnUpdate only while it lists the mod, so this follows the client from its own Update.
+    sealed class Ticker : MonoBehaviour
+    {
+        void Update()
         {
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 1;
+            // Not while UMM loads mods: its loop goes through the list. Frames start once every mod has loaded.
+            UnityModManager.modEntries.Remove(_self);
             try { Tick(); }
-            catch (Exception e) { entry.Logger.LogException("following Celestine Client; stopped", e); entry.OnUpdate = null; }
-        };
-        return true;
+            catch (Exception e) { _self.Logger.LogException("following Celestine Client; stopped", e); enabled = false; }
+        }
     }
 
     // Once a second, from the first frame after every mod has loaded.
