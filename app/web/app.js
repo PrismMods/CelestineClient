@@ -1317,8 +1317,9 @@ function loadProblems() {
 // name, or Space/Enter on the row, flips it. The mark only shows the state.
 function flipRow(role, key, isOn, name, flip, ...children) {
   const turning = role === 'switch' && S.flips.has(key);
-  // While the game runs the change only joins the queue, so the switch stays.
-  if (turning && !S.state?.gameRunning) isOn = S.flips.get(key);
+  // While the game runs the change only joins the queue, so the switch stays; unless Celestine switches the mod live.
+  const live = () => S.installed?.on.some((m) => m.live && modKey(m) === key);
+  if (turning && (!S.state?.gameRunning || live())) isOn = S.flips.get(key);
   const locked = () => busy() && !flipping();
   const go = () => { if (!locked() && !turning) flip(); };
   return h('div', {

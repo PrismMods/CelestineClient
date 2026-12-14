@@ -11,6 +11,7 @@
 // closed, so Play asks; UMM's mods wouldn't load without it),
 // ?mock=umm (native UMM in kkorenn's copy, from before the official one, so PlanetTweaks asks to switch to MelonLoader),
 // ?mock=celestine (the Celestine loader with a newer version to update to, and mods left in UMMMods/),
+// ?mock=live (Celestine with the game running: AdofaiTweaks, Course Mod and Quartz switch live, the rest queue),
 // ?mock=idle (MelonLoader with Celestine's files beside it, started by neither),
 // ?mock=sick (everything the doctor can find),
 // ?mock=neoumm (NeoUMM, with a newer version to update to),
@@ -22,7 +23,8 @@
   const fresh = mode === 'fresh' || mode === 'arm64';
   const linux = mode === 'linux';
   const umm = mode === 'umm' || mode === 'nosteamumm' || linux;
-  const celestine = mode === 'celestine';
+  const live = mode === 'live';
+  const celestine = mode === 'celestine' || live;
   const kinds = { ml: ['melonLoader', 'MelonLoader'], celestine: ['celestine', 'Celestine'], neoumm: ['neoumm', 'NeoUMM'] };
   const kindOf = (method) => kinds[method] ?? ['umm', 'Unity Mod Manager'];
   const home = '/Users/you';
@@ -144,10 +146,11 @@
 
   const installed = state.found && !fresh ? {
     on: [
-      { slug: 'adofaitweaks', ref: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3', recorded: true },
+      // ?mock=live: Celestine switches these in the running game.
+      { slug: 'adofaitweaks', ref: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3', recorded: true, live },
       // Switched off in Celestine's menu.
-      { slug: 'coursemod', ref: 'Mods/CourseMod', name: 'Course Mod', version: '1.2.4', recorded: false, offInGame: true },
-      { slug: 'quartz', ref: 'quartz', prism: 'quartz', name: 'Quartz', version: '2.1.1', recorded: true },
+      { slug: 'coursemod', ref: 'Mods/CourseMod', name: 'Course Mod', version: '1.2.4', recorded: false, offInGame: true, live },
+      { slug: 'quartz', ref: 'quartz', prism: 'quartz', name: 'Quartz', version: '2.1.1', recorded: true, live },
       { slug: 'sapphire', ref: 'sapphire', prism: 'sapphire', name: 'Sapphire', version: '1.0.0-a10', recorded: true },
       { slug: 'xperfect', ref: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0', recorded: true,
         advice: { kind: 'switch', branch: 'older', build: '3.3.1 r148 (public)', installed: '3.4.0 r150 (public)', checked: 74, unchecked: 0 } },
@@ -364,6 +367,16 @@
           code = 1;
           break;
         }
+        if (live && m.live) {
+          log('ok', `${k}: switched off in game`);
+          after = () => { m.offInGame = true; };
+          break;
+        }
+        if (live) {
+          log('info', `ADOFAI is running, so this waits: \`mr ${k} --keep\` is queued.`);
+          after = () => pending.push({ command: 'mr', args: [k, '--keep'] });
+          break;
+        }
         log('ok', `${k}: archived Mods/${m.ref}`);
         after = () => {
           installed.on.splice(installed.on.indexOf(m), 1);
@@ -375,11 +388,16 @@
       case 'modOn': {
         const inGame = a.name && installed.on.find((m) => m.ref === a.name);
         if (inGame) {
-          log('ok', `${a.name}: turned on in Celestine`);
+          log('ok', `${a.name}: ${inGame.live ? 'switched on in game' : 'turned on in Celestine'}`);
           after = () => delete inGame.offInGame;
           break;
         }
         const x = installed.off.find((o) => o.key === a.key);
+        if (live) {
+          log('info', `ADOFAI is running, so this waits: \`restore ${a.key}\` is queued.`);
+          after = () => pending.push({ command: 'restore', args: [a.key] });
+          break;
+        }
         log('ok', `${x.name}: restored`);
         after = () => {
           installed.off.splice(installed.off.indexOf(x), 1);

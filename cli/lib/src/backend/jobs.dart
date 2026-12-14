@@ -146,11 +146,13 @@ Future<int> _loaderUninstall(Ctx c, Map<String, Object?> a) async {
   );
 }
 
-/// Turns a mod off: archives it. Queued while the game runs.
+/// Turns a mod off: archives it. While the game runs, switched off in game when
+/// Celestine can do that live, else queued.
 Future<int> _modOff(Ctx c, Map<String, Object?> a) async {
   final name = _slugOrName(a);
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
+  if (await switchLive(c, f, name, on: false)) return 0;
   if (queueIfRunning(c, f.gamePath, PendingOp('mr', [name, '--keep']))) {
     return 0;
   }

@@ -365,6 +365,14 @@ final Map<String, Query> queries = {
     String rel(String path) =>
         p.relative(path, from: f.gamePath).replaceAll(r'\', '/');
     final offInGame = f.loader == LoaderKind.celestine ? CelestineOff.read(f.gamePath) : const <String>{};
+    // Written by Celestine while the game runs.
+    final switches = f.loader == LoaderKind.celestine
+        ? CelestineOff.switches(f.gamePath)
+        : const <String, ({String id, bool on, bool live})>{};
+    List<String> at(InstalledItem i) => [
+      ?i.file?.path,
+      for (final x in record.mods[i.slug]?.paths ?? const <String>[]) p.join(f.gamePath, x),
+    ];
     return {
       'on': [
         for (final i in items)
@@ -379,12 +387,10 @@ final Map<String, Query> queries = {
             },
             'recorded': i.file == null,
             // Switched off in Celestine's menu: still in Mods/, not loaded.
-            if (offInGame.isNotEmpty &&
-                CelestineOff.idsAt(f.gamePath, [
-                  ?i.file?.path,
-                  for (final x in record.mods[i.slug]?.paths ?? const <String>[]) p.join(f.gamePath, x),
-                ]).any(offInGame.contains))
+            if (offInGame.isNotEmpty && CelestineOff.idsAt(f.gamePath, at(i)).any(offInGame.contains))
               'offInGame': true,
+            // While the game runs, its switch flips in game at once.
+            if (switches.isNotEmpty && CelestineOff.liveIds(f.gamePath, at(i), switches) != null) 'live': true,
             'version': i.version,
             'latest': ?latest[switch (i.file) {
               null => record.mods[i.slug]?.paths.firstOrNull,

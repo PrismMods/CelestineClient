@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:amm/src/backend/jobs.dart';
 import 'package:amm/src/backend/server.dart';
+import 'package:amm/src/mod_commands.dart' show liveSwitchWait;
 import 'package:amm_core/amm_core.dart';
 import 'package:archive/archive.dart';
 import 'package:http/http.dart' as http;
@@ -385,6 +386,43 @@ void main() {
       expect((await run('modOn', {'name': 'Mods/Course'}, loader: LoaderKind.celestine)).last['code'], 0);
       expect(PendingQueue.load(game).single.args, ['Mods/Course']);
       expect(jsonDecode(list.readAsStringSync()), hasLength(3));
+    });
+
+    group('while the game runs', () {
+      setUp(() {
+        GameProcess.overrideRunning(true);
+        liveSwitchWait = Duration.zero;
+        // As Celestine says once CourseMod is back on.
+        File('$game/celestine/switches.json').writeAsStringSync(jsonEncode({
+          'mods': [
+            {'id': 'CourseMod', 'on': true, 'live': true},
+            {'id': 'EnhancedEffectRemover', 'on': false, 'live': false},
+          ],
+        }));
+      });
+      tearDown(() {
+        GameProcess.overrideRunning(false);
+        liveSwitchWait = const Duration(seconds: 5);
+      });
+
+      test('a mod Celestine switches live is switched through its list, not queued', () async {
+        final on = await run('modOn', {'name': 'Mods/Course'}, loader: LoaderKind.celestine);
+        expect(on.last['code'], 0);
+        expect(on.map((e) => e['text']), contains('Mods/Course: switched on in game'));
+        expect(jsonDecode(list.readAsStringSync()), ['EnhancedEffectRemover', 'KeyLimiter']);
+        expect((await run('modOff', {'name': 'Mods/Course'}, loader: LoaderKind.celestine)).last['code'], 0);
+        expect(jsonDecode(list.readAsStringSync()), ['EnhancedEffectRemover', 'KeyLimiter', 'CourseMod']);
+        expect(ModStore.scanArchived(), isEmpty, reason: 'still in Mods/');
+        expect(PendingQueue.load(game), isEmpty);
+      });
+
+      test('installed says which switches flip live; the others queue as before', () async {
+        final rows = (await run('installed', {}, catalog: Catalog([]), loader: LoaderKind.celestine))[1]['data']['on'] as List;
+        expect({for (final m in rows) m['ref']: m['live']}, {'Mods/Course': true, 'Mods/Eer.dll': null});
+        expect((await run('modOn', {'name': 'Mods/Eer.dll'}, loader: LoaderKind.celestine)).last['code'], 0);
+        expect(PendingQueue.load(game).single.args, ['Mods/Eer.dll']);
+        expect(jsonDecode(list.readAsStringSync()), hasLength(3));
+      });
     });
 
     test('a mod turned back on from the archive is on in game too', () async {
