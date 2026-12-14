@@ -259,6 +259,8 @@ ol.steps li + li { margin-top: 3px; }
 
 /* A mod's card: a dialog in the middle of the window, opened from its row or its Install. */
 .dialog.card { width: min(480px, calc(100% - 36px)); }
+/* The whole description, in a box of its own height: a long one scrolls in it, and the card stays put. */
+.card .desc { height: 160px; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-box); white-space: pre-wrap; overflow-wrap: anywhere; }
 .card > * + * { margin-top: 8px; }
 .card .kv { grid-template-columns: auto 1fr; }
 .card .kv > span { overflow-wrap: anywhere; }

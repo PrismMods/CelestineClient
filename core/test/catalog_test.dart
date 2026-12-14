@@ -56,6 +56,15 @@ void main() {
     expect([for (final e in c.entries) e.summary], ['theirs', 'ours', 'ours', '']);
   });
 
+  test('description is modlist.org\'s as plain text, else TUF\'s', () {
+    final md = '# Title\r\n\n\n\n**Bold** and `code`, a [link](https://x.y) ![pic](p.png)\n> quoted\n-# small\n- item';
+    final e = CatalogEntry(ours: null, theirs: ModlistMod.fromJson({'slug': 'a', 'name': 'a', 'description': md}));
+    expect(e.description, 'Title\n\nBold and code, a link \nquoted\nsmall\n- item');
+    final tuf = TufMod.fromJson({'slug': 'b', 'name': 'b', 'description': 'From TUF'});
+    expect(CatalogEntry(ours: null, theirs: theirs('b'), tuf: tuf).description, 'From TUF');
+    expect(CatalogEntry(ours: const Mod(id: 'C', slug: 'c', url: 'u'), theirs: null).description, '');
+  });
+
   test('find is case-insensitive', () {
     expect(Catalog.merge(ours, []).find('Quartz')?.slug, 'quartz');
   });

@@ -8,6 +8,7 @@ class TufMod {
   final String slug;
   final String name;
   final String summary;
+  final String description; // Markdown, as the mod's page shows it
   final String? version;
   final String? downloadUrl;
   final String? projectUrl;
@@ -25,6 +26,7 @@ class TufMod {
     required this.slug,
     required this.name,
     this.summary = '',
+    this.description = '',
     this.version,
     this.downloadUrl,
     this.projectUrl,
@@ -42,6 +44,7 @@ class TufMod {
         slug: j['slug'] as String,
         name: j['name'] as String,
         summary: _firstLine(j['description'] as String? ?? ''),
+        description: j['description'] as String? ?? '',
         version: j['version'] as String?,
         downloadUrl: j['downloadUrl'] as String?,
         projectUrl: j['projectUrl'] as String?,

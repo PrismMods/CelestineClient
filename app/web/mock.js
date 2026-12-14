@@ -97,6 +97,11 @@
         { author: 'PizzaLovers007', downloads: 48211, categories: ['utility'], modlist: true,
           sources: ['mods.json', 'modlist.org', 'TUF'], ...tuf('adofaitweaks'),
           project: 'https://github.com/PizzaLovers007/AdofaiTweaks',
+          // Long enough to scroll in its card (the backend gives it as plain text).
+          description: 'A collection of small tweaks, each switched on and off on its own.\n\nIncludes:\n'
+            + ['Key limiter', 'Judgment display', 'Planet opacity', 'Hide UI elements', 'Restrict judgments', 'Tile counter',
+              'Disable effects', 'Miscellaneous fixes'].map((x) => `- ${x}`).join('\n')
+            + '\n\nSettings are kept between versions. Report problems on the project page.',
           advice: { kind: 'fits', build: '3.4.0 r150 (alpha)', checked: 212, unchecked: 1 } }),
       entry('keyviewer', 'KeyViewer', '4.2.0', 'mods.json', 'Shows the keys you press, with counts and rain',
         { author: 'c3nb', downloads: 30211, categories: ['ui'], modlist: true, sources: ['mods.json', 'modlist.org'],
@@ -119,7 +124,7 @@
         { author: 'Lumi', downloads: 2210, categories: ['editor'],
           advice: { kind: 'wait', build: '3.5.0 r160 (alpha)', newer: true, checked: 88, unchecked: 0 } }),
       entry('keylimiter', 'KeyLimiter', '1.0.0-beta.4', 'modlist.org', 'Limits how many keys you can use in a level',
-        { author: 'Kiyo', downloads: 1830, categories: ['gameplay'] }),
+        { author: 'Kiyo', downloads: 1830, categories: ['gameplay'], description: 'Set a key count per level; extra keys do nothing.' }),
       entry('facet', 'Facet', '1.2.0', 'modlist.org', 'Camera and decoration effects',
         { author: 'Mira', downloads: 1102, categories: ['visuals'], needs: ['PrismLib'] }),
       entry('jipperresourcepack', 'JipperResourcePack', '1.4.0', 'mods.json', 'Resource pack loader', { visible: false }),

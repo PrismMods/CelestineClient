@@ -1268,6 +1268,7 @@ function card(e) {
   return h('div', { class: 'dialog card', role: 'dialog', 'aria-modal': 'true', 'aria-label': e.name, tabindex: '-1' },
     h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),
     e.summary && h('div', {}, e.summary),
+    e.description && e.description !== e.summary && h('div', { class: 'desc', tabindex: '0' }, e.description),
     h('div', { class: 'kv' },
       kv(t('cardAuthor'), e.author),
       kv(t('cardDownloads'), e.downloads?.toLocaleString(lang)),

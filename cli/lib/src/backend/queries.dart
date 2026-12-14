@@ -295,6 +295,7 @@ final Map<String, Query> queries = {
             'name': e.name,
             'author': e.author,
             'summary': e.summary,
+            'description': e.description,
             'version': version(e),
             'source': e.source.label,
             'sources': [for (final s in e.sources) s.label],

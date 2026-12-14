@@ -67,6 +67,21 @@ class CatalogEntry {
       };
   String? get logo => theirs?.logo;
 
+  /// The whole description, modlist.org's else TUF's, as plain text; '' when neither has one.
+  String get description => plain([theirs?.description, tuf?.description].nonNulls
+      .firstWhere((d) => d.trim().isNotEmpty, orElse: () => ''));
+
+  /// [md] without Markdown's marks: links as their text, no pictures, its lines and paragraphs kept. The page shows it
+  /// as text, never as HTML.
+  static String plain(String md) => md
+      .replaceAll('\r\n', '\n')
+      .replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '')
+      .replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]*\)'), (m) => m[1]!)
+      .replaceAll(RegExp(r'\*\*|__|~~|`'), '')
+      .replaceAll(RegExp(r'^ {0,3}(#{1,6}|-#|>) ?', multiLine: true), '')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
+
   /// The project's page, from modlist.org or TUF; only an https link.
   String? get project => [theirs?.sourceUrl, tuf?.projectUrl]
       .where((u) => Uri.tryParse(u ?? '')?.scheme == 'https')
