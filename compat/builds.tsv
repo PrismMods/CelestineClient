@@ -28,9 +28,12 @@
 # ? manifest seen 30 Oct 16:48, build went live 1 Nov 04:40
 26328570	100846539843204376	public	2026-11-01
 26397875	5637818361193598336	public	2026-11-03
+27252795	3234851374202820094	awc2027	2026-12-13
 #branch	public	26397875
 #branch	beta	26397875
 #branch	older	24397494
 #branch	older-2.9.8	23805287
 # alpha (password-protected, the owner's former install, build 26835838) is not here: DepotDownloader needs
 # -branch alpha -branchpassword, which only the owner can give.
+# awc2027 (build 27252795) was indexed from the owner's installed game, not downloaded; no #branch line, so no
+# advice sends players to it.
