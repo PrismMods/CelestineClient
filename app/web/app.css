@@ -415,6 +415,7 @@ details pre {
 button.dot { padding: 0; background: none; cursor: pointer; }
 button.dot.on { background: var(--acc-fill); }
 .sortdir { min-width: 28px; }
+.btn.on { background: var(--chosen); color: var(--text); }
 /* A card's release pickers: as wide as what they say, and a placeholder while they load. */
 .releases > * + * { margin-top: 8px; }
 .releases .row { flex-wrap: wrap; gap: 8px 10px; }

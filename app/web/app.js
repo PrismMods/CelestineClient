@@ -39,6 +39,8 @@ let installedSort = savedSort('installedSort', INSTALLED_SORTS);
 // Each list can run the other way round; most downloads, newest, updates and on come first unless turned.
 let browseRev = saved('browseRev') === 'on';
 let installedRev = saved('installedRev') === 'on';
+// Browse can leave out mods that don't work with the installed game (adviceWarns); unchecked ones stay.
+let hideMisfits = saved('hideMisfits') === 'on';
 const DESC_FIRST = new Set(['downloads', 'updated', 'updates', 'on']);
 const sorted = (sorts, by, rev) => (a, b) => (rev ? -1 : 1) * (sorts[by](a, b) || byName(a, b));
 // The button that turns a list: its arrow says which way it runs now.
@@ -1133,8 +1135,13 @@ function drawBrowse() {
   const rows = shown
     .filter((e) => !S.category || e.categories.includes(S.category))
     .filter((e) => !q || [e.name, e.slug, e.author, e.summary].some((s) => s?.toLowerCase().includes(q)))
+    .filter((e) => !hideMisfits || !adviceWarns(e.advice))
     .sort(sorted(BROWSE_SORTS, browseSort, browseRev));
   patch($('#browse-dir'), sortDir(browseSort, browseRev, () => { save('browseRev', (browseRev = !browseRev) ? 'on' : 'off'); render(); }));
+  patch($('#browse-fit'), h('button', {
+    class: hideMisfits ? 'btn small on' : 'btn small', 'aria-pressed': String(hideMisfits),
+    onclick: () => { save('hideMisfits', (hideMisfits = !hideMisfits) ? 'on' : 'off'); render(); },
+  }, t('hideMisfits')));
 
   const inst = S.installed ?? { on: [], off: [] };
   const on = new Map(inst.on.filter((m) => m.slug).map((m) => [m.slug.toLowerCase(), m]));
