@@ -2,10 +2,16 @@
 #
 # release.sh — tag a v3 release and leave it on GitHub as a draft.
 #
-#   ./release.sh 3.0.1       # release v3.0.1
-#   ./release.sh             # bump the patch of the latest release
-#   ./release.sh -n 3.0.1    # dry run: check and print the plan, change nothing
+#   ./release.sh 3.0.1.0     # release v3.0.1.0
+#   ./release.sh             # bump the last part of the latest release
+#   ./release.sh -n 3.0.1.0  # dry run: check and print the plan, change nothing
 #   ./release.sh --no-wait   # don't wait for the builds
+#
+# Versions have four parts, major.minor.patch.small, and a release raises the first part its biggest change calls for:
+#   major  a huge rework, or an entirely new foundation
+#   minor  a sizable new feature, or any breaking change
+#   patch  small new features and bug fixes
+#   small  minor bug fixes and small UI changes
 #
 # Sets appVersion, commits and pushes that to main, creates a draft release with notes drafted from the commits since the
 # last release, then pushes the tag. The tag starts the "Release Celestine Client"
@@ -43,17 +49,17 @@ run() { if $DRY; then echo "  would run: $*"; else "$@"; fi; }
 command -v gh >/dev/null || die "gh (GitHub CLI) is required."
 gh auth status >/dev/null 2>&1 || die "run 'gh auth login' first."
 
-# --- Version: the argument, else the latest release's patch + 1. ---
+# --- Version: the argument, else the latest release's last part + 1. ---
 LATEST="$(gh release view --json tagName -q .tagName 2>/dev/null || true)"
 if [ -z "$VERSION" ]; then
     [ -n "$LATEST" ] || die "no version given and no release to bump from."
-    IFS=. read -r MA MI PA <<<"${LATEST#v}"
-    VERSION="$MA.$MI.$((PA + 1))"
+    IFS=. read -r MA MI PA SM <<<"${LATEST#v}"
+    VERSION="$MA.$MI.${PA:-0}.$((${SM:-0} + 1))"
     echo "No version given: $LATEST → v$VERSION"
 fi
 VERSION="${VERSION#v}"
 TAG="v$VERSION"
-[[ "$VERSION" =~ ^3\.[0-9]+\.[0-9]+$ ]] || soft "$VERSION isn't a v3 version like 3.0.1 (the workflow only builds v3.* tags)."
+[[ "$VERSION" =~ ^3\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || soft "$VERSION isn't a v3 version like 3.0.1.0 (four parts; the workflow only builds v3.* tags)."
 
 # --- The tree must be the pushed v3, and the tag new. ---
 [ "$(git branch --show-current)" = "$BRANCH" ] || soft "check out $BRANCH first."
