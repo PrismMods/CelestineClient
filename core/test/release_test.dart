@@ -59,8 +59,11 @@ void main() {
     });
   });
 
-  test('appVersion is a plain x.y.z', () {
-    expect(appVersion, matches(RegExp(r'^\d+\.\d+\.\d+$')));
+  test('appVersion is a plain major.minor.patch.small', () {
+    expect(appVersion, matches(RegExp(r'^\d+\.\d+\.\d+\.\d+$')));
+    // Four parts against three: a release after 3.0.0 still reads as newer, and 3.0.0.0 is no update to 3.0.0.
+    expect(isNewerVersion('v3.0.0.1', '3.0.0'), isTrue);
+    expect(isNewerVersion('v3.0.0.0', '3.0.0'), isFalse);
   });
 
   test('GithubRelease.latest reads the tag and assets', () async {
