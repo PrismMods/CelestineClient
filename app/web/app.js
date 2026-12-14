@@ -908,9 +908,9 @@ function drawLight() {
     light.parts = [];
     box.replaceChildren();
     if (mods.length) effect === 'rays' ? castLight(box, mods, w, x, y) : effect === 'gems' ? drawGems(box, mods) : drawLine(box, mods);
-    Crystals.show(live ? crystalParts() : [], crystalsMay);
+    Crystals.show(effect === 'gems' ? crystalParts() : [], crystalsMay, live);
   }
-  if (live) Crystals.run();
+  if (effect === 'gems') Crystals.run();
   if (box.firstChild?.className === 'gems') box.firstChild.style.top = `${img.offsetTop + img.offsetHeight}px`; // on its ground
   if (arriving || !light.enter || !light.parts.length) return;
   light.enter = false;
@@ -939,7 +939,7 @@ function crystalsMay() { return S.tab === 'home' && !S.state?.gameRunning; }
 function spinCrystals() {
   if (still()) return;
   const out = (mod) => +$(`#light .gem[data-mod=${mod}]`).dataset.out;
-  Crystals.spin(crystalParts(), crystalsMay, (mod) => scaled(mod === 'celestine' ? 0 : 140 + out(mod) * 80), scaled(900));
+  Crystals.spin((mod) => scaled(mod === 'celestine' ? 0 : 140 + out(mod) * 80), scaled(900));
 }
 
 // A name shows while the pointer is on its mod's part (app.css).

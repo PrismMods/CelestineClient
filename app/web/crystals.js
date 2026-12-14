@@ -515,9 +515,11 @@ const onLight = matchMedia('(prefers-color-scheme: light)');
 const made = {}; // kept: a browser has only a few WebGL drawings at once
 let shown = [], moves, raf = 0, last = 0, clock = 0, floats = true;
 
-// [it], the [i]th shown, at [now].
+// [it], the [i]th shown, at [now]. One on a hidden page can't be sized: it's drawn again once it shows (run).
 const frame = (it, i, now) => {
   const { el, draw, look } = it;
+  it.stale = !el.clientWidth;
+  if (it.stale) return;
   const [colour, behind] = look[onLight.matches ? 1 : 0];
   if (it.behind !== behind) el.style.filter = `drop-shadow(0 0 0 ${it.behind = behind})`;
   // Each in its own time.
@@ -534,20 +536,21 @@ const frame = (it, i, now) => {
 
 const tick = (now) => {
   raf = 0;
-  // Still ones stand in for their pictures only while they turn.
-  if (!moves()) { if (!floats) shown.forEach(hide); return; }
+  // Stopped: a turn ends where it began.
+  if (!moves()) { shown.forEach((it, i) => { if (it.spin) { it.spin = null; frame(it, i, now); } }); return; }
+  if (!floats && !shown.some((it) => it.spin)) return; // still, and drawn
   raf = requestAnimationFrame(tick);
   if (now - last < 30) return; // 30 a second are smooth at this speed, at half the work
   if (floats) clock += Math.min(now - last, 50); // on from where it stopped
   last = now;
   shown.forEach((it, i) => frame(it, i, now));
-  if (!floats && shown.every((it) => !it.spin)) {
-    shown.forEach(hide);
-    cancelAnimationFrame(raf);
-    raf = 0;
-  }
 };
-const run = () => { if (!raf && shown.length) raf = requestAnimationFrame(tick); };
+// Still ones are drawn once, and again only when they couldn't be or the colours change.
+const run = () => {
+  if (!floats) shown.forEach((it, i) => { if (it.stale) frame(it, i, performance.now()); });
+  if (!raf && (floats ? shown.length : shown.some((it) => it.spin))) raf = requestAnimationFrame(tick);
+};
+onLight.addEventListener('change', () => { for (const it of shown) it.stale = true; run(); });
 
 const make = (mod) => {
   const el = document.createElement('canvas'), it = { el, mod, look: LOOKS[mod], draw: drawCrystal(el, CRYSTALS[mod]) };
@@ -560,9 +563,10 @@ const hide = (it) => {
   shown = shown.filter((x) => x !== it);
 };
 
-// Puts each [mod, its picture, the picture's height] in motion for as long as [may] says so, floating and turning
-// unless [float] is false; where WebGL doesn't work, the pictures stay.
-const show = (list, may, float = true) => {
+// Draws each [mod, its picture, the picture's height] in place of its picture, floating and turning if [float], for as
+// long as [may] says so; where WebGL doesn't work, the pictures stay. Drawn the same way still or moving, they look the
+// same: the pictures, made larger elsewhere, don't quite.
+const show = (list, may, float) => {
   moves = may;
   floats = float;
   shown.forEach(hide);
@@ -573,20 +577,16 @@ const show = (list, may, float = true) => {
     Object.assign(it.el.style, { width: `${size}px`, height: `${size}px`, marginLeft: `${-size / 2}px`, bottom: `${(it.look[4] - 1) * size}px` });
     picture.append(it.el);
     picture.classList.add('live');
+    it.stale = true;
     shown.push(it);
   }
   run();
 };
 
-// Each of [list], as show takes it, turns once over [ms], [delay](its mod) ms from now. Where they don't float, they
-// stand in for their pictures that long.
-const spin = (list, may, delay, ms) => {
-  if (!shown.length) show(list, may, false);
+// Each shown one turns once more over [ms], [delay](its mod) ms from now.
+const spin = (delay, ms) => {
   const now = performance.now();
-  shown.forEach((it, i) => {
-    it.spin = { at: now + (delay(it.mod) || 0), ms };
-    frame(it, i, now); // drawn before its picture's first frame without it
-  });
+  for (const it of shown) it.spin = { at: now + (delay(it.mod) || 0), ms }; // NaN: one it has no place for
   run();
 };
 
