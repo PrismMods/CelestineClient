@@ -260,9 +260,21 @@ def github_repo(url):
     return f"{m[1]}/{m[2]}" if m else None
 
 
-def github_downloads(mods, fetch=fetch_releases):
+def fork_source(repo):
+    """The repo a fork was made from, else None."""
+    return (get_json(f"https://api.github.com/repos/{repo}").get("source") or {}).get("full_name")
+
+
+def github_downloads(mods, fetch=fetch_releases, source=fork_source):
     """Each mod's downloads of every release file on GitHub, by slug: mods.json's by its repo, a site's by the GitHub
-    link it gives. TUF and modlist.org count only their own, so the client prefers these."""
+    link it gives. TUF and modlist.org count only their own, so the client prefers these. A fork's count adds the
+    original's: mods.json follows a fork that ships fixes (JipperResourcePack), while most players got the original."""
+    def total(repo):
+        try:
+            return sum(a.get("download_count", 0) for r in fetch(repo) for a in r.get("assets", []))
+        except Exception:
+            return 0  # gone or private: the site's count stands
+
     counts, by_repo = {}, {}
     for m in mods:
         repo = m.get("repo")
@@ -270,9 +282,10 @@ def github_downloads(mods, fetch=fetch_releases):
             continue
         if repo not in by_repo:
             try:
-                by_repo[repo] = sum(a.get("download_count", 0) for r in fetch(repo) for a in r.get("assets", []))
+                up = source(repo)
             except Exception:
-                by_repo[repo] = 0  # gone or private: the site's count stands
+                up = None
+            by_repo[repo] = total(repo) + (total(up) if up else 0)
         if by_repo[repo]:
             counts[m["slug"].lower()] = by_repo[repo]
     return dict(sorted(counts.items()))
@@ -598,8 +611,11 @@ def selftest():
     asked = []
     fetch = lambda repo: asked.append(repo) or (gh if repo == "o/r" else [])
     assert github_downloads([{"slug": "A", "repo": "o/r"}, {"slug": "b", "repo": "o/r"}, {"slug": "c"},
-                             {"slug": "d", "repo": "o/none"}], fetch) == {"a": 14, "b": 14}
+                             {"slug": "d", "repo": "o/none"}], fetch, lambda repo: None) == {"a": 14, "b": 14}
     assert asked == ["o/r", "o/none"]
+    # A fork counts its original's downloads too.
+    assert github_downloads([{"slug": "f", "repo": "me/fork"}], fetch,
+                            lambda repo: "o/r" if repo == "me/fork" else None) == {"f": 14}
     assert validate({"mods": [], "downloads": {"a": "x"}}) and not validate({"mods": [], "downloads": {"a": 1}})
 
     rel = lambda tag, names, pre=False: {
