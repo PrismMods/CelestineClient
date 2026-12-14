@@ -528,13 +528,20 @@ const tick = (now) => {
     if (it.behind !== behind) el.style.filter = `drop-shadow(0 0 0 ${it.behind = behind})`;
     // Each in its own time.
     el.style.transform = `translateY(${-3 - 3 * Math.cos(clock * 0.0007 + i * 1.9)}px)`;
-    draw(look[2] + clock * 0.002 * Math.PI / look[5], colour);
+    // One more turn, its own way, easing out: a whole turn ends where it would have been.
+    let extra = 0;
+    if (it.spin) {
+      const p = (now - it.spin.at) / it.spin.ms;
+      if (p >= 1) it.spin = null;
+      else if (p > 0) extra = Math.sign(look[5]) * 2 * Math.PI * (1 - (1 - p) ** 3);
+    }
+    draw(look[2] + clock * 0.002 * Math.PI / look[5] + extra, colour);
   });
 };
 const run = () => { if (!raf && shown.length) raf = requestAnimationFrame(tick); };
 
 const make = (mod) => {
-  const el = document.createElement('canvas'), it = { el, look: LOOKS[mod], draw: drawCrystal(el, CRYSTALS[mod]) };
+  const el = document.createElement('canvas'), it = { el, mod, look: LOOKS[mod], draw: drawCrystal(el, CRYSTALS[mod]) };
   el.addEventListener('webglcontextlost', () => { it.draw = null; hide(it); });
   return it;
 };
@@ -561,5 +568,12 @@ const show = (list, may) => {
   run();
 };
 
-return { show, run };
+// Each shown one turns once more over [ms], [delay](its mod) ms from now.
+const spin = (delay, ms) => {
+  const now = performance.now();
+  for (const it of shown) it.spin = { at: now + (delay(it.mod) || 0), ms }; // NaN: one it has no place for
+  run();
+};
+
+return { show, run, spin };
 })();

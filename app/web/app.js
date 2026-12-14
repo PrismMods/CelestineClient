@@ -825,7 +825,7 @@ function playState() {
 
 function play() {
   if (playState().off) return;
-  drawIn();
+  effect === 'gems' ? leap() : drawIn();
   // Steam can have opened or closed since the last look.
   request('state').then((r) => {
     if (r.ok) gotState(r.data);
@@ -929,6 +929,25 @@ function drawIn() {
   }
 }
 
+// Play pressed with the crystals: Home's leaps and flares, then the Prism mods' beside it, pair by pair outward, and
+// each one drawn live turns once more as it goes.
+function leap() {
+  if (still()) return;
+  const wait = (out) => (out < 0 ? 0 : 140 + out * 80);
+  const jump = (el, height, delay) => el?.animate([
+    REST,
+    { transform: 'translateY(2px) scale(1.05, .95)', offset: 0.14 },
+    { transform: `translateY(${-height}px) scale(.97, 1.03)`, filter: 'brightness(1.45)', offset: 0.46 },
+    { transform: 'translateY(1px) scale(1.02, .98)', offset: 0.8 },
+    REST,
+  ], { duration: scaled(720), delay: scaled(delay), easing: 'ease-in-out' });
+  jump($('#home > picture'), 18, 0);
+  const gems = [...document.querySelectorAll('#light .gem, #home-marks .gem')];
+  for (const g of gems) jump(g.firstChild, g.dataset.out ? 12 : 6, wait(+(g.dataset.out ?? 4)));
+  const out = Object.fromEntries(gems.map((g) => [g.dataset.mod, +(g.dataset.out ?? 4)]));
+  Crystals.spin((mod) => scaled(wait(mod === 'celestine' ? -1 : out[mod])), scaled(900));
+}
+
 // A name shows while the pointer is on its mod's part (app.css).
 function showsName(hit, name, away) {
   hit.onpointerenter = () => slideName(name, away, true);
@@ -972,7 +991,9 @@ function drawGems(box, mods) {
   const crystals = mods.filter(hasCrystal), half = Math.ceil(crystals.length / 2);
   box.append(h('div', { class: 'gems' }, crystals.map((m, i) => {
     const out = i < half ? half - 1 - i : i - half; // 0: next to Home's
-    return gem(m, out * 70, `left:calc(50% + ${(i < half ? -1 : 1) * (126 + out * 84)}px)`);
+    const g = gem(m, out * 70, `left:calc(50% + ${(i < half ? -1 : 1) * (126 + out * 84)}px)`);
+    g.dataset.out = out; // where Play's leap reaches it
+    return g;
   })));
 }
 
