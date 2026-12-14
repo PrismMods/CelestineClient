@@ -42,8 +42,8 @@ void main() {
   ));
 
   test('Celestine: the version of its DLL', () {
-    put('celestine/Celestine.Core.dll', dll('0.1.0.0'));
-    expect(info(LoaderKind.celestine), (version: '0.1.0', copy: LoaderCopy.prism));
+    put('celestine/Celestine.Core.dll', dll('1.0.0.0'));
+    expect(info(LoaderKind.celestine), (version: '1.0.0.0', copy: LoaderCopy.prism));
   });
 
   test('MelonLoader: ours only while the DLL matches what the script noted', () {
@@ -141,7 +141,7 @@ void main() {
               'assets': [{'name': 'celestine-macos.zip', 'browser_download_url': 'https://github.com/c.zip'}],
             }), 200)
           : http.Response('{}', 404));
-      expect(await update(LoaderKind.celestine), '0.2.0');
+      expect(await update(LoaderKind.celestine), '0.2.0.0');
       put('celestine/Celestine.Core.dll', dll('0.3.0.0'));
       expect(await update(LoaderKind.celestine), null);
       put('celestine/Celestine.Core.dll', dll('0.1.0.0'));
@@ -173,7 +173,7 @@ void main() {
         Method.ml: '0.7.3',
         Method.native: '0.34.2',
         Method.rosetta: '0.34.2',
-        Method.celestine: '1.0.0',
+        Method.celestine: '1.0.0.0',
         Method.neoumm: '26.1.5',
       });
     });

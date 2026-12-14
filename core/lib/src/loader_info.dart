@@ -35,7 +35,7 @@ LoaderCopy offeredCopy(Method m) => switch (m) {
   switch (f.loader) {
     case LoaderKind.celestine:
       return (
-        version: dllVersion(at('celestine/Celestine.Core.dll')),
+        version: dllVersion(at('celestine/Celestine.Core.dll'), whole: true),
         copy: LoaderCopy.prism,
       );
     case LoaderKind.melonLoader:
@@ -102,7 +102,7 @@ Future<String?> loaderUpdate(GameFacts f) async {
 /// The version installing [m] would put on [f]'s game.
 Future<String?> newestLoader(Method m, GameFacts f) async => switch (m) {
   Method.neoumm => await NeoUmmLoader.latest(),
-  Method.celestine => _versionInZip(await CelestineLoader.download(f.os) ?? const [], 'Celestine.Core.dll'),
+  Method.celestine => _versionInZip(await CelestineLoader.download(f.os) ?? const [], 'Celestine.Core.dll', whole: true),
   // Both UMM scripts fetch adof.ai/umm.
   Method.native || Method.rosetta => _versionInZip(await ModDownloader.download('https://adof.ai/umm'), 'UnityModManager.dll'),
   Method.ml => await _scriptedMelon(f),
@@ -120,10 +120,10 @@ Future<String?> _scriptedMelon(GameFacts f) async {
   ).firstMatch(r.body)?[1];
 }
 
-String? _versionInZip(List<int> zip, String dll) {
+String? _versionInZip(List<int> zip, String dll, {bool whole = false}) {
   for (final f in zip.isEmpty ? const <ArchiveFile>[] : ZipDecoder().decodeBytes(zip)) {
     if (f.isFile && p.posix.basename(f.name.replaceAll(r'\', '/')) == dll) {
-      return _versionIn(f.content as List<int>);
+      return _versionIn(f.content as List<int>, whole: whole);
     }
   }
   return null;
@@ -142,17 +142,18 @@ final _fileVersion = RegExp(
   '${'FileVersion'.split('').map((c) => '$c\x00').join()}(?:\x00\x00)+((?:[0-9.]\x00)+)',
 );
 
-/// The file version of the DLL at [path], without a fourth number that is 0;
-/// null when it is missing or has none.
-String? dllVersion(String path) {
+/// The file version of the DLL at [path], without a fourth number that is 0
+/// unless [whole] (Celestine numbers in four parts); null when it is missing
+/// or has none.
+String? dllVersion(String path, {bool whole = false}) {
   try {
-    return _versionIn(File(path).readAsBytesSync());
+    return _versionIn(File(path).readAsBytesSync(), whole: whole);
   } on FileSystemException {
     return null;
   }
 }
 
-String? _versionIn(List<int> dll) => _fileVersion
-    .firstMatch(latin1.decode(dll))?[1]!
-    .replaceAll('\x00', '')
-    .replaceFirstMapped(RegExp(r'^(\d+\.\d+\.\d+)\.0$'), (m) => m[1]!);
+String? _versionIn(List<int> dll, {bool whole = false}) {
+  final v = _fileVersion.firstMatch(latin1.decode(dll))?[1]!.replaceAll('\x00', '');
+  return whole ? v : v?.replaceFirstMapped(RegExp(r'^(\d+\.\d+\.\d+)\.0$'), (m) => m[1]!);
+}
