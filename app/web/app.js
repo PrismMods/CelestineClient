@@ -825,7 +825,7 @@ function playState() {
 
 function play() {
   if (playState().off) return;
-  effect === 'gems' ? leap() : drawIn();
+  effect === 'gems' ? spinCrystals() : drawIn();
   // Steam can have opened or closed since the last look.
   request('state').then((r) => {
     if (r.ok) gotState(r.data);
@@ -908,9 +908,7 @@ function drawLight() {
     light.parts = [];
     box.replaceChildren();
     if (mods.length) effect === 'rays' ? castLight(box, mods, w, x, y) : effect === 'gems' ? drawGems(box, mods) : drawLine(box, mods);
-    // Still while the game is open, which needs the graphics card more.
-    Crystals.show(live ? [['celestine', img, 144], ...mods.filter(hasCrystal).map((m) => [m.prism, $(`.gems [data-mod=${m.prism}] picture`), 80])] : [],
-      () => S.tab === 'home' && !S.state?.gameRunning);
+    Crystals.show(live ? crystalParts() : [], crystalsMay);
   }
   if (live) Crystals.run();
   if (box.firstChild?.className === 'gems') box.firstChild.style.top = `${img.offsetTop + img.offsetHeight}px`; // on its ground
@@ -929,23 +927,19 @@ function drawIn() {
   }
 }
 
-// Play pressed with the crystals: Home's leaps and flares, then the Prism mods' beside it, pair by pair outward, and
-// each one drawn live turns once more as it goes.
-function leap() {
+// Home's crystal and the Prism mods' beside it, as Crystals.show takes them; they move only on Home while the game is
+// closed, which needs the graphics card more.
+function crystalParts() {
+  return [['celestine', $('#home > picture'), 144],
+    ...[...document.querySelectorAll('#light .gems .gem')].map((g) => [g.dataset.mod, g.querySelector('picture'), 80])];
+}
+function crystalsMay() { return S.tab === 'home' && !S.state?.gameRunning; }
+
+// Play pressed with the crystals: Home's turns once, then the Prism mods' beside it, pair by pair outward.
+function spinCrystals() {
   if (still()) return;
-  const wait = (out) => (out < 0 ? 0 : 140 + out * 80);
-  const jump = (el, height, delay) => el?.animate([
-    REST,
-    { transform: 'translateY(2px) scale(1.05, .95)', offset: 0.14 },
-    { transform: `translateY(${-height}px) scale(.97, 1.03)`, filter: 'brightness(1.45)', offset: 0.46 },
-    { transform: 'translateY(1px) scale(1.02, .98)', offset: 0.8 },
-    REST,
-  ], { duration: scaled(720), delay: scaled(delay), easing: 'ease-in-out' });
-  jump($('#home > picture'), 18, 0);
-  const gems = [...document.querySelectorAll('#light .gem, #home-marks .gem')];
-  for (const g of gems) jump(g.firstChild, g.dataset.out ? 12 : 6, wait(+(g.dataset.out ?? 4)));
-  const out = Object.fromEntries(gems.map((g) => [g.dataset.mod, +(g.dataset.out ?? 4)]));
-  Crystals.spin((mod) => scaled(wait(mod === 'celestine' ? -1 : out[mod])), scaled(900));
+  const out = (mod) => +$(`#light .gem[data-mod=${mod}]`).dataset.out;
+  Crystals.spin(crystalParts(), crystalsMay, (mod) => scaled(mod === 'celestine' ? 0 : 140 + out(mod) * 80), scaled(900));
 }
 
 // A name shows while the pointer is on its mod's part (app.css).
@@ -992,7 +986,7 @@ function drawGems(box, mods) {
   box.append(h('div', { class: 'gems' }, crystals.map((m, i) => {
     const out = i < half ? half - 1 - i : i - half; // 0: next to Home's
     const g = gem(m, out * 70, `left:calc(50% + ${(i < half ? -1 : 1) * (126 + out * 84)}px)`);
-    g.dataset.out = out; // where Play's leap reaches it
+    g.dataset.out = out; // when Play's turn reaches it
     return g;
   })));
 }

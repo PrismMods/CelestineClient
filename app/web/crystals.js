@@ -513,30 +513,39 @@ const LOOKS = {
 };
 const onLight = matchMedia('(prefers-color-scheme: light)');
 const made = {}; // kept: a browser has only a few WebGL drawings at once
-let shown = [], moves, raf = 0, last = 0, clock = 0;
+let shown = [], moves, raf = 0, last = 0, clock = 0, floats = true;
+
+// [it], the [i]th shown, at [now].
+const frame = (it, i, now) => {
+  const { el, draw, look } = it;
+  const [colour, behind] = look[onLight.matches ? 1 : 0];
+  if (it.behind !== behind) el.style.filter = `drop-shadow(0 0 0 ${it.behind = behind})`;
+  // Each in its own time.
+  el.style.transform = floats ? `translateY(${-3 - 3 * Math.cos(clock * 0.0007 + i * 1.9)}px)` : '';
+  // Play's turn: one more, its own way, easing out; a whole turn ends where it began.
+  let extra = 0;
+  if (it.spin) {
+    const p = (now - it.spin.at) / it.spin.ms;
+    if (p >= 1) it.spin = null;
+    else if (p > 0) extra = Math.sign(look[5]) * 2 * Math.PI * (1 - (1 - p) ** 3);
+  }
+  draw(look[2] + (floats ? clock * 0.002 * Math.PI / look[5] : 0) + extra, colour);
+};
 
 const tick = (now) => {
   raf = 0;
-  if (!moves()) return;
+  // Still ones stand in for their pictures only while they turn.
+  if (!moves()) { if (!floats) shown.forEach(hide); return; }
   raf = requestAnimationFrame(tick);
   if (now - last < 30) return; // 30 a second are smooth at this speed, at half the work
-  clock += Math.min(now - last, 50); // on from where it stopped
+  if (floats) clock += Math.min(now - last, 50); // on from where it stopped
   last = now;
-  shown.forEach((it, i) => {
-    const { el, draw, look } = it;
-    const [colour, behind] = look[onLight.matches ? 1 : 0];
-    if (it.behind !== behind) el.style.filter = `drop-shadow(0 0 0 ${it.behind = behind})`;
-    // Each in its own time.
-    el.style.transform = `translateY(${-3 - 3 * Math.cos(clock * 0.0007 + i * 1.9)}px)`;
-    // One more turn, its own way, easing out: a whole turn ends where it would have been.
-    let extra = 0;
-    if (it.spin) {
-      const p = (now - it.spin.at) / it.spin.ms;
-      if (p >= 1) it.spin = null;
-      else if (p > 0) extra = Math.sign(look[5]) * 2 * Math.PI * (1 - (1 - p) ** 3);
-    }
-    draw(look[2] + clock * 0.002 * Math.PI / look[5] + extra, colour);
-  });
+  shown.forEach((it, i) => frame(it, i, now));
+  if (!floats && shown.every((it) => !it.spin)) {
+    shown.forEach(hide);
+    cancelAnimationFrame(raf);
+    raf = 0;
+  }
 };
 const run = () => { if (!raf && shown.length) raf = requestAnimationFrame(tick); };
 
@@ -551,10 +560,11 @@ const hide = (it) => {
   shown = shown.filter((x) => x !== it);
 };
 
-// Puts each [mod, its picture, the picture's height] in motion for as long as [may] says so; where WebGL doesn't work,
-// the pictures stay.
-const show = (list, may) => {
+// Puts each [mod, its picture, the picture's height] in motion for as long as [may] says so, floating and turning
+// unless [float] is false; where WebGL doesn't work, the pictures stay.
+const show = (list, may, float = true) => {
   moves = may;
+  floats = float;
   shown.forEach(hide);
   for (const [mod, picture, height] of list) {
     const it = made[mod] ??= make(mod);
@@ -568,10 +578,15 @@ const show = (list, may) => {
   run();
 };
 
-// Each shown one turns once more over [ms], [delay](its mod) ms from now.
-const spin = (delay, ms) => {
+// Each of [list], as show takes it, turns once over [ms], [delay](its mod) ms from now. Where they don't float, they
+// stand in for their pictures that long.
+const spin = (list, may, delay, ms) => {
+  if (!shown.length) show(list, may, false);
   const now = performance.now();
-  for (const it of shown) it.spin = { at: now + (delay(it.mod) || 0), ms }; // NaN: one it has no place for
+  shown.forEach((it, i) => {
+    it.spin = { at: now + (delay(it.mod) || 0), ms };
+    frame(it, i, now); // drawn before its picture's first frame without it
+  });
   run();
 };
 
