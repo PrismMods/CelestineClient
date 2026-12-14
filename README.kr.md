@@ -7,6 +7,9 @@ Celestine Client는 [A Dance of Fire and Ice](https://store.steampowered.com/app
 macOS에서 게임 v3.x 이상의 기본 로더는 Celestine입니다. Linux는 아직 지원하지 않으므로 MelonLoader가 기본 로더입니다.
 
 > [!Note]
+> Windows 지원은 현재 개발 중이며, 아직 Windows용 빌드는 제공되지 않습니다.
+
+> [!Note]
 > JipperResourcePack, PACL, BetterCalibration 등 JALib을 사용하는 모드는 macOS(Apple Silicon 포함)의 Celestine과 MelonLoader에서 지원됩니다.
 
 ## 기능

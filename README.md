@@ -7,6 +7,9 @@ Celestine Client is a small mod manager for [A Dance of Fire and Ice](https://st
 On macOS, Celestine is the default loader for game v3.x and later. It is not available for Linux yet, where the default is MelonLoader.
 
 > [!Note]
+> Windows support is in progress. No Windows build is available yet.
+
+> [!Note]
 > Mods that depend on JALib, such as JipperResourcePack, PACL and BetterCalibration, work with Celestine and MelonLoader on macOS, including Apple Silicon.
 
 ## Features
