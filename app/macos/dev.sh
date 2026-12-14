@@ -86,6 +86,8 @@ cmd_deploy() {
         rm -rf "$inst"
     fi
     ditto "$app" "$inst"
+    # A bundle deleted and copied anew is unknown to Launchpad until LaunchServices registers it again.
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$inst"
     local rev; rev=$(git -C "$root" rev-parse --short HEAD); git -C "$root" diff --quiet HEAD || rev="$rev+changes"
     echo "installed test build $rev at $inst"
     open "$inst"
