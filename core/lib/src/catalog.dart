@@ -25,7 +25,10 @@ class CatalogEntry {
   /// TUF's listing of it. Its data is the entry's only when [tufOnly].
   final TufMod? tuf;
 
-  CatalogEntry({required this.ours, required this.theirs, this.tuf})
+  /// Downloads of every release file of its GitHub repo, when it has one; the sites count only their own.
+  final int? github;
+
+  CatalogEntry({required this.ours, required this.theirs, this.tuf, this.github})
       : slug = (ours?.slug ?? theirs?.slug ?? tuf!.slug).toLowerCase(),
         name = ours?.id ?? theirs?.name ?? tuf!.name,
         summary = (theirs?.summary ?? '').isNotEmpty
@@ -53,10 +56,9 @@ class CatalogEntry {
   List<String> get dependencies => theirs?.dependencies ?? const [];
   String? get version => theirs?.version ?? ours?.version ?? tufOnly?.version;
 
-  // Card details from modlist.org or TUF, also for a mods.json mod TUF lists. Downloads are GitHub's when mods.json
-  // has the repo: the sites count only their own.
+  // Card details from modlist.org or TUF, also for a mods.json mod TUF lists.
   String? get author => theirs?.author ?? tuf?.author;
-  int? get downloads => ours?.downloads ?? theirs?.downloads ?? tuf?.downloads;
+  int? get downloads => github ?? theirs?.downloads ?? tuf?.downloads;
 
   /// When its latest version came out, ISO 8601; null when no site says.
   String? get updated => theirs?.updated ?? tuf?.updated;
@@ -69,8 +71,11 @@ class CatalogEntry {
   String? get logo => theirs?.logo;
 
   /// The whole description, modlist.org's else TUF's, as plain text; '' when neither has one.
-  String get description => plain([theirs?.description, tuf?.description].nonNulls
-      .firstWhere((d) => d.trim().isNotEmpty, orElse: () => ''));
+  String get description => plain(markdown);
+
+  /// The same as its sites write it, Markdown; the page renders it as text nodes, never as HTML.
+  String get markdown => [theirs?.description, tuf?.description].nonNulls
+      .firstWhere((d) => d.trim().isNotEmpty, orElse: () => '');
 
   /// [md] without Markdown's marks or HTML tags: links as their text, no pictures (nor the links around badges), its
   /// lines and paragraphs kept. The page shows it as text, never as HTML.
@@ -122,9 +127,9 @@ class Catalog {
 
   /// A [tuf] mod the other two list, matched by slug or name, is recorded on
   /// their entry; one they don't becomes its own. TUF's deprecated mods are
-  /// dropped.
+  /// dropped. [github] is GitHub's download count by slug.
   static Catalog merge(List<Mod> ours, List<ModlistMod> theirs,
-      [List<String> warnings = const [], List<TufMod> tuf = const []]) {
+      [List<String> warnings = const [], List<TufMod> tuf = const [], Map<String, int> github = const {}]) {
     final bySlug = {
       for (final t in theirs)
         if (!compatPlugins.contains(t.slug.toLowerCase())) t.slug.toLowerCase(): t
@@ -151,7 +156,10 @@ class Catalog {
       }
     }
     entries.sort((a, b) => a.slug.compareTo(b.slug));
-    return Catalog(entries, warnings);
+    return Catalog([
+      for (final e in entries)
+        if (github[e.slug] case final n?) CatalogEntry(ours: e.ours, theirs: e.theirs, tuf: e.tuf, github: n) else e
+    ], warnings);
   }
 
   /// Fetches all three sources at once; one failing becomes a warning.
@@ -169,14 +177,14 @@ class Catalog {
       attempt(ModlistClient.fetchAll(), 'modlist.org'),
       attempt(TufClient.fetchAll(), 'tuforums.com'),
     ]);
-    final (mine, mineErr) = results[0] as (List<Mod>?, String?);
+    final (mine, mineErr) = results[0] as (({List<Mod> mods, Map<String, int> downloads})?, String?);
     final (their, theirErr) = results[1] as (List<ModlistMod>?, String?);
     final (tuf, tufErr) = results[2] as (List<TufMod>?, String?);
     if (mine == null && their == null && tuf == null) {
       throw ModRegistryException('$mineErr\n$theirErr\n$tufErr');
     }
-    return merge(mine ?? const [], their ?? const [],
-        [?theirErr, ?mineErr, ?tufErr], tuf ?? const []);
+    return merge(mine?.mods ?? const [], their ?? const [],
+        [?theirErr, ?mineErr, ?tufErr], tuf ?? const [], mine?.downloads ?? const {});
   }
 
   CatalogEntry? find(String slug) {

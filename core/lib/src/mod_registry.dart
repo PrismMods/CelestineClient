@@ -20,7 +20,6 @@ class Mod {
   final String? asset; // pattern (Python's) for the release file `url` is
   final String? repoMelon; // same for `urlMelon` (falls back to repo)
   final String? assetMelon;
-  final int? downloads; // of every release file on GitHub, which the bot counts
 
   const Mod({
     required this.id,
@@ -39,7 +38,6 @@ class Mod {
     this.asset,
     this.repoMelon,
     this.assetMelon,
-    this.downloads,
   });
 
   factory Mod.fromJson(Map<String, dynamic> j) => Mod(
@@ -59,7 +57,6 @@ class Mod {
         asset: j['asset'] as String?,
         repoMelon: j['repoMelon'] as String?,
         assetMelon: j['assetMelon'] as String?,
-        downloads: (j['downloads'] as num?)?.toInt(),
       );
 
   String resolvedUrl({required bool isGameV2, required bool isMelonLoader}) {
@@ -103,9 +100,9 @@ class ModRegistry {
   static const registryUrl =
       'https://raw.githubusercontent.com/$repoSlug/$contentBranch/mods.json';
 
-  /// Fetches the mod list from the repo. Throws on any network/decode failure
-  /// so the caller can surface the error rather than masking it.
-  static Future<List<Mod>> fetch() async {
+  /// Fetches the mod list from the repo, with the GitHub download counts the bot keeps for every catalog mod that has a
+  /// repo, by slug. Throws on any network/decode failure so the caller can surface the error rather than masking it.
+  static Future<({List<Mod> mods, Map<String, int> downloads})> fetch() async {
     final resp = await httpClient
         .get(Uri.parse(registryUrl))
         .timeout(const Duration(seconds: 8));
@@ -117,6 +114,14 @@ class ModRegistry {
         .map((e) => Mod.fromJson(e as Map<String, dynamic>))
         .toList();
     if (list.isEmpty) throw ModRegistryException('The mod list was empty.');
-    return list;
+    final counts = decoded['downloads'];
+    return (
+      mods: list,
+      downloads: {
+        if (counts is Map)
+          for (final c in counts.entries)
+            if (c.value is int) (c.key as String).toLowerCase(): c.value as int,
+      },
+    );
   }
 }

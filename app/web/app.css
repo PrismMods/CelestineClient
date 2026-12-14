@@ -258,6 +258,35 @@ ol.steps li + li { margin-top: 3px; }
 
 /* A mod's card: a dialog in the middle of the window, opened from its row or its Install. */
 .dialog.card { width: min(480px, calc(100% - 36px)); }
+/* With a description or notes: two columns, what the mod is on the left, the text on the right, buttons below. */
+.dialog.card.wide {
+  width: min(880px, calc(100% - 36px));
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: 1fr auto; gap: 14px 20px;
+}
+.card.wide > * + * { margin-top: 0; }
+.card.wide > .row.end { grid-column: 1 / -1; }
+.card .main > * + * { margin-top: 8px; }
+.card .side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.card .side .tabs { display: flex; gap: 6px; }
+.card .side .md { flex: 1 1 0; height: auto; min-height: 300px; white-space: normal; }
+.card .side .ph { opacity: .4; }
+@media (max-width: 720px) {
+  .dialog.card.wide { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .card .side .md { min-height: 200px; }
+}
+/* Markdown from the sites, as text: spacing like the page's own. */
+.md { white-space: normal; line-height: 1.5; }
+.md > * { margin: 0; }
+.md > * + * { margin-top: 8px; }
+.md .md-h { font-weight: 600; }
+.md .md-h.big { font-size: 1.08em; }
+.md ul, .md ol { padding-left: 20px; }
+.md li.sub { margin-left: 16px; }
+.md blockquote { padding-left: 10px; border-left: 2px solid var(--line); color: var(--dim); }
+.md pre { white-space: pre-wrap; font-size: 12px; padding: 6px 8px; background: var(--inset); border-radius: var(--r); }
+.md code { font-size: .92em; padding: 0 3px; background: var(--inset); border-radius: 3px; }
+.md hr { border: 0; border-top: 1px solid var(--line); }
+.md a { color: var(--acc); }
 /* The whole description, in a box of its own height: a long one scrolls in it, and the card stays put. */
 .card .desc { height: 160px; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-box); white-space: pre-wrap; overflow-wrap: anywhere; }
 .card > * + * { margin-top: 8px; }
@@ -367,7 +396,6 @@ details pre {
 button.dot { padding: 0; background: none; cursor: pointer; }
 button.dot.on { background: var(--acc-fill); }
 .sortdir { min-width: 28px; }
-.card .notes { height: 120px; }
 /* A card's release pickers: as wide as what they say, and a placeholder while they load. */
 .releases > * + * { margin-top: 8px; }
 .releases .row { flex-wrap: wrap; gap: 8px 10px; }

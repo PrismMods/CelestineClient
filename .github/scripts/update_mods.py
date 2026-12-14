@@ -61,6 +61,9 @@ def validate(data):
     if not isinstance(data, dict) or not isinstance(data.get("mods"), list):
         return ['top level must be {"mods": [...]}']
     errors, seen, seen_slugs = [], set(), set()
+    counts = data.get("downloads", {})
+    if not (isinstance(counts, dict) and all(isinstance(v, int) and not isinstance(v, bool) for v in counts.values())):
+        errors.append('downloads must be {"<slug>": <count>}')
     for i, m in enumerate(data["mods"]):
         where = f"mods[{i}]"
         if not isinstance(m, dict):
@@ -87,9 +90,6 @@ def validate(data):
                 errors.append(f"{where}: {key} must be a string")
             elif key in BOOL_FIELDS and not isinstance(value, bool):
                 errors.append(f"{where}: {key} must be true/false")
-            elif key == "downloads":
-                if not (isinstance(value, int) and not isinstance(value, bool) and value >= 0):
-                    errors.append(f"{where}: downloads must be a whole number")
             elif key == "game":
                 if not (isinstance(value, dict) and set(value) == {"recommended"} and isinstance(value["recommended"], str)):
                     errors.append(f'{where}: game must be {{"recommended": "<build id>"}}')
@@ -180,13 +180,6 @@ def update(data, fetch=fetch_releases, check=probe):
             m[url_key], m[ver_key] = url, version
             changed = True
 
-    # Downloads of every release file on GitHub: TUF and modlist.org count only their own.
-    for m in data["mods"]:
-        if m.get("repo") in cache:
-            n = sum(a.get("download_count", 0) for r in cache[m["repo"]] for a in r.get("assets", []))
-            if n and m.get("downloads") != n:
-                m["downloads"], changed = n, True
-
     for m in data["mods"]:
         for key in LINK_FIELDS:
             if m.get(key) and (err := check_once(m[key])):
@@ -217,10 +210,11 @@ def site_mods(listed, game, get=get_json):
     # The plugins that load UMM mods; the client hides them too.
     taken |= {"ummcompat", "ummcompatrevival"}
 
-    def add(slug, name, downloads, links):
+    def add(slug, name, downloads, links, *pages):
         names = {slug.lower(), name.lower()}
+        repo = next(filter(None, map(github_repo, pages)), None)
         if SLUG.fullmatch(slug) and not names & taken:
-            found.append((downloads or 0, dict(links, id=slug, slug=slug)))
+            found.append((downloads or 0, dict(links, id=slug, slug=slug, **({"repo": repo} if repo else {}))))
         taken.update(names)
 
     try:
@@ -240,7 +234,7 @@ def site_mods(listed, game, get=get_json):
                     melon = loader == "melonloader"
                     links["urlMelon" if melon else "url"] = url
                     links["versionMelon" if melon else "version"] = latest.get("version")
-                add(m["slug"], m["name"], m.get("downloads"), links)
+                add(m["slug"], m["name"], m.get("downloads"), links, m.get("sourceUrl"))
     except (OSError, ValueError, KeyError, TypeError) as e:
         notes.append(f"couldn't list modlist.org: {e}")
     try:
@@ -251,10 +245,37 @@ def site_mods(listed, game, get=get_json):
             for m in body["mods"]:
                 if m.get("deprecatedAfter") is None:
                     add(m["slug"], m["name"], m.get("downloadCount"),
-                        {"url": m.get("downloadUrl"), "version": m.get("version")})
+                        {"url": m.get("downloadUrl"), "version": m.get("version")}, m.get("downloadUrl"), m.get("projectUrl"))
     except (OSError, ValueError, KeyError, TypeError) as e:
         notes.append(f"couldn't list tuforums.com: {e}")
     return [m for _, m in sorted(found, key=lambda x: -x[0])], notes
+
+
+GITHUB = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:[/?#]|$)")
+
+
+def github_repo(url):
+    """`owner/name` of a GitHub link, else None."""
+    m = GITHUB.match(url or "")
+    return f"{m[1]}/{m[2]}" if m else None
+
+
+def github_downloads(mods, fetch=fetch_releases):
+    """Each mod's downloads of every release file on GitHub, by slug: mods.json's by its repo, a site's by the GitHub
+    link it gives. TUF and modlist.org count only their own, so the client prefers these."""
+    counts, by_repo = {}, {}
+    for m in mods:
+        repo = m.get("repo")
+        if not repo:
+            continue
+        if repo not in by_repo:
+            try:
+                by_repo[repo] = sum(a.get("download_count", 0) for r in fetch(repo) for a in r.get("assets", []))
+            except Exception:
+                by_repo[repo] = 0  # gone or private: the site's count stands
+        if by_repo[repo]:
+            counts[m["slug"].lower()] = by_repo[repo]
+    return dict(sorted(counts.items()))
 
 
 def pick_zip(names, major):
@@ -520,6 +541,11 @@ def main(argv):
         return 2
 
     changed, problems = update(data)
+    sites, notes = site_mods(data["mods"], "")
+    counts = github_downloads(data["mods"] + sites)
+    if counts and counts != data.get("downloads"):
+        data["downloads"], changed = counts, True
+    problems += notes
     if changed:
         with open(MODS_JSON, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
@@ -564,6 +590,17 @@ def selftest():
         raise OSError("no dotnet")
     assert compat_problems({}, broken) == ["game builds: check failed: no dotnet"]
     assert compat_problems({}, lambda data: ["x"]) == ["x"]
+
+    # GitHub downloads: every release file, once per repo, by slug; a link names the repo.
+    assert github_repo("https://github.com/o/r/releases/download/v1/R.zip") == "o/r"
+    assert github_repo("https://github.com/o/r.git") == "o/r" and github_repo("https://git.x/o/r") is None
+    gh = [{"assets": [{"download_count": 5}, {"download_count": 2}]}, {"assets": [{"download_count": 7}]}]
+    asked = []
+    fetch = lambda repo: asked.append(repo) or (gh if repo == "o/r" else [])
+    assert github_downloads([{"slug": "A", "repo": "o/r"}, {"slug": "b", "repo": "o/r"}, {"slug": "c"},
+                             {"slug": "d", "repo": "o/none"}], fetch) == {"a": 14, "b": 14}
+    assert asked == ["o/r", "o/none"]
+    assert validate({"mods": [], "downloads": {"a": "x"}}) and not validate({"mods": [], "downloads": {"a": 1}})
 
     rel = lambda tag, names, pre=False: {
         "tag_name": tag, "prerelease": pre, "draft": False,

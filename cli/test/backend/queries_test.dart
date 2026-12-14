@@ -147,8 +147,8 @@ void main() {
       args: {'slug': 'gh'},
     );
     expect(r['data'], [
-      // Release notes as plain text, without Markdown's marks.
-      {'tag': 'v2.0', 'version': '2.0', 'beta': false, 'notes': 'Fixes\n- Faster start'},
+      // Release notes as Markdown, which the page renders.
+      {'tag': 'v2.0', 'version': '2.0', 'beta': false, 'notes': '## Fixes\n- **Faster** start'},
       {'tag': 'v1.0', 'version': '1.0', 'beta': true, 'notes': ''},
     ]);
     expect((await ask('versions', args: {'slug': 'nope'}))['data'], isEmpty);

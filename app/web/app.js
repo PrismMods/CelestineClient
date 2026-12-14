@@ -1262,6 +1262,7 @@ function toggleCard(slug) {
 function openCard(slug) {
   S.card = slug;
   S.pick = { version: null, branch: null, notes: 'version' };
+  S.panel = 'about'; // on Browse, what a mod is comes first
   wantReleases(slug);
   render();
 }
@@ -1274,22 +1275,17 @@ function closeCard() {
 // Catalog links are untrusted: only https ones become links.
 const extLink = (url, text) => /^https:\/\//i.test(url ?? '') && h('a', { class: 'btn small', href: url }, text);
 
-// TUF's summary is its description's first line: the card shows it once.
-const firstLine = (d) => d.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+// TUF's summary is its description's first line, Markdown aside: the card shows it once.
+const firstLine = (d) => d.split('\n').map((l) => l.replace(/[*_#>`]|-# |<[^>]*>/g, '').trim()).find(Boolean) ?? '';
 
 const kv = (k, v) => v && [h('span', { class: 'dim' }, k), h('span', {}, v)];
 
-// What the catalog says of [e]: summary, description, details, advice and links.
-function about(e, fold = false) {
+// What the catalog says of [e] besides its description: summary, details, advice and links.
+function about(e) {
   const links = [extLink(e.project, t('projectPage')), extLink(e.tufPage, t('tufPage'))].filter(Boolean);
   const summary = e.summary && !firstLine(e.description ?? '').startsWith(e.summary.replace(/\.\.\.$/, '')) && e.summary;
   return [
     summary && h('div', {}, summary),
-    e.description && e.description !== e.summary && (fold
-      // Folded on an installed mod's card, where its releases matter more.
-      ? h('details', { class: 'section', open: S.aboutOpen, ontoggle: (ev) => { S.aboutOpen = ev.target.open; } },
-        h('summary', { class: 'dim' }, t('cardDescription')), h('div', { class: 'desc', tabindex: '0' }, e.description))
-      : h('div', { class: 'desc', tabindex: '0' }, e.description)),
     h('div', { class: 'kv' },
       kv(t('cardAuthor'), e.author),
       kv(t('cardDownloads'), e.downloads?.toLocaleString(lang)),
@@ -1302,14 +1298,42 @@ function about(e, fold = false) {
   ];
 }
 
-const cardBox = (name, ...children) =>
-  h('div', { class: 'dialog card', role: 'dialog', 'aria-modal': 'true', 'aria-label': name, tabindex: '-1' }, children);
+// A mod's card: what it is on the left, its description or a release's notes on the right ([side]), buttons below.
+const cardBox = (name, main, side, buttons) =>
+  h('div', { class: side ? 'dialog card wide' : 'dialog card', role: 'dialog', 'aria-modal': 'true', 'aria-label': name, tabindex: '-1' },
+    h('div', { class: 'main' }, main), side, buttons);
+
+// The right of a card: [e]'s description or the notes of the release [k] has picked, as S.panel says, with a switch
+// between them when there are both. Null with neither.
+function sidePanel(e, k) {
+  const desc = e?.description?.trim() ? e.description : null;
+  const notes = !!k && (k.loading || k.vs.length > 0 || k.bs.length > 0);
+  if (!desc && !notes) return null;
+  const which = !notes ? 'about' : !desc ? 'notes' : S.panel;
+  const tab = (id, text) => h('button', {
+    class: which === id ? 'chip on' : 'chip', 'aria-pressed': String(which === id), onclick: () => { S.panel = id; render(); },
+  }, text);
+  const shown = which === 'notes' && k.shown;
+  return h('div', { class: 'side' },
+    desc && notes && h('div', { class: 'tabs' }, tab('about', t('cardDescription')), tab('notes', t('cardChangelog'))),
+    h('div', {
+      class: which === 'notes' && k.loading ? 'desc md ph' : 'desc md',
+      tabindex: '0',
+      'aria-label': which === 'about' ? t('cardDescription') : shown ? t('releaseNotes', { version: shown.version ?? shown.name }) : t('cardChangelog'),
+    },
+    which === 'about' ? markdown(desc)
+      : k.loading ? null
+        : [shown && h('div', { class: 'dim small' }, t('releaseNotes', { version: shown.version ?? shown.name })),
+          shown?.notes ? markdown(shown.notes) : dim(t('noNotes'))]));
+}
 
 function card(e) {
+  const k = installable(e) && picks(e.slug, { version: e.version, branch: '' });
   return cardBox(e.name,
-    h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version), checkMark(e.advice)),
-    about(e),
-    installable(e) && releases(e.slug, { version: e.version, branch: '' }),
+    [h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version), checkMark(e.advice)),
+      about(e),
+      k && pickers(k, { version: e.version, branch: '' })],
+    sidePanel(e, k),
     h('div', { class: 'row end' }, btn(t('close'), closeCard, '', true), slot(e.slug, cardAction(e))));
 }
 
@@ -1329,8 +1353,85 @@ function drawCard() {
   // The card opens at its height with empty pickers; what loads into them fades in.
   if (waiting && !m.querySelector('.releases.loading') && !still()) {
     fit(m.firstChild, from);
-    for (const el of m.querySelectorAll('.releases select, .releases .notes')) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: scaled(220), easing: OUT });
+    for (const el of m.querySelectorAll('.releases select, .side .md')) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: scaled(220), easing: OUT });
   }
+}
+
+// ---- Markdown ----
+
+// [text] as Markdown, built from text nodes: headings, paragraphs, lists, quotes, code, rules, emphasis and links
+// (https ones only). HTML tags are dropped and pictures left out; nothing a site wrote becomes HTML.
+function markdown(text) {
+  const lines = text.replace(/\r\n?/g, '\n').replace(/<\/?[a-zA-Z][^>\n]*>/g, (tag) => (/^<https?:/i.test(tag) ? tag : '')).split('\n');
+  const out = [];
+  let para = [];
+  let list = null;
+  const flush = () => {
+    if (para.length) out.push(h('p', {}, para.flatMap((l, i) => (i ? [h('br'), ...inline(l)] : inline(l)))));
+    para = [];
+    list = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    let m;
+    if ((m = line.match(/^\s*(```|~~~)/))) {
+      flush();
+      const code = [];
+      while (++i < lines.length && !lines[i].trim().startsWith(m[1])) code.push(lines[i]);
+      out.push(h('pre', {}, code.join('\n')));
+    } else if (!line.trim()) {
+      flush();
+    } else if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      flush();
+      out.push(h('hr'));
+    } else if ((m = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/))) {
+      flush();
+      out.push(h('div', { class: m[1].length <= 2 ? 'md-h big' : 'md-h' }, inline(m[2])));
+    } else if ((m = line.match(/^\s{0,3}-#\s+(.*)$/))) {
+      flush();
+      out.push(h('div', { class: 'dim small' }, inline(m[1])));
+    } else if ((m = line.match(/^\s{0,3}>\s?(.*)$/))) {
+      flush();
+      out.push(h('blockquote', {}, inline(m[1])));
+    } else if ((m = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/))) {
+      if (para.length) flush();
+      const ordered = /\d/.test(m[2]);
+      if (!list || list.ordered !== ordered) {
+        list = { ordered, el: h(ordered ? 'ol' : 'ul') };
+        out.push(list.el);
+      }
+      list.el.append(h('li', { class: m[1].length >= 2 ? 'sub' : null }, inline(m[3])));
+    } else {
+      if (list && /^\s{2,}\S/.test(line)) { list.el.lastChild.append(' ', ...inline(line.trim())); continue; }
+      list = null;
+      para.push(line.trim());
+    }
+  }
+  flush();
+  return out;
+}
+
+// One line's emphasis, code and links, as nodes.
+function inline(s) {
+  const out = [];
+  const re = /(`+)(.+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|!\[[^\]]*\]\([^)]*\)|\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|\[([^\]]+)\]<(https?:\/\/[^>\s]+)>\)?|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<>()]*[^\s<>().,!?:;'"])|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![\w])_([^_\s](?:[^_]*[^_\s])?)_(?![\w])/g;
+  const link = (url, text) => (/^https:\/\//i.test(url) ? h('a', { href: url }, text || url) : text || url);
+  let at = 0;
+  for (const m of s.matchAll(re)) {
+    if (m.index > at) out.push(s.slice(at, m.index));
+    at = m.index + m[0].length;
+    if (m[2] != null) out.push(h('code', {}, m[2]));
+    else if (m[3] != null || m[4] != null) out.push(h('b', {}, inline(m[3] ?? m[4])));
+    else if (m[5] != null) out.push(h('s', {}, inline(m[5])));
+    else if (m[7] != null) out.push(link(m[7], m[6] ? inline(m[6]) : null));
+    else if (m[9] != null) out.push(link(m[9], m[8]));
+    else if (m[10] != null) out.push(link(m[10]));
+    else if (m[11] != null) out.push(link(m[11]));
+    else if (m[12] != null || m[13] != null) out.push(h('i', {}, inline(m[12] ?? m[13])));
+    // A picture: left out.
+  }
+  if (at < s.length) out.push(s.slice(at));
+  return out;
 }
 
 // ---- Installed ----
@@ -1580,7 +1681,7 @@ function openMine(key) {
   if (!m) return;
   S.mine = key;
   S.pick = { version: null, branch: null, notes: 'version' };
-  S.aboutOpen = false;
+  S.panel = 'notes'; // on Installed, what changed matters more than what it is
   if (m.slug && !m.key) wantReleases(m.slug);
   render();
 }
@@ -1612,13 +1713,14 @@ function mineCard(m) {
       && btn(t('followBranch', { branch: k.branch || t('stable') }), () => runJob('modFollow', { slug: m.slug, branch: k.branch || null }, key), 'pri')
     : k.ver.version !== m.version
       && btn(t('installVersion', { version: k.ver.version }), () => runJob('modInstall', { slug: m.slug, version: k.ver.tag }, key), 'pri'));
+  // Not for a hand-copied second copy of a mod that is there already: picking swaps the other.
+  const k = !off && m.slug && (m.recorded || !S.installed.on.some((x) => x.recorded && x.slug === m.slug)) && picks(m.slug, have);
   return cardBox(m.name,
-    h('div', {}, h('b', {}, m.name), ' ', h('span', { class: 'dim' }, m.version), checkMark(m.advice), turningText(key)),
-    e ? about(e, true) : null,
-    !off && adviceWarns(m.advice) && h('div', { class: 'bad' }, adviceText(m.advice)),
-    // Not for a hand-copied second copy of a mod that is there already: picking swaps the other.
-    !off && m.slug && (m.recorded || !S.installed.on.some((x) => x.recorded && x.slug === m.slug))
-      && releases(m.slug, have, (k) => slot(key, apply(k))),
+    [h('div', {}, h('b', {}, m.name), ' ', h('span', { class: 'dim' }, m.version), checkMark(m.advice), turningText(key)),
+      e ? about(e) : null,
+      !off && adviceWarns(m.advice) && h('div', { class: 'bad' }, adviceText(m.advice)),
+      k && pickers(k, have, (x) => slot(key, apply(x)))],
+    sidePanel(e, k),
     h('div', { class: 'row end' },
       btn(t('close'), closeCard, '', true),
       slot(key,
@@ -1644,18 +1746,15 @@ function picks(slug, have) {
   return { loading: v === 'loading' || b === 'loading', vs, bs, tag, branch, ver, br, byBranch, shown: byBranch ? br : ver };
 }
 
-// [slug]'s releases from its GitHub repo and its modlist.org branches: picking one shows its notes. [button] makes what
-// goes beside the pickers for what is picked. While they load, empty pickers keep their place.
-function releases(slug, have, button) {
-  const k = picks(slug, have);
+// The pickers for the releases and branches in [k] (picks); [have] is what is installed. Picking one shows its notes
+// on the card's right, and [button] makes what goes beside them for it. While they load, an empty one keeps the place.
+function pickers(k, have, button) {
   if (k.loading) {
-    return h('div', { class: 'releases loading', 'aria-busy': 'true' },
-      // Not a select: the real one must be new, or it keeps the empty one's choice.
-      h('div', { class: 'row' }, h('span', { class: 'ph sel', 'aria-hidden': 'true' })),
-      h('div', { class: 'desc notes ph', 'aria-hidden': 'true' }));
+    // Not a select: the real one must be new, or it keeps the empty one's choice.
+    return h('div', { class: 'releases loading', 'aria-busy': 'true' }, h('div', { class: 'row' }, h('span', { class: 'ph sel', 'aria-hidden': 'true' })));
   }
   if (!k.vs.length && !k.bs.length) return null;
-  const pick = (what, value) => { S.pick[what] = value; S.pick.notes = what; render(); };
+  const pick = (what, value) => { S.pick[what] = value; S.pick.notes = what; S.panel = 'notes'; render(); };
   return h('div', { class: 'releases' },
     h('div', { class: 'row' },
       k.vs.length > 0 && h('select', { class: 'build', 'aria-label': t('changeVersion'), disabled: busy(), onchange: (ev) => pick('version', ev.target.value) },
@@ -1666,10 +1765,7 @@ function releases(slug, have, button) {
       },
       h('option', { value: '', selected: !k.branch }, t('stable')),
       k.bs.map((x) => h('option', { value: x.name, selected: x.name === k.branch }, x.version ? `${x.name} · ${x.version}` : x.name)))),
-      h('span', { class: 'grow' }),
-      button?.(k)),
-    k.shown && h('div', { class: 'desc notes', tabindex: '0', 'aria-label': t('releaseNotes', { version: k.shown.version ?? k.shown.name }) },
-      k.shown.notes || t('noNotes')));
+      button?.(k)));
 }
 
 // ---- Loader ----

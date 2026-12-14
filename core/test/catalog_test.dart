@@ -178,7 +178,7 @@ void main() {
     // TUF names who made a mod as its assignees, and mods.json's GitHub count beats a site's own.
     final made = TufMod.fromJson(tufJson('t')..['assignees'] = [{'name': 'CrackThrough'}, {'name': ' '}]);
     expect(made.author, 'CrackThrough');
-    final gh = Catalog.merge([const Mod(id: 'T', slug: 't', url: 'u', downloads: 900)], [], [], [made]).find('t')!;
+    final gh = Catalog.merge([const Mod(id: 'T', slug: 't', url: 'u')], [], [], [made], {'t': 900}).find('t')!;
     expect([gh.author, gh.downloads], ['CrackThrough', 900]);
     expect(q.tuf!.page, 'https://tuforums.com/mods/quartz');
     final x = c.find('x')!;
