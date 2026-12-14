@@ -1367,7 +1367,9 @@ function markdown(text) {
   let para = [];
   let list = null;
   const flush = () => {
-    if (para.length) out.push(h('p', {}, para.flatMap((l, i) => (i ? [h('br'), ...inline(l)] : inline(l)))));
+    // Lines of badges only stay one row, as on GitHub.
+    const badges = (l) => !l.replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, '').trim();
+    if (para.length) out.push(h('p', {}, para.flatMap((l, i) => (i ? [badges(l) && badges(para[i - 1]) ? ' ' : h('br'), ...inline(l)] : inline(l)))));
     para = [];
     list = null;
   };
@@ -1428,10 +1430,10 @@ function markdown(text) {
   return out;
 }
 
-// One line's emphasis, code and links, as nodes.
+// One line's emphasis, code and links, as nodes. A linked picture (a badge) is its link, named by the picture's text.
 function inline(s) {
   const out = [];
-  const re = /(`+)(.+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|!\[[^\]]*\]\([^)]*\)|\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|\[([^\]]+)\]<(https?:\/\/[^>\s]+)>\)?|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<>()]*[^\s<>().,!?:;'"])|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![\w])_([^_\s](?:[^_]*[^_\s])?)_(?![\w])/g;
+  const re = /(`+)(.+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\[!\[([^\]]*)\]\([^)]*\)\]\(\s*<?([^)\s>]+)>?\s*\)|!\[[^\]]*\]\([^)]*\)|\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|\[([^\]]+)\]<(https?:\/\/[^>\s]+)>\)?|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<>()]*[^\s<>().,!?:;'"])|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![\w])_([^_\s](?:[^_]*[^_\s])?)_(?![\w])/g;
   const link = (url, text) => (/^https:\/\//i.test(url) ? h('a', { href: url }, text || url) : text || url);
   let at = 0;
   for (const m of s.matchAll(re)) {
@@ -1440,11 +1442,12 @@ function inline(s) {
     if (m[2] != null) out.push(h('code', {}, m[2]));
     else if (m[3] != null || m[4] != null) out.push(h('b', {}, inline(m[3] ?? m[4])));
     else if (m[5] != null) out.push(h('s', {}, inline(m[5])));
-    else if (m[7] != null) out.push(link(m[7], m[6] ? inline(m[6]) : null));
-    else if (m[9] != null) out.push(link(m[9], m[8]));
-    else if (m[10] != null) out.push(link(m[10]));
-    else if (m[11] != null) out.push(link(m[11]));
-    else if (m[12] != null || m[13] != null) out.push(h('i', {}, inline(m[12] ?? m[13])));
+    else if (m[7] != null) out.push(/^https:\/\//i.test(m[7]) ? h('a', { href: m[7], class: 'badge' }, m[6] || m[7]) : m[6]);
+    else if (m[9] != null) out.push(link(m[9], m[8] ? inline(m[8]) : null));
+    else if (m[11] != null) out.push(link(m[11], m[10]));
+    else if (m[12] != null) out.push(link(m[12]));
+    else if (m[13] != null) out.push(link(m[13]));
+    else if (m[14] != null || m[15] != null) out.push(h('i', {}, inline(m[14] ?? m[15])));
     // A picture: left out.
   }
   if (at < s.length) out.push(s.slice(at));

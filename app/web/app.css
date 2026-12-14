@@ -300,6 +300,8 @@ ol.steps li + li { margin-top: 3px; }
 .md .callout.important { --callout: #a371f7; }
 .md .callout.warning { --callout: #d29922; }
 .md .callout.caution { --callout: var(--bad); }
+.md a.badge { display: inline-block; padding: 0 7px; border-radius: var(--r); background: var(--raised); color: var(--text); font-size: 12px; text-decoration: none; }
+.md a.badge:hover { background: var(--raised-hover); }
 .md table { border-collapse: collapse; margin: 6px 0; }
 .md th, .md td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
 .md th { background: var(--inset); font-weight: 600; }
