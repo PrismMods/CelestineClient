@@ -53,6 +53,7 @@
         <option value="updated" data-t="sortUpdated"></option>
         <option value="name" data-t="sortName"></option>
       </select>
+      <span id="browse-dir"></span>
     </div>
     <div id="chips" class="chips"></div>
     <div id="browse-list"></div>
@@ -83,6 +84,8 @@
       <span id="play-row" class="row"><select id="set-play" class="build"><option value="glint" data-t="onPlayGlint"></option><option value="both" data-t="onPlayBoth"></option><option value="turn" data-t="onPlayTurn"></option><option value="off" data-t="off"></option></select></span>
     </div>
     <div class="label" data-t="game"></div>
+    <label class="box row"><input id="set-focus" type="checkbox" role="switch">
+      <span><span data-t="focusGame"></span><span class="dim" data-t="focusGameHint"></span></span></label>
     <label class="box row"><input id="set-hide" type="checkbox" role="switch">
       <span><span data-t="hideClient"></span><span class="dim" data-t="hideClientHint"></span></span></label>
   </section>

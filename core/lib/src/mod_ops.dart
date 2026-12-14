@@ -93,7 +93,10 @@ class ModVersion {
   final String url;
   final bool beta;
 
-  const ModVersion(this.tag, this.version, this.url, {this.beta = false});
+  /// Its release notes, Markdown; '' when it has none.
+  final String notes;
+
+  const ModVersion(this.tag, this.version, this.url, {this.beta = false, this.notes = ''});
 }
 
 class UpgradeScan {
@@ -213,7 +216,7 @@ class ModOps {
                   .firstOrNull
               case final a?)
             ModVersion(r.tag, r.tag.replaceFirst(RegExp('^[vV]'), ''), a.value,
-                beta: r.prerelease),
+                beta: r.prerelease, notes: r.notes),
     ];
   }
 

@@ -168,9 +168,9 @@ void main() {
     final q = c.find('quartz')!;
     expect(q.sources, [Source.modsJson, Source.tuf]);
     expect(q.source, Source.modsJson);
-    // Its own data stays mods.json's.
+    // Its own data stays mods.json's; author and downloads, which mods.json lacks, come from TUF.
     expect([q.name, q.summary, q.author, q.downloads, q.version],
-        ['Quartz', '', null, null, null]);
+        ['Quartz', '', 'me', 7, null]);
     expect(q.tuf!.page, 'https://tuforums.com/mods/quartz');
     final x = c.find('x')!;
     expect(x.sources, [Source.modlist, Source.tuf]);

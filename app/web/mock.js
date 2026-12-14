@@ -185,8 +185,8 @@
 
   const branches = {
     adofaitweaks: [
-      { name: 'main', beta: false, version: '2.9.3' },
-      { name: 'beta', beta: true, version: '3.0.0-beta.2' },
+      { name: 'main', beta: false, version: '2.9.3', notes: 'Fixes the judgement colours after a restart.' },
+      { name: 'beta', beta: true, version: '3.0.0-beta.2', notes: 'New settings page.\nMay crash on game 3.3.' },
     ],
     keylimiter: [
       { name: 'main', beta: false, version: '1.0.0-beta.4' },
@@ -196,7 +196,8 @@
 
   // GitHub releases, newest first.
   const versions = {
-    quartz: [{ tag: 'v2.1.1', version: '2.1.1' }, { tag: 'v2.1.0', version: '2.1.0' }, { tag: 'v2.0.3', version: '2.0.3' }],
+    quartz: [{ tag: 'v2.1.1', version: '2.1.1', notes: 'Fixes\n- The menu keeps its place after a restart.' },
+      { tag: 'v2.1.0', version: '2.1.0', notes: 'New\n- Mods can be sorted.\n- Korean text is complete.' }, { tag: 'v2.0.3', version: '2.0.3', notes: '' }],
     sapphire: [{ tag: 'v1.0.0-a11', version: '1.0.0-a11', beta: true }, { tag: 'v1.0.0-a10', version: '1.0.0-a10', beta: true }],
     xperfect: [{ tag: '3.0.0', version: '3.0.0' }, { tag: '2.4.0', version: '2.4.0' }, { tag: '1.3.1', version: '1.3.1' }],
   };

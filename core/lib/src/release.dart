@@ -18,8 +18,11 @@ class GithubRelease {
   /// Marked as a pre-release on GitHub.
   final bool prerelease;
 
+  /// Its release notes, Markdown; '' when it has none.
+  final String notes;
+
   const GithubRelease(this.tag, this.assets,
-      {this.digests = const {}, this.prerelease = false});
+      {this.digests = const {}, this.prerelease = false, this.notes = ''});
 
   /// Throws on any network or decode failure.
   static Future<GithubRelease> latest([String slug = repo]) =>
@@ -85,7 +88,7 @@ class GithubRelease {
         for (final (_, u, d) in assets)
           if (d case final String d when d.startsWith('sha256:'))
             u: d.substring(7).toLowerCase(),
-      }, prerelease: j['prerelease'] == true);
+      }, prerelease: j['prerelease'] == true, notes: j['body'] is String ? j['body'] as String : '');
     }
     throw FormatException('Not a GitHub release', uri);
   }

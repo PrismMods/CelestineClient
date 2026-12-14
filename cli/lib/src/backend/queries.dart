@@ -486,11 +486,11 @@ final Map<String, Query> queries = {
     if (e == null) return const [];
     return [
       for (final v in await ModOps.versions(e, targetFor(await c.facts())))
-        {'tag': v.tag, 'version': v.version, 'beta': v.beta},
+        {'tag': v.tag, 'version': v.version, 'beta': v.beta, 'notes': CatalogEntry.plain(v.notes)},
     ];
   },
   'branches': (c, args) async => [
     for (final b in await ModlistClient.branches('${args['slug']}'))
-      {'name': b.name, 'beta': b.isBeta, 'version': b.version},
+      {'name': b.name, 'beta': b.isBeta, 'version': b.version, 'notes': CatalogEntry.plain(b.changelog)},
   ],
 };

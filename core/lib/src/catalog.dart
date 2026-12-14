@@ -53,9 +53,9 @@ class CatalogEntry {
   List<String> get dependencies => theirs?.dependencies ?? const [];
   String? get version => theirs?.version ?? ours?.version ?? tufOnly?.version;
 
-  // Card details from modlist.org or TUF; absent for mods.json-only entries.
-  String? get author => theirs?.author ?? tufOnly?.author;
-  int? get downloads => theirs?.downloads ?? tufOnly?.downloads;
+  // Card details from modlist.org or TUF, also for a mods.json mod TUF lists; absent for mods.json-only entries.
+  String? get author => theirs?.author ?? tuf?.author;
+  int? get downloads => theirs?.downloads ?? tuf?.downloads;
 
   /// When its latest version came out, ISO 8601; null when no site says.
   String? get updated => theirs?.updated ?? tuf?.updated;

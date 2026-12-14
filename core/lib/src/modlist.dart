@@ -151,13 +151,17 @@ class ModlistBranch {
   /// That version's files.
   final List<ModlistFile> files;
 
+  /// That version's changelog, Markdown; '' when it has none.
+  final String changelog;
+
   const ModlistBranch(
       {required this.id,
       required this.name,
       this.isDefault = false,
       this.isBeta = false,
       this.version,
-      this.files = const []});
+      this.files = const [],
+      this.changelog = ''});
 
   factory ModlistBranch.fromJson(Map<String, dynamic> j) => ModlistBranch(
         id: j['_id'] as String,
@@ -166,6 +170,7 @@ class ModlistBranch {
         isBeta: j['isBeta'] as bool? ?? false,
         version: (j['latestVersion'] as Map<String, dynamic>?)?['version'] as String?,
         files: ModlistFile.listOf(j['latestVersion'] as Map<String, dynamic>?),
+        changelog: (j['latestVersion'] as Map<String, dynamic>?)?['changelog'] as String? ?? '',
       );
 
   /// The branch [want] names (any case), or the beta one when [want] is

@@ -17,6 +17,7 @@ let effect = ['line', 'rays', 'off'].find((x) => x === saved('effect')) ?? 'gems
 let floating = saved('floating') === 'on'; // Home's crystals turn and float
 let onPlay = ['both', 'turn', 'off'].find((x) => x === saved('onPlay')) ?? 'glint'; // what the crystals do on Play
 let hideWhilePlaying = saved('hideWhilePlaying') === 'on';
+let focusOnOpen = saved('focusGame') === 'on'; // Play's game comes to the front
 const icon = ['light', 'dark', 'mono'].find((x) => x === saved('icon')) ?? 'blue';
 const theme = ['light', 'dark'].find((x) => x === saved('theme')) ?? 'system';
 
@@ -35,6 +36,17 @@ const INSTALLED_SORTS = {
 const savedSort = (key, sorts) => (Object.hasOwn(sorts, saved(key) ?? '') ? saved(key) : Object.keys(sorts)[0]);
 let browseSort = savedSort('browseSort', BROWSE_SORTS);
 let installedSort = savedSort('installedSort', INSTALLED_SORTS);
+// Each list can run the other way round; most downloads, newest, updates and on come first unless turned.
+let browseRev = saved('browseRev') === 'on';
+let installedRev = saved('installedRev') === 'on';
+const DESC_FIRST = new Set(['downloads', 'updated', 'updates', 'on']);
+const sorted = (sorts, by, rev) => (a, b) => (rev ? -1 : 1) * (sorts[by](a, b) || byName(a, b));
+// The button that turns a list: its arrow says which way it runs now.
+function sortDir(by, rev, onclick) {
+  const desc = DESC_FIRST.has(by) !== rev;
+  const name = t(desc ? 'sortDesc' : 'sortAsc');
+  return h('button', { class: 'btn small sortdir', 'aria-label': name, title: name, onclick }, desc ? '↓' : '↑');
+}
 
 const S = {
   tab: 'home',
@@ -197,10 +209,10 @@ function gotState(s) {
   }
 }
 
-// Play's game comes to the front: Steam's window can be there instead. One started elsewhere already has its place,
-// and hides this window only when nobody is using it.
+// Play's game comes to the front when Settings asks: Steam's window can be there instead. One started elsewhere already
+// has its place, and hides this window only when nobody is using it.
 function gameOpened() {
-  if (S.starting) shell('focusGame');
+  if (S.starting && focusOnOpen) shell('focusGame');
   if (hideWhilePlaying && (S.starting || !document.hasFocus())) shell('hide');
 }
 
@@ -286,9 +298,6 @@ function refresh() {
       S[key] = r.ok ? r.data : fallback;
       if (op === 'doctor') S.looked = true;
       if (op === 'installed') S.installedError = r.ok ? null : r.error;
-      if (op === 'installed' && r.ok) {
-        for (const m of r.data.on) if (m.slug && !(m.slug in S.versions)) loadVersions(m.slug);
-      }
       render();
     });
     if (op === 'installed') installed = got;
@@ -802,7 +811,7 @@ function startMenus() {
 function openTab(tab) {
   light.enter = tab === 'home' && S.tab !== tab;
   S.tab = tab;
-  S.card = null;
+  S.card = S.mine = null;
   S.picked = null;
   render();
 }
@@ -1124,7 +1133,8 @@ function drawBrowse() {
   const rows = shown
     .filter((e) => !S.category || e.categories.includes(S.category))
     .filter((e) => !q || [e.name, e.slug, e.author, e.summary].some((s) => s?.toLowerCase().includes(q)))
-    .sort((a, b) => BROWSE_SORTS[browseSort](a, b) || byName(a, b));
+    .sort(sorted(BROWSE_SORTS, browseSort, browseRev));
+  patch($('#browse-dir'), sortDir(browseSort, browseRev, () => { save('browseRev', (browseRev = !browseRev) ? 'on' : 'off'); render(); }));
 
   const inst = S.installed ?? { on: [], off: [] };
   const on = new Map(inst.on.filter((m) => m.slug).map((m) => [m.slug.toLowerCase(), m]));
@@ -1146,6 +1156,8 @@ const adviceText = (a) => a && ({
   unchecked: t('compatUnchecked'),
 }[a.kind]);
 const adviceWarns = (a) => ['switch', 'update', 'wait', 'misfit'].includes(a?.kind);
+// Checked against the installed game build and fits: a tick after the name and version. Unchecked says nothing.
+const checkMark = (a) => a?.kind === 'fits' && h('span', { class: 'check', role: 'img', 'aria-label': t('compatFits'), title: t('compatFits') });
 
 // Name, version and one line of details; the rest is on the mod's card,
 // which a click on the row (not its buttons), Enter or Space opens.
@@ -1155,7 +1167,6 @@ function browseRow(e, mine, isOff) {
     e.downloads != null && tn('downloads', e.downloads, { n: e.downloads.toLocaleString(lang) }),
     browseSort === 'updated' && Date.parse(e.updated) && ago(e.updated),
     e.needs.length > 0 && t('needs', { names: e.needs.join(', ') }),
-    e.advice?.kind === 'unchecked' && adviceText(e.advice),
   ].filter(Boolean).join(' · ');
   return h('div', {
     class: rowClass(e.slug),
@@ -1168,7 +1179,7 @@ function browseRow(e, mine, isOff) {
     },
   },
   h('div', { class: 'grow' },
-    h('div', { class: 'ell' }, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),
+    h('div', { class: 'ell' }, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version), checkMark(e.advice)),
     meta && dim(meta, 'ell small'),
     adviceWarns(e.advice) && h('div', { class: 'bad ell small' }, adviceText(e.advice))),
   slot(e.slug, browseAction(e, mine, isOff)));
@@ -1258,19 +1269,24 @@ function openCard(slug) {
 }
 
 function closeCard() {
-  S.card = null;
+  S.card = S.mine = null;
   render();
 }
 
 // Catalog links are untrusted: only https ones become links.
 const extLink = (url, text) => /^https:\/\//i.test(url ?? '') && h('a', { class: 'btn small', href: url }, text);
 
-function card(e) {
-  const kv = (k, v) => v && [h('span', { class: 'dim' }, k), h('span', {}, v)];
+// TUF's summary is its description's first line: the card shows it once.
+const firstLine = (d) => d.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+
+const kv = (k, v) => v && [h('span', { class: 'dim' }, k), h('span', {}, v)];
+
+// What the catalog says of [e]: summary, description, details, advice and links.
+function about(e) {
   const links = [extLink(e.project, t('projectPage')), extLink(e.tufPage, t('tufPage'))].filter(Boolean);
-  return h('div', { class: 'dialog card', role: 'dialog', 'aria-modal': 'true', 'aria-label': e.name, tabindex: '-1' },
-    h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),
-    e.summary && h('div', {}, e.summary),
+  const summary = e.summary && !firstLine(e.description ?? '').startsWith(e.summary.replace(/\.\.\.$/, '')) && e.summary;
+  return [
+    summary && h('div', {}, summary),
     e.description && e.description !== e.summary && h('div', { class: 'desc', tabindex: '0' }, e.description),
     h('div', { class: 'kv' },
       kv(t('cardAuthor'), e.author),
@@ -1278,9 +1294,19 @@ function card(e) {
       kv(t('cardCategories'), e.categories.map(catName).join(', ')),
       kv(t('cardNeeds'), e.needs.join(', ')),
       kv(t('cardSources'), e.sources.join(' · '))),
-    adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? 'bad' : e.advice.kind === 'unchecked' ? 'dim' : '' }, adviceText(e.advice)),
+    e.advice?.kind !== 'unchecked' && adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? 'bad' : '' }, adviceText(e.advice)),
     e.advice?.checked > 0 && dim(t('compatChecked', { checked: e.advice.checked, unchecked: e.advice.unchecked }), 'small'),
     links.length > 0 && h('div', { class: 'row' }, links),
+  ];
+}
+
+const cardBox = (name, ...children) =>
+  h('div', { class: 'dialog card', role: 'dialog', 'aria-modal': 'true', 'aria-label': name, tabindex: '-1' }, children);
+
+function card(e) {
+  return cardBox(e.name,
+    h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version), checkMark(e.advice)),
+    about(e),
     h('div', { class: 'row end' }, btn(t('close'), closeCard, '', true), slot(e.slug, cardAction(e))));
 }
 
@@ -1288,11 +1314,12 @@ function card(e) {
 function drawCard() {
   const m = $('#mod-card');
   const e = S.card && S.catalog?.entries.find((x) => x.slug === S.card);
-  const opening = !!e && (m.hidden || m.inert);
-  show(m, !!e);
-  if (!e) return;
+  const mine = S.mine && mineByKey(S.mine);
+  const opening = !!(e || mine) && (m.hidden || m.inert);
+  show(m, !!(e || mine));
+  if (!e && !mine) return;
   m.onclick = (ev) => { if (ev.target === m) closeCard(); };
-  patch(m, card(e)); // in place: a redraw keeps focus on Install or the picker
+  patch(m, e ? card(e) : mineCard(mine)); // in place: a redraw keeps focus on Install or the picker
   if (opening) m.firstChild.focus({ preventScroll: true });
 }
 
@@ -1315,29 +1342,31 @@ function loadProblems() {
 // An Installed row that is its mod's on/off switch, or while picking several
 // its checkbox: a click anywhere but on its buttons, links and card-opening
 // name, or Space/Enter on the row, flips it. The mark only shows the state.
+// An installed mod's row: a click opens its card and its dot switches it. A picking row ticks itself.
 function flipRow(role, key, isOn, name, flip, ...children) {
-  const turning = role === 'switch' && S.flips.has(key);
+  const sw = role === 'switch';
+  const turning = sw && S.flips.has(key);
   // While the game runs the change only joins the queue, so the switch stays; unless Celestine switches the mod live.
   const live = () => S.installed?.on.some((m) => m.live && modKey(m) === key);
   if (turning && (!S.state?.gameRunning || live())) isOn = S.flips.get(key);
   const locked = () => busy() && !flipping();
   const go = () => { if (!locked() && !turning) flip(); };
+  const state = { 'aria-checked': String(isOn), 'aria-label': name, 'aria-disabled': locked() && 'true', 'aria-busy': turning && 'true' };
+  const act = sw ? () => openMine(key) : go;
   return h('div', {
     class: rowClass(key),
     'data-key': key,
     tabindex: 0,
-    role,
-    'aria-checked': String(isOn),
-    'aria-label': name,
-    'aria-disabled': locked() && 'true',
-    'aria-busy': turning && 'true',
-    onclick: (ev) => { if (!ev.target.closest('button, a, select, [data-card]')) go(); },
+    ...(sw ? { role: 'button', 'aria-label': name, 'aria-haspopup': 'dialog', 'aria-disabled': state['aria-disabled'] } : { role, ...state }),
+    onclick: (ev) => { if (!ev.target.closest('button, a, select')) act(); },
     onkeydown: (ev) => {
       if (ev.target !== ev.currentTarget || (ev.key !== ' ' && ev.key !== 'Enter')) return;
       ev.preventDefault();
-      go();
+      act();
     },
-  }, h('span', { class: (role === 'switch' ? 'dot' : 'tick') + (isOn ? ' on' : '') }), children);
+  }, sw
+    ? h('button', { class: 'dot' + (isOn ? ' on' : ''), role: 'switch', ...state, onclick: go })
+    : h('span', { class: 'tick' + (isOn ? ' on' : '') }), children);
 }
 
 const switchRow = (...args) => flipRow('switch', ...args);
@@ -1419,7 +1448,7 @@ function drawInstalled() {
   const ups = on.filter((m) => m.latest).length;
   const items = [...on, ...off]
     .map((mod) => ({ mod, key: modKey(mod), name: mod.name, isOn: !mod.key && !mod.offInGame }))
-    .sort((a, b) => INSTALLED_SORTS[installedSort](a, b) || byName(a, b));
+    .sort(sorted(INSTALLED_SORTS, installedSort, installedRev));
   const focused = el.contains(document.activeElement) && document.activeElement.dataset.key;
 
   patch(el,
@@ -1441,7 +1470,8 @@ function drawInstalled() {
         onchange: (ev) => { save('installedSort', installedSort = ev.target.value); render(); },
       }, [['name', t('sortName')], ['updates', t('sortUpdates')], ['on', t('sortOn')]]
         .map(([value, text]) => h('option', { value, selected: value === installedSort }, text))),
-      items.length > 1 && btn(t('select'), () => { S.picked = new Set(); S.card = null; render(); }, 'small'),
+      sortDir(installedSort, installedRev, () => { save('installedRev', (installedRev = !installedRev) ? 'on' : 'off'); render(); }),
+      items.length > 1 && btn(t('select'), () => { S.picked = new Set(); S.card = S.mine = null; render(); }, 'small'),
       ups > 0 && slot('*', btn(t('updateAll'), updateAll, 'pri small'))),
     h('div', { class: 'list' },
       // Archived rows have a key; one Celestine's menu turned off is still an installed mod.
@@ -1470,13 +1500,8 @@ function drawInstalled() {
   if (focused) [...el.querySelectorAll('[data-key]')].find((x) => x.dataset.key === focused)?.focus({ preventScroll: true });
 }
 
-// A mod's name on Installed; a click on it opens its card when the catalog
-// has the mod.
-function modName(slug, name) {
-  const s = slug?.toLowerCase();
-  const known = s && S.catalog?.entries.some((e) => e.slug === s);
-  return h('b', { 'data-card': known ? s : null }, name);
-}
+// The catalog's entry for installed mod [m], if it lists it.
+const entryOf = (m) => m.slug && S.catalog?.entries.find((e) => e.slug === m.slug.toLowerCase());
 
 const turningText = (key) => S.flips.has(key)
   && h('span', { class: 'dim turning' }, ' · ', t(S.flips.get(key) ? 'turningOn' : 'turningOff'));
@@ -1492,7 +1517,7 @@ function offRow(a) {
     onOk: () => runJob('modDelete', { key: a.key }, a.key),
   });
   return switchRow(a.key, false, a.name, () => turn('modOn', { key: a.key }, a.key),
-    h('div', { class: 'grow ell' }, modName(a.slug, a.name), ' ', h('span', { class: 'dim' }, a.version), turningText(a.key)),
+    h('div', { class: 'grow ell' }, h('b', {}, a.name), ' ', h('span', { class: 'dim' }, a.version), turningText(a.key)),
     slot(a.key, btn(t('remove'), remove)));
 }
 
@@ -1524,47 +1549,95 @@ function onRow(m) {
   });
   return switchRow(key, !m.offInGame, m.name, () => turn(m.offInGame ? 'modOn' : 'modOff', ref, key),
     h('div', { class: 'grow' },
-      h('div', { class: 'ell' }, modName(m.slug, m.name), ' ',
-        h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version), turningText(key)),
+      h('div', { class: 'ell' }, h('b', {}, m.name), ' ',
+        h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version), checkMark(m.advice), turningText(key)),
       // With Update beside it, no other way out: it may say to wait for one.
       adviceWarns(m.advice) && h('div', { class: 'bad small' },
         m.latest && m.advice.kind !== 'misfit' ? t('compatOutdated') : adviceText(m.advice))),
     slot(key,
-      // Not for a hand-copied second copy of a mod that is there already: picking swaps the other.
-      m.slug && (m.recorded || !S.installed.on.some((x) => x.recorded && x.slug === m.slug))
-        && [branchPicker(m, key), versionPicker(m, key)],
       m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
       btn(t('remove'), remove)));
 }
 
-// Another release of [m] from its GitHub repo. Picking one swaps the mod for it, undoable under Recent changes.
-function versionPicker(m, key) {
-  const v = S.versions[m.slug];
-  if (!Array.isArray(v) || v.length < 2) return null;
-  const listed = v.some((x) => x.version === m.version);
-  return h('select', {
-    class: 'build',
-    'aria-label': t('changeVersion'),
-    disabled: busy(),
-    onchange: (ev) => runJob('modInstall', { slug: m.slug, version: ev.target.value }, key),
-  },
-  !listed && h('option', { value: '', selected: true, disabled: true }, m.version ?? '?'),
-  v.map((x) => h('option', { value: x.tag, selected: x.version === m.version },
-    x.beta ? `${x.version} (beta)` : x.version)));
+// ---- An installed mod's card ----
+
+// The installed row [key] is: a mod in Mods/, or a turned-off one's archive entry.
+const mineByKey = (key) => [...(S.installed?.on ?? []), ...(S.installed?.off ?? [])].find((m) => modKey(m) === key);
+
+// Opens [key]'s card; its releases and branches are fetched only now.
+function openMine(key) {
+  const m = mineByKey(key);
+  if (!m) return;
+  S.mine = key;
+  S.minePick = { version: null, branch: null, notes: 'version' };
+  if (m.slug && !m.key) {
+    if (!(m.slug in S.versions)) loadVersions(m.slug);
+    wantBranches(m.slug);
+  }
+  render();
 }
 
-// Where [m]'s updates come from: the catalog, or one of its modlist.org branches. Picking one installs nothing.
-function branchPicker(m, key) {
-  wantBranches(m.slug);
+function mineCard(m) {
+  const key = modKey(m);
+  const e = entryOf(m);
+  const off = !!m.key; // archived
+  const isOn = !off && !m.offInGame;
+  const remove = () => ask({
+    text: t('removeAsk', { name: m.name }),
+    hint: t(off ? 'deleteHint' : 'removeHint'),
+    ok: t('deletePermanently'),
+    danger: true,
+    twoStep: true,
+    onOk: () => { S.mine = null; runJob(off ? 'modDelete' : 'modRemove', off ? { key: m.key } : { name: m.ref }, key); },
+  });
+  const flip = () => (off ? turn('modOn', { key: m.key }, key) : turn(m.offInGame ? 'modOn' : 'modOff', { name: m.ref }, key));
+  return cardBox(m.name,
+    h('div', {}, h('b', {}, m.name), ' ', h('span', { class: 'dim' }, m.version), checkMark(m.advice), turningText(key)),
+    e ? about(e) : null,
+    !off && adviceWarns(m.advice) && h('div', { class: 'bad' }, adviceText(m.advice)),
+    // Not for a hand-copied second copy of a mod that is there already: picking swaps the other.
+    !off && m.slug && (m.recorded || !S.installed.on.some((x) => x.recorded && x.slug === m.slug)) && releases(m, key),
+    h('div', { class: 'row end' },
+      btn(t('close'), closeCard, '', true),
+      slot(key,
+        btn(t(isOn ? 'turnOff' : 'turnOn', { name: m.name }), flip),
+        !off && m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
+        btn(t('remove'), remove))));
+}
+
+// [m]'s releases from its GitHub repo and its modlist.org branches: picking one shows its notes, and a button
+// installs that release or follows that branch.
+function releases(m, key) {
+  const v = S.versions[m.slug];
   const b = S.branches[m.slug];
-  if (!Array.isArray(b) || b.length < 2) return null;
-  return h('label', { class: 'row dim' }, t('updatesFrom'), h('select', {
-    class: 'branch',
-    disabled: busy(),
-    onchange: (ev) => runJob('modFollow', { slug: m.slug, branch: ev.target.value || null }, key),
-  },
-  h('option', { value: '', selected: !m.branch }, t('stable')),
-  b.filter((x) => x.version || x.name === m.branch).map((x) => h('option', { value: x.name, selected: x.name === m.branch }, x.name))));
+  const p = S.minePick;
+  if (v === 'loading' || b === 'loading') return dim(t('loading'), 'small');
+  const vs = Array.isArray(v) ? v : [];
+  const bs = Array.isArray(b) && b.length > 1 ? b.filter((x) => x.version || x.name === m.branch) : [];
+  if (!vs.length && !bs.length) return null;
+  const tag = p.version ?? vs.find((x) => x.version === m.version)?.tag ?? '';
+  const branch = p.branch ?? m.branch ?? '';
+  const pick = (what, value) => { p[what] = value; p.notes = what; render(); };
+  const ver = vs.find((x) => x.tag === tag);
+  const br = bs.find((x) => x.name === branch);
+  const shown = p.notes === 'branch' || !ver ? br : ver;
+  return h('div', { class: 'releases' },
+    h('div', { class: 'row' },
+      vs.length > 0 && h('select', { class: 'build', 'aria-label': t('changeVersion'), disabled: busy(), onchange: (ev) => pick('version', ev.target.value) },
+        !ver && h('option', { value: '', selected: true, disabled: true }, m.version ?? '?'),
+        vs.map((x) => h('option', { value: x.tag, selected: x.tag === tag }, x.beta ? `${x.version} (beta)` : x.version))),
+      bs.length > 0 && h('label', { class: 'row dim' }, t('updatesFrom'), h('select', {
+        class: 'branch', disabled: busy(), onchange: (ev) => pick('branch', ev.target.value),
+      },
+      h('option', { value: '', selected: !branch }, t('stable')),
+      bs.map((x) => h('option', { value: x.name, selected: x.name === branch }, x.version ? `${x.name} · ${x.version}` : x.name)))),
+      h('span', { class: 'grow' }),
+      p.notes !== 'branch' && ver && ver.version !== m.version
+        && slot(key, btn(t('installVersion', { version: ver.version }), () => runJob('modInstall', { slug: m.slug, version: ver.tag }, key), 'pri')),
+      p.notes === 'branch' && branch !== (m.branch ?? '')
+        && slot(key, btn(t('followBranch', { branch: branch || t('stable') }), () => runJob('modFollow', { slug: m.slug, branch: branch || null }, key), 'pri'))),
+    shown && h('div', { class: 'desc notes', tabindex: '0', 'aria-label': t('releaseNotes', { version: shown.version ?? shown.name }) },
+      shown.notes || t('noNotes')));
 }
 
 // ---- Loader ----
@@ -2025,6 +2098,8 @@ function start() {
   $('#set-float').onchange = (e) => { floating = e.target.checked; save('floating', floating ? 'on' : 'off'); };
   $('#set-play').value = onPlay;
   $('#set-play').onchange = (e) => save('onPlay', onPlay = e.target.value);
+  $('#set-focus').checked = focusOnOpen;
+  $('#set-focus').onchange = (e) => { focusOnOpen = e.target.checked; save('focusGame', focusOnOpen ? 'on' : 'off'); };
   $('#set-hide').checked = hideWhilePlaying;
   $('#set-hide').onchange = (e) => {
     hideWhilePlaying = e.target.checked;
@@ -2049,7 +2124,7 @@ function start() {
     if (e.key !== 'Escape') return;
     if (S.confirm) S.confirm = null;
     else if (S.report) S.report = null;
-    else if (S.card) S.card = null;
+    else if (S.card || S.mine) S.card = S.mine = null;
     else if (S.picked) S.picked = null;
     render();
   });
