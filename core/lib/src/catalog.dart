@@ -71,12 +71,14 @@ class CatalogEntry {
   String get description => plain([theirs?.description, tuf?.description].nonNulls
       .firstWhere((d) => d.trim().isNotEmpty, orElse: () => ''));
 
-  /// [md] without Markdown's marks: links as their text, no pictures, its lines and paragraphs kept. The page shows it
-  /// as text, never as HTML.
+  /// [md] without Markdown's marks or HTML tags: links as their text, no pictures (nor the links around badges), its
+  /// lines and paragraphs kept. The page shows it as text, never as HTML.
   static String plain(String md) => md
       .replaceAll('\r\n', '\n')
+      .replaceAll(RegExp(r'</?[a-zA-Z][^>\n]*>'), '')
       .replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '')
-      .replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]*\)'), (m) => m[1]!)
+      .replaceAllMapped(RegExp(r'\[([^\]]*)\]\([^)]*\)'), (m) => m[1]!)
+      .replaceAll(RegExp(r'^[ \t]+$', multiLine: true), '')
       .replaceAll(RegExp(r'\*\*|__|~~|`'), '')
       .replaceAll(RegExp(r'^ {0,3}(#{1,6}|-#|>) ?', multiLine: true), '')
       .replaceAll(RegExp(r'\n{3,}'), '\n\n')

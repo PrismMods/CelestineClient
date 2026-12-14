@@ -60,6 +60,10 @@ void main() {
     final md = '# Title\r\n\n\n\n**Bold** and `code`, a [link](https://x.y) ![pic](p.png)\n> quoted\n-# small\n- item';
     final e = CatalogEntry(ours: null, theirs: ModlistMod.fromJson({'slug': 'a', 'name': 'a', 'description': md}));
     expect(e.description, 'Title\n\nBold and code, a link \nquoted\nsmall\n- item');
+    // HTML tags and the links around badge pictures go too, and so do the lines they leave empty.
+    final html = '<div align="center">\n\n# Topaz\n\n  [![v](https://b/v.svg)](https://g/r)\n  [![d](https://b/d.svg)](https://g/d)\n\n</div>\nText';
+    expect(CatalogEntry(ours: null, theirs: ModlistMod.fromJson({'slug': 't', 'name': 't', 'description': html})).description,
+        'Topaz\n\nText');
     final tuf = TufMod.fromJson({'slug': 'b', 'name': 'b', 'description': 'From TUF'});
     expect(CatalogEntry(ours: null, theirs: theirs('b'), tuf: tuf).description, 'From TUF');
     expect(CatalogEntry(ours: const Mod(id: 'C', slug: 'c', url: 'u'), theirs: null).description, '');
