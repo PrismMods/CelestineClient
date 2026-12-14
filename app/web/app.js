@@ -15,7 +15,7 @@ let lang = ['en', 'ko'].find((l) => l === saved('lang')) ?? (/^ko\b/i.test(navig
 let animationMs = parseInt(saved('animationMs'), 10); // NaN until the player picks one
 let effect = ['line', 'rays', 'off'].find((x) => x === saved('effect')) ?? 'gems';
 let floating = saved('floating') === 'on'; // Home's crystals turn and float
-let onPlay = ['turn', 'glint', 'off'].find((x) => x === saved('onPlay')) ?? 'both'; // what the crystals do on Play
+let onPlay = ['both', 'turn', 'off'].find((x) => x === saved('onPlay')) ?? 'glint'; // what the crystals do on Play
 let hideWhilePlaying = saved('hideWhilePlaying') === 'on';
 const icon = ['light', 'dark', 'mono'].find((x) => x === saved('icon')) ?? 'blue';
 const theme = ['light', 'dark'].find((x) => x === saved('theme')) ?? 'system';
@@ -936,7 +936,7 @@ function crystalParts() {
 }
 function crystalsMay() { return S.tab === 'home' && !S.state?.gameRunning; }
 
-// Play pressed with the crystals: Home's turns once and a glint crosses it, or one of the two (Settings), then the Prism
+// Play pressed with the crystals: a glint crosses Home's, or it turns once too, or only turns (Settings), then the Prism
 // mods' beside it, pair by pair outward.
 function spinCrystals() {
   if (still() || onPlay === 'off') return;
