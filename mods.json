@@ -7,8 +7,7 @@
       "repo": "PizzaLovers007/AdofaiTweaks",
       "asset": "^AdofaiTweaks-.*\\.zip$",
       "url": "https://github.com/PizzaLovers007/AdofaiTweaks/releases/download/v2.9.3/AdofaiTweaks-2.9.3.zip",
-      "version": "2.9.3",
-      "downloads": 414321
+      "version": "2.9.3"
     },
     {
       "id": "TUFHelper",
@@ -17,8 +16,7 @@
       "repo": "coyami-ke/TUFHelper",
       "asset": "(?i)^TUFHelper.*(osx|mac).*\\.zip$",
       "url": "https://github.com/coyami-ke/TUFHelper/releases/download/v3.2.0/TUFHelper_3.2.0.OSX.zip",
-      "version": "3.2.0",
-      "downloads": 50270
+      "version": "3.2.0"
     },
     {
       "id": "Sapphire",
@@ -28,8 +26,7 @@
       "prerelease": true,
       "url": "https://github.com/PrismMods/Sapphire/releases/download/v1.0.0-a12/Sapphire-1.0.0-a12.zip",
       "v2": false,
-      "version": "1.0.0-a12",
-      "downloads": 295
+      "version": "1.0.0-a12"
     },
     {
       "id": "Topaz",
@@ -38,8 +35,7 @@
       "asset": "^Topaz\\.zip$",
       "url": "https://github.com/PrismMods/Topaz/releases/download/v1.4.0/Topaz.zip",
       "urlV2": "https://github.com/PrismMods/Topaz/releases/download/v1.3.6/Topaz.zip",
-      "version": "1.4.0",
-      "downloads": 236
+      "version": "1.4.0"
     },
     {
       "id": "CamDisplay",
@@ -50,8 +46,7 @@
       "prerelease": true,
       "url": "https://github.com/PrismMods/CamDisplay/releases/download/v0.2.0/CamDisplayUmm.zip",
       "v2": false,
-      "version": "0.2.0",
-      "downloads": 17
+      "version": "0.2.0"
     },
     {
       "id": "Quartz",
@@ -64,8 +59,7 @@
       "v2": false,
       "install": "quartz",
       "version": "3.0.7",
-      "versionMelon": "3.0.7",
-      "downloads": 19533
+      "versionMelon": "3.0.7"
     },
     {
       "id": "JipperResourcePack",
@@ -75,8 +69,7 @@
       "asset": "^JipperResourcePack\\.zip$",
       "url": "https://github.com/sbrothers7/JipperResourcePack/releases/download/v1.6.0.1/JipperResourcePack.zip",
       "jalib": true,
-      "version": "1.6.0.1",
-      "downloads": 68
+      "version": "1.6.0.1"
     },
     {
       "id": "PACL2",
@@ -93,8 +86,7 @@
       "asset": "^TogetherBootstrap.*\\.zip$",
       "url": "https://github.com/fangshenghan/TogetherBootstrap-Mod/releases/download/v1.5.5/TogetherBootstrap.v1.5.5.zip",
       "v3": false,
-      "version": "1.5.5",
-      "downloads": 17226
+      "version": "1.5.5"
     },
     {
       "id": "YouTubeStream",
@@ -111,8 +103,7 @@
       "asset": "^KeyboardChatterBlocker.*\\.zip$",
       "url": "https://github.com/fangshenghan/KeyboardChatterBlocker/releases/download/0.1.3/KeyboardChatterBlocker.v0.1.3.zip",
       "urlV2": "https://fixcdn.hyonsu.com/attachments/886661471533162526/1239183582975627304/KeyboardChatterBlocker_v0.0.9.zip",
-      "version": "0.1.3",
-      "downloads": 41282
+      "version": "0.1.3"
     },
     {
       "id": "KeyLimiter",
@@ -122,8 +113,7 @@
       "asset": "^KeyLimiter-v.*\\.zip$",
       "prerelease": true,
       "url": "https://github.com/HaNyan7/KeyLimiter/releases/download/v1.0.0/KeyLimiter-v1.0.0.zip",
-      "version": "1.0.0",
-      "downloads": 464
+      "version": "1.0.0"
     },
     {
       "id": "EnhancedEffectRemover",
@@ -135,8 +125,7 @@
       "url": "https://github.com/WsbiMango/EnhancedEffectRemover/releases/download/1.7.0/EnhancedEffectRemover_1.7.0.zip",
       "urlMelon": "https://github.com/KkitutLab/EnhancedEffectRemover/releases/download/2.0.5/EnhancedEffectRemover_ML.zip",
       "version": "1.7.0",
-      "versionMelon": "2.0.5",
-      "downloads": 2642
+      "versionMelon": "2.0.5"
     },
     {
       "id": "XPerfect",
@@ -146,8 +135,7 @@
       "asset": "^XPerfect\\.zip$",
       "url": "https://github.com/8100print/XPerfect/releases/download/3.0.0/XPerfect.zip",
       "urlV2": "https://github.com/8100print/XPerfect/releases/download/1.3.1/XPerfect.zip",
-      "version": "3.0.0",
-      "downloads": 1367
+      "version": "3.0.0"
     },
     {
       "id": "DesyncFix",
@@ -165,8 +153,105 @@
       "url": "https://github.com/Jongye0l/BetterCalibration/releases/download/v1.2.2.0/BetterCalibration.zip",
       "v2": false,
       "jalib": true,
-      "version": "1.2.2.0",
-      "downloads": 12381
+      "version": "1.2.2.0"
     }
-  ]
+  ],
+  "downloads": {
+    "adofai-bettercls": 11085,
+    "adofai-editorplus": 4035,
+    "adofai-eventlib": 171,
+    "adofai-fixedinput": 2570,
+    "adofai-map-converter": 5802,
+    "adofai-nostopmod": 14874,
+    "adofai-progressdisplayer2": 35800,
+    "adofai-replay": 12772,
+    "adofai-showbpm": 35890,
+    "adofai-sucrose": 118,
+    "adofai_yt_dlp": 144,
+    "adofaiextension": 2198,
+    "adofaiipc": 74239,
+    "adofaiobs": 1261,
+    "adofaitweaks": 414328,
+    "adofaiweb-2": 626,
+    "adomeji": 3979,
+    "allowspecialkeys": 325,
+    "autobackup": 468,
+    "autorating": 1323,
+    "autoscreenshot": 953,
+    "backtothepast": 14493,
+    "bettercalibration": 12383,
+    "calibrationfixer": 25,
+    "camdisplay": 19,
+    "changelobbybgm": 408,
+    "convenient-adofai": 1250,
+    "customevents": 21,
+    "customhitsound": 171,
+    "customresolution": 683,
+    "detailrp": 3895,
+    "dontsayanythingguys": 435,
+    "editorextensions": 123,
+    "editorshortcuts": 488,
+    "editortablib": 1045,
+    "element": 5445,
+    "enhanced-countdown": 21293,
+    "enhancedeffectremover": 2645,
+    "ez2fai": 1241,
+    "facelock": 826,
+    "fixbug": 4726,
+    "floorcontinue": 90,
+    "generatedecotiles": 353,
+    "hideinitialmenu": 465,
+    "iridium": 4445,
+    "iridium-4": 4445,
+    "jalib": 343250,
+    "jamdofai": 481,
+    "jea": 265,
+    "jipperkeyviewer": 16073,
+    "jrp": 70,
+    "judgementlimiter": 179,
+    "keyboardchatterblocker": 41289,
+    "keylimiter": 468,
+    "koreanoverlayer": 3891,
+    "litematica": 117,
+    "localizations": 12683,
+    "lowfps": 603,
+    "magicshapemultiply": 12683,
+    "mainbpmchanger": 387,
+    "mcp": 17,
+    "micrecorder": 278,
+    "moreaprilfools": 126,
+    "musictimestamp": 6016,
+    "nocamerastop": 1114,
+    "nosfxsound": 470,
+    "orbitrender": 7150,
+    "overlayer": 3554,
+    "overlayer-module-adofai": 712,
+    "overlayer-module-keyviewer": 272,
+    "pausec": 404,
+    "planettweaks2": 550,
+    "progressdisplayer2": 35800,
+    "quartz": 19585,
+    "quickchart": 531,
+    "randofai": 722,
+    "recentlevelname": 657,
+    "revertworkshop": 1079,
+    "sapphire": 298,
+    "setspeedshortcuts": 531,
+    "showcamera": 818,
+    "showcurrentfilters": 4042,
+    "showtimingwindowscale": 1756,
+    "showvfxs": 4042,
+    "skipintro": 702,
+    "slimekeyviewer": 328,
+    "tilecount": 3689,
+    "togetherbootstrap": 17229,
+    "togetherbootstrap-mod": 17229,
+    "topaz": 239,
+    "tufhelper": 50273,
+    "tufhelperlite": 31192,
+    "tufreplay": 22010,
+    "v3chartcompat": 15,
+    "xperfect": 1370,
+    "yqlossclientharmony": 1766
+  }
 }
