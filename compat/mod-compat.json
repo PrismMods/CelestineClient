@@ -712,6 +712,19 @@
      "scanned": "26397875",
      "unchecked": 63,
      "url": "https://github.com/PrismMods/Quartz/releases/download/v3.0.5/QuartzUmm.zip"
+    },
+    "3.0.7": {
+     "checked": 1383,
+     "fits": [
+      [
+       18,
+       23
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 63,
+     "url": "https://github.com/PrismMods/Quartz/releases/download/v3.0.7/QuartzUmm.zip"
     }
    },
    "melon": {
@@ -753,6 +766,19 @@
      "scanned": "26397875",
      "unchecked": 65,
      "url": "https://github.com/PrismMods/Quartz/releases/download/v3.0.5/Quartz.zip"
+    },
+    "3.0.7": {
+     "checked": 1383,
+     "fits": [
+      [
+       18,
+       23
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 65,
+     "url": "https://github.com/PrismMods/Quartz/releases/download/v3.0.7/Quartz.zip"
     }
    }
   },

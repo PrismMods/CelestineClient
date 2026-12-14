@@ -7,7 +7,8 @@
       "repo": "PizzaLovers007/AdofaiTweaks",
       "asset": "^AdofaiTweaks-.*\\.zip$",
       "url": "https://github.com/PizzaLovers007/AdofaiTweaks/releases/download/v2.9.3/AdofaiTweaks-2.9.3.zip",
-      "version": "2.9.3"
+      "version": "2.9.3",
+      "downloads": 414321
     },
     {
       "id": "TUFHelper",
@@ -16,7 +17,8 @@
       "repo": "coyami-ke/TUFHelper",
       "asset": "(?i)^TUFHelper.*(osx|mac).*\\.zip$",
       "url": "https://github.com/coyami-ke/TUFHelper/releases/download/v3.2.0/TUFHelper_3.2.0.OSX.zip",
-      "version": "3.2.0"
+      "version": "3.2.0",
+      "downloads": 50270
     },
     {
       "id": "Sapphire",
@@ -26,7 +28,8 @@
       "prerelease": true,
       "url": "https://github.com/PrismMods/Sapphire/releases/download/v1.0.0-a12/Sapphire-1.0.0-a12.zip",
       "v2": false,
-      "version": "1.0.0-a12"
+      "version": "1.0.0-a12",
+      "downloads": 295
     },
     {
       "id": "Topaz",
@@ -35,7 +38,8 @@
       "asset": "^Topaz\\.zip$",
       "url": "https://github.com/PrismMods/Topaz/releases/download/v1.4.0/Topaz.zip",
       "urlV2": "https://github.com/PrismMods/Topaz/releases/download/v1.3.6/Topaz.zip",
-      "version": "1.4.0"
+      "version": "1.4.0",
+      "downloads": 236
     },
     {
       "id": "CamDisplay",
@@ -46,7 +50,8 @@
       "prerelease": true,
       "url": "https://github.com/PrismMods/CamDisplay/releases/download/v0.2.0/CamDisplayUmm.zip",
       "v2": false,
-      "version": "0.2.0"
+      "version": "0.2.0",
+      "downloads": 17
     },
     {
       "id": "Quartz",
@@ -54,12 +59,13 @@
       "repo": "PrismMods/Quartz",
       "asset": "^QuartzUmm\\.zip$",
       "assetMelon": "^Quartz\\.zip$",
-      "url": "https://github.com/PrismMods/Quartz/releases/download/v3.0.5/QuartzUmm.zip",
-      "urlMelon": "https://github.com/PrismMods/Quartz/releases/download/v3.0.5/Quartz.zip",
+      "url": "https://github.com/PrismMods/Quartz/releases/download/v3.0.7/QuartzUmm.zip",
+      "urlMelon": "https://github.com/PrismMods/Quartz/releases/download/v3.0.7/Quartz.zip",
       "v2": false,
       "install": "quartz",
-      "version": "3.0.5",
-      "versionMelon": "3.0.5"
+      "version": "3.0.7",
+      "versionMelon": "3.0.7",
+      "downloads": 19533
     },
     {
       "id": "JipperResourcePack",
@@ -69,7 +75,8 @@
       "asset": "^JipperResourcePack\\.zip$",
       "url": "https://github.com/sbrothers7/JipperResourcePack/releases/download/v1.6.0.1/JipperResourcePack.zip",
       "jalib": true,
-      "version": "1.6.0.1"
+      "version": "1.6.0.1",
+      "downloads": 68
     },
     {
       "id": "PACL2",
@@ -86,7 +93,8 @@
       "asset": "^TogetherBootstrap.*\\.zip$",
       "url": "https://github.com/fangshenghan/TogetherBootstrap-Mod/releases/download/v1.5.5/TogetherBootstrap.v1.5.5.zip",
       "v3": false,
-      "version": "1.5.5"
+      "version": "1.5.5",
+      "downloads": 17226
     },
     {
       "id": "YouTubeStream",
@@ -103,7 +111,8 @@
       "asset": "^KeyboardChatterBlocker.*\\.zip$",
       "url": "https://github.com/fangshenghan/KeyboardChatterBlocker/releases/download/0.1.3/KeyboardChatterBlocker.v0.1.3.zip",
       "urlV2": "https://fixcdn.hyonsu.com/attachments/886661471533162526/1239183582975627304/KeyboardChatterBlocker_v0.0.9.zip",
-      "version": "0.1.3"
+      "version": "0.1.3",
+      "downloads": 41282
     },
     {
       "id": "KeyLimiter",
@@ -113,7 +122,8 @@
       "asset": "^KeyLimiter-v.*\\.zip$",
       "prerelease": true,
       "url": "https://github.com/HaNyan7/KeyLimiter/releases/download/v1.0.0/KeyLimiter-v1.0.0.zip",
-      "version": "1.0.0"
+      "version": "1.0.0",
+      "downloads": 464
     },
     {
       "id": "EnhancedEffectRemover",
@@ -125,7 +135,8 @@
       "url": "https://github.com/WsbiMango/EnhancedEffectRemover/releases/download/1.7.0/EnhancedEffectRemover_1.7.0.zip",
       "urlMelon": "https://github.com/KkitutLab/EnhancedEffectRemover/releases/download/2.0.5/EnhancedEffectRemover_ML.zip",
       "version": "1.7.0",
-      "versionMelon": "2.0.5"
+      "versionMelon": "2.0.5",
+      "downloads": 2642
     },
     {
       "id": "XPerfect",
@@ -135,7 +146,8 @@
       "asset": "^XPerfect\\.zip$",
       "url": "https://github.com/8100print/XPerfect/releases/download/3.0.0/XPerfect.zip",
       "urlV2": "https://github.com/8100print/XPerfect/releases/download/1.3.1/XPerfect.zip",
-      "version": "3.0.0"
+      "version": "3.0.0",
+      "downloads": 1367
     },
     {
       "id": "DesyncFix",
@@ -153,7 +165,8 @@
       "url": "https://github.com/Jongye0l/BetterCalibration/releases/download/v1.2.2.0/BetterCalibration.zip",
       "v2": false,
       "jalib": true,
-      "version": "1.2.2.0"
+      "version": "1.2.2.0",
+      "downloads": 12381
     }
   ]
 }
