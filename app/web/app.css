@@ -238,7 +238,6 @@ picture.live { position: relative; }
 .labelrow .label { flex: 1; margin: 0; }
 .note { margin: 0 0 8px; }
 
-.list { position: relative; }
 /* Rows: no lines, two pixels apart; hover a half step, the chosen one an accent tint. */
 .list > div { padding: 9px 12px; border-radius: var(--r-box); margin-bottom: 2px; }
 .list > .row { min-height: 42px; }
@@ -258,8 +257,8 @@ picture.live { position: relative; }
 ol.steps { margin: 0; padding-left: 18px; }
 ol.steps li + li { margin-top: 3px; }
 
-/* A mod's card: floats in its list, under (or above) the row that opened it. */
-.card { position: absolute; left: 12px; width: min(460px, calc(100% - 24px)); padding: 10px 12px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-box); }
+/* A mod's card: a dialog in the middle of the window, opened from its row or its Install. */
+.dialog.card { width: min(480px, calc(100% - 36px)); }
 .card > * + * { margin-top: 8px; }
 .card .kv { grid-template-columns: auto 1fr; }
 .card .kv > span { overflow-wrap: anywhere; }

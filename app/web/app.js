@@ -304,7 +304,6 @@ function loadCatalog() {
     if (r.ok) {
       S.catalog = r.data;
       S.catalogAt = Date.now();
-      for (const e of r.data.entries) if (e.modlist && !(e.slug in S.branches)) loadBranches(e.slug);
     } else {
       S.catalogError = r.error;
     }
@@ -319,6 +318,12 @@ function loadVersions(slug) {
     S.versions[slug] = r.ok ? r.data : [];
     render();
   });
+}
+
+// Only a card, or an installed mod's row, offers builds: none are fetched before one is asked for.
+function wantBranches(slug) {
+  if (!slug || slug in S.branches) return;
+  if (S.catalog?.entries.some((x) => x.slug === slug && x.modlist)) loadBranches(slug);
 }
 
 function loadBranches(slug) {
@@ -524,6 +529,7 @@ function draw() {
   ({ home: drawHome, browse: drawBrowse, installed: drawInstalled, loader: drawLoader, settings: drawSettings })[S.tab]();
   drawFooter();
   drawReport();
+  drawCard();
   drawModal();
   motion();
 
@@ -605,7 +611,6 @@ function arrive() {
   });
 }
 
-let openCard = null;
 function motion() {
   // What comes late, as the installed list does, fades in, and what it pushes aside glides.
   for (const el of document.querySelectorAll('.tabs button, #report-open')) glide(el.dataset.tab ?? el.id, el);
@@ -635,19 +640,6 @@ function motion() {
     const word = row.querySelector('.turning');
     if (word && !still()) word.came ??= word.animate(FADE, { duration: scaled(150), delay: 250, easing: OUT, fill: 'backwards' });
   }
-
-  // A card drops out of its row, and fades away.
-  const card = $('.card');
-  change('card', card && S.card, card, 150,
-    () => card && [{ opacity: 0, transform: `translateY(${card.dataset.up ? 6 : -6}px)` }, REST]);
-  if (!card && openCard?.tab === S.tab && !still()) {
-    const { el } = openCard;
-    el.inert = true;
-    $(`#${S.tab} .list`)?.append(el);
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: scaled(150), easing: OUT, fill: 'forwards' });
-    setTimeout(() => el.remove(), scaled(150));
-  }
-  openCard = card && { el: card, tab: S.tab };
 
   // Progress glides to its next value instead of jumping; a new job's starts empty.
   const f = busy() ? S.job.progress?.fraction ?? 0 : null;
@@ -1124,7 +1116,6 @@ function drawBrowse() {
     S.catalog.warnings.map((w) => dim(w, 'note')),
     h('div', { class: 'list' },
       rows.length ? rows.map((e) => browseRow(e, on.get(e.slug), off.has(e.slug))) : dim(t('noMatch'))));
-  placeCard(list);
 }
 
 // What a release means for the installed game build (mod-compat.json); see adviceWarns for the warnings.
@@ -1175,8 +1166,18 @@ function browseAction(e, mine, isOff) {
   if (e.needsLoader && !e.loaderFixable) {
     return h('span', { class: 'dim' }, S.state?.os === 'linux' ? t('needsMelonMac') : t('needs', { names: 'MelonLoader' }));
   }
-  // Fetched for every modlist.org mod when the catalog loads. A single
-  // branch is the stable one, so the picker shows only with a real choice.
+  // The card says what it is and installs it.
+  return btn(t('install'), () => openCard(e.slug), 'pri');
+}
+
+// What the card offers: for a mod you can install, its builds and Install, else what its row says.
+function cardAction(e) {
+  const inst = S.installed ?? { on: [], off: [] };
+  const slug = e.slug.toLowerCase();
+  const mine = inst.on.find((m) => m.slug?.toLowerCase() === slug);
+  const isOff = inst.off.some((a) => a.slug?.toLowerCase() === slug);
+  if (mine || isOff || (e.needsLoader && !e.loaderFixable)) return browseAction(e, mine, isOff);
+  // A single branch is the stable one, so the picker shows only with a real choice.
   const build = buildPicker(e.slug, S.build[e.slug] ?? '', (v) => { S.build[e.slug] = v; });
   const install = () => {
     const branch = S.build[e.slug]; // read now: picking a build doesn't redraw
@@ -1186,8 +1187,8 @@ function browseAction(e, mine, isOff) {
 }
 
 // The build picker for modlist.org mod [slug], showing [current] ('' is the
-// default branch), or null without a choice. Branches are fetched for every
-// modlist.org mod when the catalog loads; one branch is just the default.
+// default branch), or null without a choice. Branches are fetched when its
+// card opens; one branch is just the default.
 function buildPicker(slug, current, onpick) {
   const b = S.branches[slug];
   if (!Array.isArray(b) || b.length < 2) return null;
@@ -1228,7 +1229,18 @@ function catName(c) {
 }
 
 function toggleCard(slug) {
-  S.card = S.card === slug ? null : slug;
+  if (S.card === slug) closeCard();
+  else openCard(slug);
+}
+
+function openCard(slug) {
+  S.card = slug;
+  wantBranches(slug);
+  render();
+}
+
+function closeCard() {
+  S.card = null;
   render();
 }
 
@@ -1238,7 +1250,7 @@ const extLink = (url, text) => /^https:\/\//i.test(url ?? '') && h('a', { class:
 function card(e) {
   const kv = (k, v) => v && [h('span', { class: 'dim' }, k), h('span', {}, v)];
   const links = [extLink(e.project, t('projectPage')), extLink(e.tufPage, t('tufPage'))].filter(Boolean);
-  return h('aside', { class: 'card' },
+  return h('div', { class: 'dialog card', role: 'dialog', 'aria-modal': 'true', 'aria-label': e.name, tabindex: '-1' },
     h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),
     e.summary && h('div', {}, e.summary),
     h('div', { class: 'kv' },
@@ -1249,23 +1261,20 @@ function card(e) {
       kv(t('cardSources'), e.sources.join(' · '))),
     adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? 'bad' : e.advice.kind === 'unchecked' ? 'dim' : '' }, adviceText(e.advice)),
     e.advice?.checked > 0 && dim(t('compatChecked', { checked: e.advice.checked, unchecked: e.advice.unchecked }), 'small'),
-    links.length > 0 && h('div', { class: 'row' }, links));
+    links.length > 0 && h('div', { class: 'row' }, links),
+    h('div', { class: 'row end' }, btn(t('close'), closeCard, '', true), slot(e.slug, cardAction(e))));
 }
 
-// Puts the open card in [scope]'s list under the row that opened it, or above
-// that row when below would run past the bottom of the window.
-function placeCard(scope) {
+// The open card, over a dimmed page: a click on the page, Close or Escape puts it away.
+function drawCard() {
+  const m = $('#mod-card');
   const e = S.card && S.catalog?.entries.find((x) => x.slug === S.card);
-  const row = e && [...scope.querySelectorAll('[data-card]')]
-    .find((el) => el.dataset.card === e.slug)?.closest('.list > div');
-  if (!row) return;
-  row.classList.add('sel'); // the row whose card is open keeps its accent strip
-  const c = card(e);
-  row.parentElement.append(c);
-  const room = $('main').getBoundingClientRect().bottom - row.getBoundingClientRect().bottom;
-  const up = c.offsetHeight > room && row.offsetTop >= c.offsetHeight;
-  if (up) c.dataset.up = 'true';
-  c.style.top = `${up ? row.offsetTop - c.offsetHeight + 1 : row.offsetTop + row.offsetHeight - 1}px`;
+  const opening = !!e && (m.hidden || m.inert);
+  show(m, !!e);
+  if (!e) return;
+  m.onclick = (ev) => { if (ev.target === m) closeCard(); };
+  patch(m, card(e)); // in place: a redraw keeps focus on Install or the picker
+  if (opening) m.firstChild.focus({ preventScroll: true });
 }
 
 // ---- Installed ----
@@ -1439,7 +1448,6 @@ function drawInstalled() {
         S.history.length === 0 && dim(t('noChanges')))));
   // The row or menu being used from the keyboard may have moved.
   if (focused) [...el.querySelectorAll('[data-key]')].find((x) => x.dataset.key === focused)?.focus({ preventScroll: true });
-  placeCard(el);
 }
 
 // A mod's name on Installed; a click on it opens its card when the catalog
@@ -1527,6 +1535,7 @@ function versionPicker(m, key) {
 
 // Where [m]'s updates come from: the catalog, or one of its modlist.org branches. Picking one installs nothing.
 function branchPicker(m, key) {
+  wantBranches(m.slug);
   const b = S.branches[m.slug];
   if (!Array.isArray(b) || b.length < 2) return null;
   return h('label', { class: 'row dim' }, t('updatesFrom'), h('select', {
@@ -2017,18 +2026,14 @@ function start() {
     if (e.key !== 'Escape') return;
     if (S.confirm) S.confirm = null;
     else if (S.report) S.report = null;
+    else if (S.card) S.card = null;
     else if (S.picked) S.picked = null;
-    else S.card = null;
     render();
   });
-  // A click on a [data-card] element (not its buttons or links) opens that
-  // mod's card, or closes it when it is open; any other click outside the
-  // card closes it.
+  // A click on a [data-card] element (not its buttons or links) opens that mod's card.
   document.addEventListener('click', (ev) => {
-    if (ev.target.closest('.card')) return;
     const el = ev.target.closest('[data-card]');
-    if (el && !ev.target.closest('button, a, select, input')) toggleCard(el.dataset.card);
-    else if (S.card) toggleCard(S.card);
+    if (el && !ev.target.closest('button, a, select, input, .overlay')) openCard(el.dataset.card);
   });
   startMenus();
   // What a foldout holds fades in as it opens, and a dialog around it grows along.
