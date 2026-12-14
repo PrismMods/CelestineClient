@@ -307,6 +307,8 @@ final Map<String, Query> queries = {
             'needs': e.dependencies,
             // modlist.org lists it, so it may have beta and branch builds.
             'modlist': e.theirs != null,
+            // mods.json has its GitHub repo, so its releases can be picked.
+            'releases': e.ours?.repo != null || e.ours?.repoMelon != null,
             'visible': e.visibleOn(v2),
             'needsLoader': need(e, now),
             'loaderFixable':

@@ -87,6 +87,9 @@ def validate(data):
                 errors.append(f"{where}: {key} must be a string")
             elif key in BOOL_FIELDS and not isinstance(value, bool):
                 errors.append(f"{where}: {key} must be true/false")
+            elif key == "downloads":
+                if not (isinstance(value, int) and not isinstance(value, bool) and value >= 0):
+                    errors.append(f"{where}: downloads must be a whole number")
             elif key == "game":
                 if not (isinstance(value, dict) and set(value) == {"recommended"} and isinstance(value["recommended"], str)):
                     errors.append(f'{where}: game must be {{"recommended": "<build id>"}}')
@@ -120,7 +123,8 @@ def pick(releases, pattern, prerelease):
 
 def fetch_releases(repo):
     req = urllib.request.Request(
-        f"https://api.github.com/repos/{repo}/releases?per_page=20",
+        # ponytail: one page, the newest 100 releases; enough for every mod listed so far.
+        f"https://api.github.com/repos/{repo}/releases?per_page=100",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "mods-json-bot"})
     token = os.environ.get("GITHUB_TOKEN")
     if token:
@@ -175,6 +179,13 @@ def update(data, fetch=fetch_releases, check=probe):
                 continue
             m[url_key], m[ver_key] = url, version
             changed = True
+
+    # Downloads of every release file on GitHub: TUF and modlist.org count only their own.
+    for m in data["mods"]:
+        if m.get("repo") in cache:
+            n = sum(a.get("download_count", 0) for r in cache[m["repo"]] for a in r.get("assets", []))
+            if n and m.get("downloads") != n:
+                m["downloads"], changed = n, True
 
     for m in data["mods"]:
         for key in LINK_FIELDS:

@@ -48,7 +48,14 @@ class TufMod {
         version: j['version'] as String?,
         downloadUrl: j['downloadUrl'] as String?,
         projectUrl: j['projectUrl'] as String?,
-        author: j['creatorUsername'] as String?,
+        // Who made it: its assignees, else who posted it.
+        author: switch ([
+          for (final a in (j['assignees'] as List?) ?? const [])
+            if (a case {'name': final String n} when n.trim().isNotEmpty) n.trim()
+        ]) {
+          final names when names.isNotEmpty => names.join(', '),
+          _ => j['creatorUsername'] as String?,
+        },
         downloads: (j['downloadCount'] as num?)?.toInt() ?? 0,
         deprecated: j['deprecatedAfter'] != null,
         updated: j['sourceUploadedAt'] as String?,

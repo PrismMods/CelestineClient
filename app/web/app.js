@@ -1200,35 +1200,32 @@ function browseAction(e, mine, isOff) {
 }
 
 // What the card offers: for a mod you can install, its builds and Install, else what its row says.
-function cardAction(e) {
+// [e] as installed, on or off.
+function installedOf(e) {
   const inst = S.installed ?? { on: [], off: [] };
   const slug = e.slug.toLowerCase();
-  const mine = inst.on.find((m) => m.slug?.toLowerCase() === slug);
-  const isOff = inst.off.some((a) => a.slug?.toLowerCase() === slug);
-  if (mine || isOff || (e.needsLoader && !e.loaderFixable)) return browseAction(e, mine, isOff);
-  // A single branch is the stable one, so the picker shows only with a real choice.
-  const build = buildPicker(e.slug, S.build[e.slug] ?? '', (v) => { S.build[e.slug] = v; });
-  const install = () => {
-    const branch = S.build[e.slug]; // read now: picking a build doesn't redraw
-    runJob('modInstall', branch ? { slug: e.slug, branch } : { slug: e.slug }, e.slug);
-  };
-  return [build, btn(t('install'), e.needsLoader ? () => switchThenInstall(e, install) : install, 'pri')];
+  return { mine: inst.on.find((m) => m.slug?.toLowerCase() === slug), isOff: inst.off.some((a) => a.slug?.toLowerCase() === slug) };
 }
 
-// The build picker for modlist.org mod [slug], showing [current] ('' is the
-// default branch), or null without a choice. Branches are fetched when its
-// card opens; one branch is just the default.
-function buildPicker(slug, current, onpick) {
-  const b = S.branches[slug];
-  if (!Array.isArray(b) || b.length < 2) return null;
-  return h('select', {
-    class: 'build',
-    disabled: busy(),
-    onchange: (ev) => onpick(ev.target.value),
-  },
-  h('option', { value: '' }, t('stable')),
-  b.map((x) => h('option', { value: x.name, selected: current === x.name },
-    [x.name, x.version, x.beta && '(beta)'].filter(Boolean).join(' '))));
+// Whether the card installs [e]: it isn't there yet, and its loader is or can be.
+function installable(e) {
+  const { mine, isOff } = installedOf(e);
+  return !mine && !isOff && !(e.needsLoader && !e.loaderFixable);
+}
+
+function cardAction(e) {
+  if (!installable(e)) {
+    const { mine, isOff } = installedOf(e);
+    return browseAction(e, mine, isOff);
+  }
+  // The release or branch picked on the card; the catalog's build when nothing is.
+  const install = () => {
+    const k = picks(e.slug, { version: e.version, branch: '' });
+    runJob('modInstall', k.byBranch
+      ? (k.branch ? { slug: e.slug, branch: k.branch } : { slug: e.slug })
+      : (k.ver.version !== e.version ? { slug: e.slug, version: k.ver.tag } : { slug: e.slug }), e.slug);
+  };
+  return btn(t('install'), e.needsLoader ? () => switchThenInstall(e, install) : install, 'pri');
 }
 
 // A mod the loader can't take: once confirmed, the Loader tab's own switch to
@@ -1264,7 +1261,8 @@ function toggleCard(slug) {
 
 function openCard(slug) {
   S.card = slug;
-  wantBranches(slug);
+  S.pick = { version: null, branch: null, notes: 'version' };
+  wantReleases(slug);
   render();
 }
 
@@ -1282,12 +1280,16 @@ const firstLine = (d) => d.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
 const kv = (k, v) => v && [h('span', { class: 'dim' }, k), h('span', {}, v)];
 
 // What the catalog says of [e]: summary, description, details, advice and links.
-function about(e) {
+function about(e, fold = false) {
   const links = [extLink(e.project, t('projectPage')), extLink(e.tufPage, t('tufPage'))].filter(Boolean);
   const summary = e.summary && !firstLine(e.description ?? '').startsWith(e.summary.replace(/\.\.\.$/, '')) && e.summary;
   return [
     summary && h('div', {}, summary),
-    e.description && e.description !== e.summary && h('div', { class: 'desc', tabindex: '0' }, e.description),
+    e.description && e.description !== e.summary && (fold
+      // Folded on an installed mod's card, where its releases matter more.
+      ? h('details', { class: 'section', open: S.aboutOpen, ontoggle: (ev) => { S.aboutOpen = ev.target.open; } },
+        h('summary', { class: 'dim' }, t('cardDescription')), h('div', { class: 'desc', tabindex: '0' }, e.description))
+      : h('div', { class: 'desc', tabindex: '0' }, e.description)),
     h('div', { class: 'kv' },
       kv(t('cardAuthor'), e.author),
       kv(t('cardDownloads'), e.downloads?.toLocaleString(lang)),
@@ -1307,6 +1309,7 @@ function card(e) {
   return cardBox(e.name,
     h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version), checkMark(e.advice)),
     about(e),
+    installable(e) && releases(e.slug, { version: e.version, branch: '' }),
     h('div', { class: 'row end' }, btn(t('close'), closeCard, '', true), slot(e.slug, cardAction(e))));
 }
 
@@ -1319,8 +1322,15 @@ function drawCard() {
   show(m, !!(e || mine));
   if (!e && !mine) return;
   m.onclick = (ev) => { if (ev.target === m) closeCard(); };
+  const waiting = !opening && !!m.querySelector('.releases.loading');
+  const from = m.firstChild?.offsetHeight;
   patch(m, e ? card(e) : mineCard(mine)); // in place: a redraw keeps focus on Install or the picker
   if (opening) m.firstChild.focus({ preventScroll: true });
+  // The card opens at its height with empty pickers; what loads into them fades in.
+  if (waiting && !m.querySelector('.releases.loading') && !still()) {
+    fit(m.firstChild, from);
+    for (const el of m.querySelectorAll('.releases select, .releases .notes')) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: scaled(220), easing: OUT });
+  }
 }
 
 // ---- Installed ----
@@ -1518,7 +1528,7 @@ function offRow(a) {
   });
   return switchRow(a.key, false, a.name, () => turn('modOn', { key: a.key }, a.key),
     h('div', { class: 'grow ell' }, h('b', {}, a.name), ' ', h('span', { class: 'dim' }, a.version), turningText(a.key)),
-    slot(a.key, btn(t('remove'), remove)));
+    slot(a.key, btn(t('remove'), remove, 'warn')));
 }
 
 // A PendingOp (core/lib/src/pending.dart) in words.
@@ -1556,7 +1566,7 @@ function onRow(m) {
         m.latest && m.advice.kind !== 'misfit' ? t('compatOutdated') : adviceText(m.advice))),
     slot(key,
       m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
-      btn(t('remove'), remove)));
+      btn(t('remove'), remove, 'warn')));
 }
 
 // ---- An installed mod's card ----
@@ -1569,12 +1579,16 @@ function openMine(key) {
   const m = mineByKey(key);
   if (!m) return;
   S.mine = key;
-  S.minePick = { version: null, branch: null, notes: 'version' };
-  if (m.slug && !m.key) {
-    if (!(m.slug in S.versions)) loadVersions(m.slug);
-    wantBranches(m.slug);
-  }
+  S.pick = { version: null, branch: null, notes: 'version' };
+  S.aboutOpen = false;
+  if (m.slug && !m.key) wantReleases(m.slug);
   render();
+}
+
+// Fetches [slug]'s GitHub releases and modlist.org branches, those it has, unless already there.
+function wantReleases(slug) {
+  if (!(slug in S.versions) && S.catalog?.entries.some((x) => x.slug === slug && x.releases)) loadVersions(slug);
+  wantBranches(slug);
 }
 
 function mineCard(m) {
@@ -1591,53 +1605,71 @@ function mineCard(m) {
     onOk: () => { S.mine = null; runJob(off ? 'modDelete' : 'modRemove', off ? { key: m.key } : { name: m.ref }, key); },
   });
   const flip = () => (off ? turn('modOn', { key: m.key }, key) : turn(m.offInGame ? 'modOn' : 'modOff', { name: m.ref }, key));
+  const have = { version: m.version, branch: m.branch ?? '' };
+  // Picking a release or a branch offers it here: the card's own buttons are for the mod as it is.
+  const apply = (k) => (k.byBranch
+    ? k.branch !== have.branch
+      && btn(t('followBranch', { branch: k.branch || t('stable') }), () => runJob('modFollow', { slug: m.slug, branch: k.branch || null }, key), 'pri')
+    : k.ver.version !== m.version
+      && btn(t('installVersion', { version: k.ver.version }), () => runJob('modInstall', { slug: m.slug, version: k.ver.tag }, key), 'pri'));
   return cardBox(m.name,
     h('div', {}, h('b', {}, m.name), ' ', h('span', { class: 'dim' }, m.version), checkMark(m.advice), turningText(key)),
-    e ? about(e) : null,
+    e ? about(e, true) : null,
     !off && adviceWarns(m.advice) && h('div', { class: 'bad' }, adviceText(m.advice)),
     // Not for a hand-copied second copy of a mod that is there already: picking swaps the other.
-    !off && m.slug && (m.recorded || !S.installed.on.some((x) => x.recorded && x.slug === m.slug)) && releases(m, key),
+    !off && m.slug && (m.recorded || !S.installed.on.some((x) => x.recorded && x.slug === m.slug))
+      && releases(m.slug, have, (k) => slot(key, apply(k))),
     h('div', { class: 'row end' },
       btn(t('close'), closeCard, '', true),
       slot(key,
         btn(t(isOn ? 'turnOff' : 'turnOn', { name: m.name }), flip),
         !off && m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
-        btn(t('remove'), remove))));
+        btn(t('remove'), remove, 'warn'))));
 }
 
-// [m]'s releases from its GitHub repo and its modlist.org branches: picking one shows its notes, and a button
-// installs that release or follows that branch.
-function releases(m, key) {
-  const v = S.versions[m.slug];
-  const b = S.branches[m.slug];
-  const p = S.minePick;
-  if (v === 'loading' || b === 'loading') return dim(t('loading'), 'small');
+// What the open card has picked among [slug]'s releases and branches; [have] is the version and branch installed, or
+// the catalog's version for a mod that isn't.
+function picks(slug, have) {
+  const v = S.versions[slug];
+  const b = S.branches[slug];
+  const p = (S.pick ??= { version: null, branch: null, notes: 'version' });
   const vs = Array.isArray(v) ? v : [];
-  const bs = Array.isArray(b) && b.length > 1 ? b.filter((x) => x.version || x.name === m.branch) : [];
-  if (!vs.length && !bs.length) return null;
-  const tag = p.version ?? vs.find((x) => x.version === m.version)?.tag ?? '';
-  const branch = p.branch ?? m.branch ?? '';
-  const pick = (what, value) => { p[what] = value; p.notes = what; render(); };
+  const bs = Array.isArray(b) && b.length > 1 ? b.filter((x) => x.version || x.name === have.branch) : [];
+  const tag = p.version ?? vs.find((x) => x.version === have.version)?.tag ?? '';
+  const branch = p.branch ?? have.branch ?? '';
   const ver = vs.find((x) => x.tag === tag);
-  const br = bs.find((x) => x.name === branch);
-  const shown = p.notes === 'branch' || !ver ? br : ver;
+  // Stable is the catalog's build: its notes are those of the first branch that isn't a beta.
+  const br = bs.find((x) => x.name === branch) ?? (branch ? null : bs.find((x) => !x.beta));
+  const byBranch = p.notes === 'branch' || !ver;
+  return { loading: v === 'loading' || b === 'loading', vs, bs, tag, branch, ver, br, byBranch, shown: byBranch ? br : ver };
+}
+
+// [slug]'s releases from its GitHub repo and its modlist.org branches: picking one shows its notes. [button] makes what
+// goes beside the pickers for what is picked. While they load, empty pickers keep their place.
+function releases(slug, have, button) {
+  const k = picks(slug, have);
+  if (k.loading) {
+    return h('div', { class: 'releases loading', 'aria-busy': 'true' },
+      // Not a select: the real one must be new, or it keeps the empty one's choice.
+      h('div', { class: 'row' }, h('span', { class: 'ph sel', 'aria-hidden': 'true' })),
+      h('div', { class: 'desc notes ph', 'aria-hidden': 'true' }));
+  }
+  if (!k.vs.length && !k.bs.length) return null;
+  const pick = (what, value) => { S.pick[what] = value; S.pick.notes = what; render(); };
   return h('div', { class: 'releases' },
     h('div', { class: 'row' },
-      vs.length > 0 && h('select', { class: 'build', 'aria-label': t('changeVersion'), disabled: busy(), onchange: (ev) => pick('version', ev.target.value) },
-        !ver && h('option', { value: '', selected: true, disabled: true }, m.version ?? '?'),
-        vs.map((x) => h('option', { value: x.tag, selected: x.tag === tag }, x.beta ? `${x.version} (beta)` : x.version))),
-      bs.length > 0 && h('label', { class: 'row dim' }, t('updatesFrom'), h('select', {
-        class: 'branch', disabled: busy(), onchange: (ev) => pick('branch', ev.target.value),
+      k.vs.length > 0 && h('select', { class: 'build', 'aria-label': t('changeVersion'), disabled: busy(), onchange: (ev) => pick('version', ev.target.value) },
+        !k.ver && h('option', { value: '', selected: true, disabled: true }, have.version ?? '?'),
+        k.vs.map((x) => h('option', { value: x.tag, selected: x.tag === k.tag }, x.beta ? `${x.version} (beta)` : x.version))),
+      k.bs.length > 0 && h('label', { class: 'row' }, h('span', { class: 'dim' }, t('updatesFrom')), h('select', {
+        class: 'build', disabled: busy(), onchange: (ev) => pick('branch', ev.target.value),
       },
-      h('option', { value: '', selected: !branch }, t('stable')),
-      bs.map((x) => h('option', { value: x.name, selected: x.name === branch }, x.version ? `${x.name} · ${x.version}` : x.name)))),
+      h('option', { value: '', selected: !k.branch }, t('stable')),
+      k.bs.map((x) => h('option', { value: x.name, selected: x.name === k.branch }, x.version ? `${x.name} · ${x.version}` : x.name)))),
       h('span', { class: 'grow' }),
-      p.notes !== 'branch' && ver && ver.version !== m.version
-        && slot(key, btn(t('installVersion', { version: ver.version }), () => runJob('modInstall', { slug: m.slug, version: ver.tag }, key), 'pri')),
-      p.notes === 'branch' && branch !== (m.branch ?? '')
-        && slot(key, btn(t('followBranch', { branch: branch || t('stable') }), () => runJob('modFollow', { slug: m.slug, branch: branch || null }, key), 'pri'))),
-    shown && h('div', { class: 'desc notes', tabindex: '0', 'aria-label': t('releaseNotes', { version: shown.version ?? shown.name }) },
-      shown.notes || t('noNotes')));
+      button?.(k)),
+    k.shown && h('div', { class: 'desc notes', tabindex: '0', 'aria-label': t('releaseNotes', { version: k.shown.version ?? k.shown.name }) },
+      k.shown.notes || t('noNotes')));
 }
 
 // ---- Loader ----

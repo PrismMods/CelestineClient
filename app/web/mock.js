@@ -91,7 +91,7 @@
   const entry = (slug, name, version, source, summary, extra = {}) => ({
     slug, name, version, source, summary, sources: [source], tufPage: null, project: null,
     author: null, downloads: null, categories: [], needs: [],
-    modlist: source === 'modlist.org', visible: true, ...extra,
+    modlist: source === 'modlist.org', releases: ['quartz', 'sapphire', 'xperfect', 'adofaitweaks', 'keyviewer'].includes(slug), visible: true, ...extra,
   });
   const catalog = {
     entries: [
@@ -199,6 +199,8 @@
     quartz: [{ tag: 'v2.1.1', version: '2.1.1', notes: 'Fixes\n- The menu keeps its place after a restart.' },
       { tag: 'v2.1.0', version: '2.1.0', notes: 'New\n- Mods can be sorted.\n- Korean text is complete.' }, { tag: 'v2.0.3', version: '2.0.3', notes: '' }],
     sapphire: [{ tag: 'v1.0.0-a11', version: '1.0.0-a11', beta: true }, { tag: 'v1.0.0-a10', version: '1.0.0-a10', beta: true }],
+    adofaitweaks: [{ tag: 'v2.9.3', version: '2.9.3', notes: 'For game 3.4.0.' }, { tag: 'v2.9.2', version: '2.9.2', notes: 'Fixes the key limiter.' }],
+    keyviewer: [{ tag: 'v4.1.0', version: '4.1.0', notes: 'Keys can be hidden.' }, { tag: 'v4.0.0', version: '4.0.0', notes: '' }],
     xperfect: [{ tag: '3.0.0', version: '3.0.0' }, { tag: '2.4.0', version: '2.4.0' }, { tag: '1.3.1', version: '1.3.1' }],
   };
 

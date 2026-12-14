@@ -53,9 +53,10 @@ class CatalogEntry {
   List<String> get dependencies => theirs?.dependencies ?? const [];
   String? get version => theirs?.version ?? ours?.version ?? tufOnly?.version;
 
-  // Card details from modlist.org or TUF, also for a mods.json mod TUF lists; absent for mods.json-only entries.
+  // Card details from modlist.org or TUF, also for a mods.json mod TUF lists. Downloads are GitHub's when mods.json
+  // has the repo: the sites count only their own.
   String? get author => theirs?.author ?? tuf?.author;
-  int? get downloads => theirs?.downloads ?? tuf?.downloads;
+  int? get downloads => ours?.downloads ?? theirs?.downloads ?? tuf?.downloads;
 
   /// When its latest version came out, ISO 8601; null when no site says.
   String? get updated => theirs?.updated ?? tuf?.updated;
@@ -75,6 +76,7 @@ class CatalogEntry {
   /// lines and paragraphs kept. The page shows it as text, never as HTML.
   static String plain(String md) => md
       .replaceAll('\r\n', '\n')
+      .replaceAllMapped(RegExp(r'<(https?://[^>\s]+)>'), (m) => m[1]!)
       .replaceAll(RegExp(r'</?[a-zA-Z][^>\n]*>'), '')
       .replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '')
       .replaceAllMapped(RegExp(r'\[([^\]]*)\]\([^)]*\)'), (m) => m[1]!)

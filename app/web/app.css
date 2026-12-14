@@ -94,7 +94,6 @@ select {
   background-repeat: no-repeat;
 }
 select.build { width: 150px; text-overflow: ellipsis; }
-select.branch { width: 96px; color: var(--text); text-overflow: ellipsis; }
 
 :focus { outline: none; }
 /* One line round what has the focus: a field's own border, else a ring, apart from a control that is blue itself. */
@@ -369,3 +368,12 @@ button.dot { padding: 0; background: none; cursor: pointer; }
 button.dot.on { background: var(--acc-fill); }
 .sortdir { min-width: 28px; }
 .card .notes { height: 120px; }
+/* A card's release pickers: as wide as what they say, and a placeholder while they load. */
+.releases > * + * { margin-top: 8px; }
+.releases .row { flex-wrap: wrap; gap: 8px 10px; }
+.releases select.build { width: auto; max-width: 100%; color: var(--text); }
+.releases .ph { opacity: .4; }
+.releases .ph.sel { width: 150px; height: 27px; background: var(--inset); border-radius: var(--r); }
+/* A card is a dialog, whose labels stack: not the branch picker's. */
+.releases label.row { display: flex; margin: 0; }
+.releases label.row > span { display: inline; margin: 0; }

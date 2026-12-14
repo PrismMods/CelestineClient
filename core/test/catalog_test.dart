@@ -175,6 +175,11 @@ void main() {
     // Its own data stays mods.json's; author and downloads, which mods.json lacks, come from TUF.
     expect([q.name, q.summary, q.author, q.downloads, q.version],
         ['Quartz', '', 'me', 7, null]);
+    // TUF names who made a mod as its assignees, and mods.json's GitHub count beats a site's own.
+    final made = TufMod.fromJson(tufJson('t')..['assignees'] = [{'name': 'CrackThrough'}, {'name': ' '}]);
+    expect(made.author, 'CrackThrough');
+    final gh = Catalog.merge([const Mod(id: 'T', slug: 't', url: 'u', downloads: 900)], [], [], [made]).find('t')!;
+    expect([gh.author, gh.downloads], ['CrackThrough', 900]);
     expect(q.tuf!.page, 'https://tuforums.com/mods/quartz');
     final x = c.find('x')!;
     expect(x.sources, [Source.modlist, Source.tuf]);

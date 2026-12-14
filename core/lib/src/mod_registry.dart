@@ -20,6 +20,7 @@ class Mod {
   final String? asset; // pattern (Python's) for the release file `url` is
   final String? repoMelon; // same for `urlMelon` (falls back to repo)
   final String? assetMelon;
+  final int? downloads; // of every release file on GitHub, which the bot counts
 
   const Mod({
     required this.id,
@@ -38,6 +39,7 @@ class Mod {
     this.asset,
     this.repoMelon,
     this.assetMelon,
+    this.downloads,
   });
 
   factory Mod.fromJson(Map<String, dynamic> j) => Mod(
@@ -57,6 +59,7 @@ class Mod {
         asset: j['asset'] as String?,
         repoMelon: j['repoMelon'] as String?,
         assetMelon: j['assetMelon'] as String?,
+        downloads: (j['downloads'] as num?)?.toInt(),
       );
 
   String resolvedUrl({required bool isGameV2, required bool isMelonLoader}) {
