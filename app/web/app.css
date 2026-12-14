@@ -267,7 +267,11 @@ ol.steps li + li { margin-top: 3px; }
 .card.wide > .row.end { grid-column: 1 / -1; }
 .card .main > * + * { margin-top: 8px; }
 .card .side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.card .side .tabs { display: flex; gap: 6px; }
+/* Description or changelog: one control of two halves, at the pane's left. */
+.seg { display: inline-flex; align-self: flex-start; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--r); }
+.seg button { border: 0; padding: 3px 12px; border-radius: calc(var(--r) - 2px); background: none; color: var(--dim); }
+.seg button:hover:not(.on) { color: var(--text); }
+.seg button.on { background: var(--raised); color: var(--text); }
 .card .side .md { flex: 1 1 0; height: auto; min-height: 300px; white-space: normal; }
 .card .side .ph { opacity: .4; }
 @media (max-width: 720px) {

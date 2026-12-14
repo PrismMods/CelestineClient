@@ -1303,19 +1303,20 @@ const cardBox = (name, main, side, buttons) =>
   h('div', { class: side ? 'dialog card wide' : 'dialog card', role: 'dialog', 'aria-modal': 'true', 'aria-label': name, tabindex: '-1' },
     h('div', { class: 'main' }, main), side, buttons);
 
-// The right of a card: [e]'s description or the notes of the release [k] has picked, as S.panel says, with a switch
-// between them when there are both. Null with neither.
-function sidePanel(e, k) {
+// The right of a card: a switch between [e]'s description and the notes of the release [k] has picked (as S.panel
+// says) when there are both, the release pickers [pick], and the text. Null with neither text.
+function sidePanel(e, k, pick) {
   const desc = e?.description?.trim() ? e.description : null;
   const notes = !!k && (k.loading || k.vs.length > 0 || k.bs.length > 0);
   if (!desc && !notes) return null;
   const which = !notes ? 'about' : !desc ? 'notes' : S.panel;
   const tab = (id, text) => h('button', {
-    class: which === id ? 'chip on' : 'chip', 'aria-pressed': String(which === id), onclick: () => { S.panel = id; render(); },
+    class: which === id ? 'on' : null, 'aria-pressed': String(which === id), onclick: () => { S.panel = id; render(); },
   }, text);
   const shown = which === 'notes' && k.shown;
   return h('div', { class: 'side' },
-    desc && notes && h('div', { class: 'tabs' }, tab('about', t('cardDescription')), tab('notes', t('cardChangelog'))),
+    desc && notes && h('div', { class: 'seg', role: 'group' }, tab('about', t('cardDescription')), tab('notes', t('cardChangelog'))),
+    pick,
     h('div', {
       class: which === 'notes' && k.loading ? 'desc md ph' : 'desc md',
       tabindex: '0',
@@ -1330,10 +1331,8 @@ function sidePanel(e, k) {
 function card(e) {
   const k = installable(e) && picks(e.slug, { version: e.version, branch: '' });
   return cardBox(e.name,
-    [h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version), checkMark(e.advice)),
-      about(e),
-      k && pickers(k, { version: e.version, branch: '' })],
-    sidePanel(e, k),
+    [h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version), checkMark(e.advice)), about(e)],
+    sidePanel(e, k, k && pickers(k, { version: e.version, branch: '' })),
     h('div', { class: 'row end' }, btn(t('close'), closeCard, '', true), slot(e.slug, cardAction(e))));
 }
 
@@ -1718,13 +1717,12 @@ function mineCard(m) {
   return cardBox(m.name,
     [h('div', {}, h('b', {}, m.name), ' ', h('span', { class: 'dim' }, m.version), checkMark(m.advice), turningText(key)),
       e ? about(e) : null,
-      !off && adviceWarns(m.advice) && h('div', { class: 'bad' }, adviceText(m.advice)),
-      k && pickers(k, have, (x) => slot(key, apply(x)))],
-    sidePanel(e, k),
+      !off && adviceWarns(m.advice) && h('div', { class: 'bad' }, adviceText(m.advice))],
+    sidePanel(e, k, k && pickers(k, have, (x) => slot(key, apply(x)))),
     h('div', { class: 'row end' },
       btn(t('close'), closeCard, '', true),
       slot(key,
-        btn(t(isOn ? 'turnOff' : 'turnOn', { name: m.name }), flip),
+        btn(t(isOn ? 'disable' : 'enable'), flip),
         !off && m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
         btn(t('remove'), remove, 'warn'))));
 }
