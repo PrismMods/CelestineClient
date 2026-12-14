@@ -65,13 +65,6 @@ if [ -d "$MANAGED" ]; then
     rm -rf "$MANAGED/UnityModManager"
 fi
 
-# Remove prior MelonLoader artifacts so the extract is clean.
-echo "Removing any prior MelonLoader artifacts..."
-rm -rf "$GAME_PATH/MelonLoader" \
-       "$GAME_PATH/MelonLoader.Bootstrap.so" \
-       "$GAME_PATH/setup_helper.sh" \
-       "$GAME_PATH/NOTICE.txt"
-
 echo "Downloading $ARCHIVE..."
 TMP_ZIP="$(mktemp)"
 if ! curl -fLsS -o "$TMP_ZIP" "$URL"; then
@@ -79,6 +72,13 @@ if ! curl -fLsS -o "$TMP_ZIP" "$URL"; then
     echo "error:Failed to download $URL" >&2
     exit 1
 fi
+
+# Remove prior MelonLoader artifacts so the extract is clean.
+echo "Removing any prior MelonLoader artifacts..."
+rm -rf "$GAME_PATH/MelonLoader" \
+       "$GAME_PATH/MelonLoader.Bootstrap.so" \
+       "$GAME_PATH/setup_helper.sh" \
+       "$GAME_PATH/NOTICE.txt"
 
 echo "Extracting into game folder..."
 unzip -o -q "$TMP_ZIP" -d "$GAME_PATH"

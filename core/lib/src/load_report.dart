@@ -124,6 +124,7 @@ class LoadReport {
         p.join(home, 'AppData', 'LocalLow', company, game, 'Player.log'),
       p.join(gameRoot, 'MelonLoader', 'Latest.log'),
       p.join(gameRoot, 'UserLibs', 'Log.txt'),
+      p.join(gameRoot, 'UnityModManager', 'Log.txt'), // NeoUMM
       if (data != null) p.join(data, 'Managed', 'UnityModManager', 'Log.txt'),
     ];
   }

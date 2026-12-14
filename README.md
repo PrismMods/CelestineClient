@@ -1,38 +1,96 @@
 # Celestine Client
 
-A small native app (about 16 MB on macOS, 8 MB on Linux) that installs a mod loader and your mods for ADOFAI.
-
 English | [한국어](README.kr.md)
 
-A lightweight mod manager for Celestine (the default on v3.x+; MelonLoader until Celestine has a public download), [MelonLoader](https://melonwiki.xyz/) or [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) (UMM) on [A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/). Handles both the legacy Unity 2022 build (v2.x) and the current Unity 6 build (v3.x+), and bundles a mod select/installer.
+Celestine Client is a small mod manager for [A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/) (ADOFAI). It installs a mod loader ([Celestine](https://github.com/PrismMods/Celestine), [MelonLoader](https://melonwiki.xyz/), [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) or [NeoUMM](https://github.com/modlist-org/NeoUMM)) and manages your mods. It works with game versions 2.x and 3.x. The app is about 16 MB on macOS and 8 MB on Linux.
+
+On macOS, Celestine is the default loader for game v3.x and later. It is not available for Linux yet, where the default is MelonLoader.
 
 > [!Note]
-> Mods that depend on JALib (JipperResourcePack, PACL, BetterCalibration, etc.) are supported with MelonLoader on macOS, including Apple Silicon.
+> Mods that depend on JALib, such as JipperResourcePack, PACL and BetterCalibration, work with Celestine and MelonLoader on macOS, including Apple Silicon.
 
-## Auto-installer Download
+## Features
 
-https://github.com/sbrothers7/CelestineClient/releases/latest
+| Feature | Description |
+|---|---|
+| Starting the game | Start ADOFAI from the Home tab, which also shows loader problems and updates. It works without Steam too, but then there is no Workshop browsing, achievements or cloud saves. |
+| Mod loaders | Installs Celestine, MelonLoader, Unity Mod Manager or NeoUMM. You can switch later, and your mods move to the folder the new loader reads. |
+| Finding mods | Mods from modlist.org, TUF and our own `mods.json` in one list, with search, categories and sorting. |
+| Installing and removing mods | Picks the file for your game version. You can turn off or remove several mods at once. A mod that is off keeps its files and settings. |
+| Updates | Update one mod or all of them. You can also go back to an older version or try a beta. |
+| Game versions | Shows whether a mod works with your game version, and which version or Steam branch it needs otherwise. |
+| Undo | Lists your recent changes so you can undo them. Permanently deleted mods cannot be restored. |
+| Changes while playing | If the game is open, changes wait until it closes. The app can also restart the game for you. |
+| Fixing problems | Finds missing loader files, duplicate mods, mods made for another loader and similar problems, and fixes what it can. Also lists mods that failed to load last time. |
+| Problem reports | Sends logs and setup details to the developers, without personal information. |
+| Settings | Language, light or dark theme, animation speed, and hiding the app while you play. With Celestine, also the loading screen and whether its menu opens on startup. |
+| App, terminal and command line | All three manage the same mods and loaders. The app is in English and Korean. |
+| Platforms | macOS 12 or later (Apple Silicon and Intel) and Linux x64. Only tested on a Mac so far. |
 
-- macOS: `Installer-macos.zip` (`Celestine Client.app`)
-- Linux (x64): `Installer-linux.tar.gz`. Unpack it anywhere and run `adofai-mod-installer/adofai_mod_installer`; the first launch adds it to your app menu. Needs GTK 3 and WebKitGTK 4.1 (see Requirements).
+## Celestine
 
-## Command line (final)
+[Celestine](https://github.com/PrismMods/Celestine) is our own mod loader for ADOFAI, available for macOS.
+
+- Runs Unity Mod Manager and MelonLoader mods side by side, from one `Mods` folder.
+- Has an in-game menu (Ctrl + F10) with every mod and its settings. You can turn mods on or off there.
+- Shows which mod is loading while the game starts.
+- If the game crashes while a mod starts, turns that mod off. Also shows why a mod failed to load.
+- Runs natively on Apple Silicon.
+
+## Loader comparison
+
+| | Celestine | MelonLoader | Unity Mod Manager | BepInEx 5 | NeoUMM |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Available to download | macOS | ✓ | ✓ | ✓ | ✓ |
+| Works with other Unity games | X | ✓ | ✓ | ✓ | ✓ |
+| Loads UMM mods | ✓ | Plugin | ✓ | Plugin | ✓ |
+| Loads MelonLoader mods | ✓ | ✓ | X | Plugin | ✓ |
+| Loads BepInEx plugins | X | X | X | ✓ | ✓ |
+| In-game mod menu | ✓ | Plugin | ✓ | Plugin | ✓ |
+| Turn mods on or off in game | ✓ | X | ✓ | X | ✓ |
+| Reload mods without restarting | ✓ | ? | ✓ | Plugin | ✓ |
+| Shows mod updates in game | ✓ | ? | ✓ | ? | ✓ |
+| Install mods in game | X | X | X | X | ✓ |
+| Error tracing and recommended actions | ✓ | ? | X | ? | X |
+| Restart the game from the menu | ✓ | X | X | X | X |
+| Workshop levels without Steam | ✓ | X | X | X | X |
+| Native on Apple Silicon | ✓ | Next version | 0.34.0 or later | 5.4.23.6 or later | ✓ |
+
+- X: not supported. ?: unconfirmed.
+- Plugin: needs a separate plugin. Some are old: the one that loads UMM mods in BepInEx is from 2019, and the one for MelonLoader mods supports MelonLoader 0.5.7.
+- Reloading only works for mods that allow it.
+- MelonLoader 0.7.3 has no Apple Silicon build. Its changelog lists support for 0.7.4.
+- NeoUMM's menu lists BepInEx plugins without their settings.
+
+Checked in December 2026 against each project's code, releases and documentation.
+
+## Download
+
+https://github.com/PrismMods/CelestineClient/releases/latest
+
+- **macOS:** `Installer-macos.zip` (`Celestine Client.app`)
+- **Linux (x64):** `Installer-linux.tar.gz`. Extract it to any folder and run `adofai-mod-installer/adofai_mod_installer`. The first launch adds the app to your application menu. GTK 3 and WebKitGTK 4.1 are required (see [Requirements](#requirements)).
+
+## Command line
+
+Install the `cmm` command:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/install.sh | bash
 ```
 
-To remove final (add `-s -- --keep-config` after `bash` to keep its settings; mod loaders, mods and the GUI app stay):
+Uninstall it (append `-s -- --keep-config` after `bash` to keep its settings; mod loaders, mods and the app are not removed):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/uninstall.sh | bash
 ```
 
 | Command | What it does |
 |---|---|
 | `cmm install` | Install the default loader (or show what is installed) |
 | `cmm install --ml` / `--native` / `--rosetta` | Install MelonLoader / UMM native / UMM Rosetta |
-| `cmm install --celestine` | Install Celestine, or use the copy in the game folder while it has no public download |
+| `cmm install --celestine` | Install Celestine (macOS) |
+| `cmm install --neoumm` | Install [NeoUMM](https://github.com/modlist-org/NeoUMM) with its own installer, downloaded from its releases |
 | `cmm install --umm` | Install UMM with the classic patch (the same as `--rosetta`; Rosetta only on an Apple Silicon Mac) |
 | `cmm reinstall` | Reinstall the current loader |
 | `cmm reinstall --<method>` | Reinstall with another method |
@@ -44,38 +102,48 @@ curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/u
 | `cmm search [text]` / `-s` | Search the mod list (no text lists every mod with its versions and game versions) |
 | `cmm install --mod <mod>` / `mi` | Install a mod |
 | `cmm mr <mod>` (`--keep`) | Remove a mod (`--keep` keeps its settings) |
+| `cmm restore <name>` | Turn a mod removed with `--keep` back on |
 | `cmm upgrade` | Upgrade all installed mods |
 | `cmm upgrade <slug>` | Upgrade one mod |
+| `cmm history` | List the changes that can be undone |
+| `cmm revert <number>` | Undo a change from that list, and the changes after it |
+| `cmm pending` | Show the changes waiting for the game to close |
+| `cmm pending apply` (`--wait` / `--restart`) | Apply them (`--wait` waits for the game to close, `--restart` restarts it) |
+| `cmm pending clear` | Discard them |
+| `cmm quit` | Quit the game |
+| `cmm failed` | List the mods that failed to load at the last launch |
+| `cmm report` (`--note <text>`) | Send a problem report |
 | `cmm update` | Update the CLI, TUI and GUI app (in Applications, or on Linux the copy in your app menu) to the latest release |
-| `cmm auto-update [on\|off]` | Show or set automatic updates (on by default: final checks once a day before a command) |
+| `cmm auto-update [on\|off]` | Show or set automatic updates (on by default: `cmm` checks once a day before a command) |
 
-`cmmtui` opens the terminal UI (press `c` there to check for updates) and `cmmgui` opens the Celestine Client app. Add `-y` to skip confirmations. On Linux (x64), the native build supports Celestine, MelonLoader or UMM (`--umm`), which needs `mono` and `expect` (e.g. `sudo apt install mono-complete expect`).
+`cmmtui` opens the terminal UI (press `c` to check for updates), and `cmmgui` opens the app. Add `-y` to skip confirmations. On Linux (x64), MelonLoader, NeoUMM and UMM (`--umm`) are supported; UMM requires `mono` and `expect` (for example, `sudo apt install mono-complete expect`).
 
+## Problem reports
 
-## Report button
+The **Report a problem** button sends:
 
-The Report button ("Report a problem") sends:
-
-- your note and an optional Discord name
-- the app version, your OS and CPU architecture
+- your note and, optionally, your Discord name
+- the app version, operating system and CPU architecture
 - the game version and folder path, the loader, and the Steam launch options
-- the installed mods (including disabled ones) and any pending actions
-- your last 10 recent changes (history)
+- the installed mods, including disabled ones, and any pending changes
+- your 10 most recent changes
 - the recent `Player.log` and loader log
 
-Before sending, it hides your home folder, your user name, and Steam IDs. You can see everything in "What will be sent" before you press Send. If sending fails, "Save report as file" keeps it as a file you can share another way.
+Your home folder, user name and Steam IDs are removed before sending. **What will be sent** shows the full report before you press **Send**. If sending fails, **Save report as file** saves it so you can share it another way.
 
 ## Notes
 
-- **Unofficial.** Celestine Client isn't made by or affiliated with 7th Beat Games.
-- **Stability.** Mods and mod loaders can crash the game or make it unstable. After the game updates, uninstall your mod loader, then install it again once your mods support the new version.
+- **Unofficial project.** Celestine Client is not made by or affiliated with 7th Beat Games.
+- **Stability.** Mods and mod loaders may crash the game or make it unstable. After a game update, uninstall the mod loader and reinstall it once your mods support the new version. If you run into problems, try playing without mods, reinstall the mod loader, or contact the mod's developers.
 - **Major AI use.** AI tools wrote much of this project's code, text and graphics. People direct, review and test the work.
 
 ## Requirements
 
-- macOS 12 or newer (Apple Silicon and Intel), with a Steam install of ADOFAI at the default path (`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)
-- Linux x64 with GTK 3 and WebKitGTK 4.1 (version 2.40 or newer): `libwebkit2gtk-4.1-0` on Debian/Ubuntu, `webkit2gtk4.1` on Fedora, `webkit2gtk-4.1` on Arch
+- macOS 12 or later (Apple Silicon or Intel), with ADOFAI installed through Steam at the default location (`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)
+- Linux x64 with GTK 3 and WebKitGTK 4.1 (version 2.40 or later): `libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora, `webkit2gtk-4.1` on Arch
 
-The `cmm` command installs any of `mono`, `expect`, `wget` it needs, using [Homebrew](https://brew.sh) on macOS.
+Celestine Client has only been tested on a Mac so far.
 
-[More Info](INFO.md)
+The `cmm` command installs `mono`, `expect` and `wget` as needed, using [Homebrew](https://brew.sh) on macOS.
+
+[More information](INFO.md)

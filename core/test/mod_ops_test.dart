@@ -633,6 +633,30 @@ void main() {
       expect(Directory(p.join(game, 'Mods', 'Quartz.dll')).existsSync(), isTrue);
     });
 
+    test('turns off the mod a load report calls by its display name', () {
+      mod('Mods/CourseMod');
+      File(p.join(game, 'Mods', 'CourseMod', 'Info.json'))
+          .writeAsStringSync('{"Id":"CourseMod","DisplayName":"Course Mod"}');
+      expect(ModOps.turnOff('Course Mod', AmmRecord(), game), ['Mods/CourseMod']);
+      expect(ModStore.scanArchived(), hasLength(1));
+    });
+
+    test('a recorded mod turned off by another of its names keeps its record', () {
+      mod('Mods/B_1.0');
+      File(p.join(game, 'Mods', 'B_1.0', 'Info.json'))
+          .writeAsStringSync('{"Id":"BId","DisplayName":"The B"}');
+      for (final name in ['The B', 'BId', 'b_1.0']) {
+        final r = AmmRecord()
+          ..mods['both'] = const RecordEntry(
+              source: 'modlist.org', version: '1', paths: ['Mods/B_1.0']);
+        ModOps.turnOff(name, r, game);
+        expect(r.mods, isEmpty);
+        final back = AmmRecord();
+        ModOps.turnOn(ModStore.scanArchived().single.key, back, game);
+        expect(back.mods['both']?.version, '1', reason: name);
+      }
+    });
+
     test('throws when nothing matches', () {
       expect(() => ModOps.remove('zzz', AmmRecord(), game),
           throwsA(predicate((e) => e.toString() == 'No installed mod matches "zzz".')));
@@ -730,6 +754,29 @@ void main() {
       expect(v.map((x) => x.tag), ['v2.1-b1']);
     });
 
+    test('Celestine, which loads both, takes the newer build', () async {
+      Mod two(String umm, String melon) => Mod(id: 'B', slug: 'b', url: 'https://x/b.zip', version: umm,
+          urlMelon: 'https://x/bm.zip', versionMelon: melon,
+          repo: 'o/b', asset: r'^nope$', repoMelon: 'o/gh', assetMelon: r'^gh-');
+      final newer = Catalog.merge([two('1.7.0', '2.0.5')], [theirs('b', version: '2.0.4')]).find('b')!;
+      final e = await ModOps.install(newer, target(celestine: true));
+      expect((requested.single.path, e.version), ('/bm.zip', '2.0.5'));
+      expect(ModOps.versionFor(newer, target(celestine: true)), '2.0.5');
+      expect(ModOps.versionFor(newer, target()), '1.7.0', reason: 'what UMM gets, not what modlist.org has');
+      expect((await ModOps.versions(newer, target(celestine: true))).map((x) => x.tag), ['v2.1-b1']);
+
+      final same = Catalog.merge([two('3.0.2', '3.0.2')], []).find('b')!;
+      requested.clear();
+      await ModOps.install(same, target(celestine: true));
+      expect(requested.single.path, '/b.zip');
+
+      final r = AmmRecord()
+        ..mods['b'] = const RecordEntry(source: 'mods.json', version: '1.7.0', paths: ['Mods/B_1.7.0']);
+      final up = ModOps.upgrades(Catalog([newer]), r, [], target(celestine: true)).upgrades.single;
+      expect((up.from, up.to), ('1.7.0', '2.0.5'));
+      expect(ModOps.upgrades(Catalog([newer]), r, [], target()).upgrades, isEmpty);
+    });
+
     test('install of a version fetches and records that one', () async {
       final c = Catalog.merge([gh], []);
       final v = (await ModOps.versions(c.find('gh')!, target())).last;
@@ -772,6 +819,30 @@ void main() {
         ..mods['both'] = const RecordEntry(
             source: 'modlist.org', version: '2', paths: ['UMMMods/B']);
       expect(ModOps.upgrades(catalog, r, ModStore.scanInstalled(), target()).upgrades, isEmpty);
+    });
+
+    /// The updates offered for a mod recorded at [recorded] whose own
+    /// Info.json says [own], when the catalog has [latest].
+    List<Upgrade> offered(String recorded, String own, String latest) {
+      File(p.join(game, 'Mods', 'B', 'Info.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{"Id":"B","Version":"$own"}');
+      final r = AmmRecord()
+        ..mods['both'] = RecordEntry(
+            source: 'modlist.org', version: recorded, paths: ['Mods/B'], branch: 'alpha');
+      return ModOps.upgrades(catalog, r, ModStore.scanInstalled(), target(), branches: {
+        'both': ModlistBranch(id: 'a1', name: 'alpha', isBeta: true, version: latest)
+      }).upgrades;
+    }
+
+    test('a version copied in by hand over a recorded mod is not offered again', () {
+      expect(offered('1.0.0-a10', '1.0.0-a12', '1.0.0-a12'), isEmpty);
+      expect(offered('1.0.0-a10', '1.0.0-a11', '1.0.0-a12').single.to, '1.0.0-a12');
+    });
+
+    test("a mod's own version that is vaguer or ahead hides no update", () {
+      expect(offered('1.0.0-a12', '1.0.0', '1.0.0').single.to, '1.0.0');
+      expect(offered('1.5', '2.0', '1.6').single.to, '1.6');
     });
 
     test('upgrades skips entries whose files are gone', () {
@@ -884,6 +955,22 @@ void main() {
       expect(items.single.slug, 'both');
       expect(items.single.version, '1');
       expect(items.single.file, isNull);
+    });
+
+    test('shows the version copied in by hand over a recorded mod', () {
+      String? shown(String own) {
+        File(p.join(game, 'Mods', 'B', 'Info.json'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('{"Id":"B","Version":"$own"}');
+        final r = AmmRecord()
+          ..mods['both'] = const RecordEntry(
+              source: 'modlist.org', version: '1.0.0-a10', paths: ['Mods/B']);
+        return ModOps.installedItems(catalog, r, ModStore.scanInstalled(), game).single.version;
+      }
+
+      expect(shown('1.0.0-a12'), '1.0.0-a12');
+      // Less than the record says, not another version.
+      expect(shown('1.0.0'), '1.0.0-a10');
     });
 
     test('matches a hand-added folder by Id and keeps its path', () {

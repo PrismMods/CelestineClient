@@ -4,13 +4,14 @@ enum LogLevel { info, ok, error, detail }
 
 enum LoaderType { umm, melonLoader }
 
-/// How a loader is installed: MelonLoader, native UMM, UMM under Rosetta, or
-/// Celestine.
+/// How a loader is installed: MelonLoader, native UMM, UMM under Rosetta,
+/// Celestine, or NeoUMM.
 enum Method {
   ml,
   native,
   rosetta,
-  celestine;
+  celestine,
+  neoumm;
 
   /// Matches [name] case-insensitively; null when unknown. `umm` names the
   /// classic UMM patch, which is the rosetta method without Rosetta on an

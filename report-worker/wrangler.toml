@@ -4,7 +4,7 @@ compatibility_date = "2026-12-01"
 
 [vars]
 # The catalog whose repos the /releases proxy will answer for (the app's own copy).
-MODS_JSON = "https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/mods.json"
+MODS_JSON = "https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/mods.json"
 
 [[ratelimits]]
 name = "LIMITER"

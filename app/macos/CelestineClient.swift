@@ -139,11 +139,23 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
             : theme == "theme-dark" ? NSAppearance(named: .darkAqua) : nil
     }
 
+    // The Dock's and Finder's. Finder keeps a custom icon as the file "Icon\r" in the app, so an update removes it.
+    func setIcon(_ name: String) {
+        let app = Bundle.main.bundlePath, custom = name != "blue"
+        let image = custom ? NSImage(contentsOf: web.appendingPathComponent("icons/\(name).png")) : nil
+        if custom && image == nil { return }
+        NSApp.applicationIconImage = image
+        let known = UserDefaults.standard.string(forKey: "icon") ?? "blue"
+        if known == name && FileManager.default.fileExists(atPath: app + "/Icon\r") == custom { return }
+        if NSWorkspace.shared.setIcon(image, forFile: app) { UserDefaults.standard.set(name, forKey: "icon") }
+    }
+
     func shell(_ what: String) {
         switch what {
         case "theme-light", "theme-dark", "theme-system":
             UserDefaults.standard.set(what, forKey: "theme")
             setTheme(what)
+        case _ where what.hasPrefix("icon-"): setIcon(String(what.dropFirst(5)))
         case "focusGame": focusGame()
         case "hide":
             hid = true

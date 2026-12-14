@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:amm/src/backend/jobs.dart';
 import 'package:amm/src/backend/queries.dart';
 import 'package:amm/src/backend/server.dart';
 import 'package:amm/src/context.dart';
@@ -179,8 +180,14 @@ void main() {
 
     fakeGame(env);
     for (final l in LoaderKind.values) {
-      final lost = l == LoaderKind.umm && Platform.isMacOS;
-      expect(await offer(l), lost ? 'noMods' : 'mods', reason: l.name);
+      final want = !Platform.isMacOS
+          ? 'mods'
+          : switch (l) {
+              LoaderKind.umm => 'noMods',
+              LoaderKind.neoumm => null,
+              _ => 'mods',
+            };
+      expect(await offer(l), want, reason: l.name);
     }
     SteamConfig.overrideRunning(true);
     expect(await offer(LoaderKind.celestine), null);
@@ -193,7 +200,7 @@ void main() {
   test('state gives the Loader tab its method and choices', () async {
     final none = (await ask('state'))['data'];
     expect(none['current'], null);
-    expect(none['methods'], ['celestine', 'ml', 'native', 'rosetta']);
+    expect(none['methods'], ['celestine', 'ml', 'neoumm', 'native', 'rosetta']);
     final ml = (await ask(
       'state',
       facts: env.facts(loader: LoaderKind.melonLoader),
@@ -233,6 +240,21 @@ void main() {
       {for (final e in r['data']['entries']) e['slug']: e['updated']},
       {'good': '2026-12-01T00:00:00Z', 'bad': null},
     );
+  });
+
+  test('catalog shows the version the loader would get', () async {
+    final cat = Catalog.merge(
+      [
+        const Mod(id: 'EER', slug: 'eer', url: 'u', version: '1.7.0', urlMelon: 'm', versionMelon: '2.0.5'),
+      ],
+      [const ModlistMod(slug: 'eer', name: 'EER', version: '2.0.4')],
+    );
+    Future<Object?> version(LoaderKind l) async =>
+        (await ask('catalog', facts: env.facts(loader: l), catalog: cat))['data']['entries'].single['version'];
+    expect(await version(LoaderKind.celestine), '2.0.5');
+    expect(await version(LoaderKind.melonLoader), '2.0.5');
+    expect(await version(LoaderKind.umm), '1.7.0');
+    expect(await version(LoaderKind.none), '2.0.4', reason: 'no loader: what the sites list');
   });
 
   test('catalog lists loader-bound mods with the loader they need', () async {
@@ -526,6 +548,12 @@ void main() {
             branch: 'main',
           ))
         .save(env.game.path);
+    httpClient = MockClient(
+      (_) async => http.Response(
+        '{"mod":{"branches":[{"_id":"m","name":"main","latestVersion":{"version":"3.0.2"}}]}}',
+        200,
+      ),
+    );
     final on = (await ask(
       'installed',
       facts: env.facts(loader: LoaderKind.umm),
@@ -544,7 +572,8 @@ void main() {
     expect(ours['ref'], 'quartz');
     expect(ours['recorded'], true);
     expect(ours['branch'], 'main');
-    expect(ours.containsKey('latest'), isFalse);
+    // From its branch, not the catalog's 2.1.1.
+    expect(ours['latest'], '3.0.2');
   });
 
   test('installed tells Celestine about a newer release', () async {
@@ -670,6 +699,34 @@ void main() {
     expect((await ask('failed', facts: env.facts(loader: LoaderKind.celestine)))['data']['problems'],
         [{'mod': 'Gamma', 'message': 'boom'}]);
     expect((await ask('failed', facts: env.facts(loader: LoaderKind.umm)))['data']['problems'], isEmpty);
+  });
+
+  test('no query shares its name with a job, which would run instead', () {
+    expect(queries.keys.toSet().intersection(jobs.keys.toSet()), isEmpty);
+  });
+
+  test('loaderVersions gives each offered method the version it installs', () async {
+    final f = env.facts(loader: LoaderKind.umm);
+    httpClient = MockClient((r) async => r.url.path.endsWith('adofai-melonloader.sh')
+        ? http.Response('MELON_VERSION="0.7.3"', 200)
+        : http.Response('', 503));
+    final v = (await ask('loaderVersions', facts: f))['data'] as Map;
+    expect(v['ml'], '0.7.3');
+    expect(v.keys, containsAll(['ml', 'celestine']));
+    expect(v['celestine'], isNull, reason: 'one that fails is unknown, not an error');
+  });
+
+  test('newerLoader is null without a newer version or a network', () async {
+    File('${env.game.path}/MelonLoader/net35/MelonLoader.dll')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([for (final c in 'FileVersion\x00\x000.7.3.0\x00'.codeUnits) ...[c, 0]]);
+    final f = env.facts(loader: LoaderKind.melonLoader);
+    httpClient = MockClient((_) async => http.Response('MELON_VERSION="0.7.4"', 200));
+    expect((await ask('newerLoader', facts: f))['data'], '0.7.4');
+    httpClient = MockClient((_) async => http.Response('MELON_VERSION="0.7.3"', 200));
+    expect((await ask('newerLoader', facts: f))['data'], null);
+    httpClient = MockClient((_) async => throw const SocketException('off'));
+    expect((await ask('newerLoader', facts: f))['data'], null);
   });
 
   test('celestineRelease is false without a public release or a network', () async {

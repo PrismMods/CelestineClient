@@ -126,14 +126,15 @@ class GameProcess {
   /// Input Monitoring in this app's name. The variables are those of the
   /// loader's launch script, which Steam runs otherwise. A game opened so starts
   /// in `/`. MelonLoader and Celestine go to the game's folder themselves; UMM
-  /// looks for `Mods` from the working folder, so it finds none.
+  /// looks for `Mods` from the working folder, so it finds none. NeoUMM isn't
+  /// started this way on macOS: its script also adds every mod's own libraries.
   static ({List<String> cmd, bool mods})? direct(
       String gameRoot, LoaderKind loader, {String? os}) {
     String at(String name) => p.join(gameRoot, name);
     switch (os ?? Platform.operatingSystem) {
       case 'macos':
         final app = at('ADanceOfFireAndIce.app');
-        if (!Directory(app).existsSync()) return null;
+        if (!Directory(app).existsSync() || loader == LoaderKind.neoumm) return null;
         final env = switch (loader) {
           LoaderKind.celestine => {
               'DOORSTOP_ENABLED': '1',
@@ -170,7 +171,7 @@ class GameProcess {
           return (
             cmd: [
               ...switch (loader) {
-                LoaderKind.celestine => [at('run.sh')],
+                LoaderKind.celestine || LoaderKind.neoumm => [at('run.sh')],
                 LoaderKind.melonLoader => [at('setup_helper.sh')],
                 _ => const <String>[],
               },

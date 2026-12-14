@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
+import 'install/neoumm_loader.dart';
 import 'models.dart';
 
 /// One mod recorded as installed by amm.
@@ -33,6 +34,12 @@ class RecordEntry {
         sha256: e['sha256'] as String?,
         branch: e['branch'] as String?,
       );
+
+  RecordEntry withPaths(List<String> paths) => RecordEntry(
+      source: source, version: version, paths: paths, sha256: sha256, branch: branch);
+
+  RecordEntry withBranch(String? branch) => RecordEntry(
+      source: source, version: version, paths: paths, sha256: sha256, branch: branch);
 
   Map<String, dynamic> toJson() => {
         'source': source,
@@ -100,18 +107,31 @@ class AmmRecord {
   void movePaths(String fromDir, String toDir, List<String> names) {
     for (final slug in mods.keys.toList()) {
       final e = mods[slug]!;
-      mods[slug] = RecordEntry(
-        source: e.source,
-        version: e.version,
-        sha256: e.sha256,
-        branch: e.branch,
-        paths: [
-          for (final path in e.paths)
-            names.any((n) => path == '$fromDir/$n' || path.startsWith('$fromDir/$n/'))
-                ? '$toDir${path.substring(fromDir.length)}'
-                : path,
-        ],
-      );
+      mods[slug] = e.withPaths([
+        for (final path in e.paths)
+          names.any((n) => path == '$fromDir/$n' || path.startsWith('$fromDir/$n/'))
+              ? '$toDir${path.substring(fromDir.length)}'
+              : path,
+      ]);
+    }
+  }
+
+  /// Follows mods NeoUMM moved. A loose DLL that got a folder of its own is
+  /// recorded as that folder, so what it keeps there goes with it.
+  void follow(List<NeoStep> steps) {
+    for (final s in steps) {
+      final to = s.to;
+      if (to == null) continue;
+      final loose = p.posix.dirname(s.from) == 'Mods' && p.posix.dirname(p.posix.dirname(to)) == 'Mods';
+      mods.updateAll((_, e) => e.withPaths([
+            for (final path in e.paths)
+              if (path == s.from)
+                loose ? p.posix.dirname(to) : to
+              else if (p.posix.isWithin(s.from, path))
+                p.posix.join(to, p.posix.relative(path, from: s.from))
+              else
+                path,
+          ]));
     }
   }
 

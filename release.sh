@@ -83,11 +83,11 @@ cat >"$NOTES" <<EOF
 ${CHANGES:-- (no commits)}
 
 ### Installation | 설치 방법
-[![Downloads](https://img.shields.io/github/downloads/sbrothers7/CelestineClient/total?style=flat-square&logo=github&label=Downloads&color=2ea44f)]()
+[![Downloads](https://img.shields.io/github/downloads/PrismMods/CelestineClient/total?style=flat-square&logo=github&label=Downloads&color=2ea44f)]()
 
 - macOS: \`Installer-macos.zip\`
 - Linux (x64): \`Installer-linux.tar.gz\`
-- Command line: \`curl -fsSL https://raw.githubusercontent.com/sbrothers7/CelestineClient/v3/cli/install.sh | bash\`, or \`cmm update\`
+- Command line: \`curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/v3/cli/install.sh | bash\`, or \`cmm update\`
 
 Unzip Installer-macos.zip, then open the resulting app
 Installer-macos.zip을 압축 해제 후 설치기 앱을 실행해주세요

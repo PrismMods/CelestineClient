@@ -201,3 +201,18 @@ test('releases: 502 when mods.json cannot be read', async () => {
   const f = async () => new Response('x', { status: 500 });
   assert.equal((await releases(get('/releases/owner/mod'), renv, f, memCache())).status, 502);
 });
+
+test('a mod report names its mod instead of the app', async () => {
+  const { f, calls } = hook();
+  const body = { meta: { mod: 'Topaz 1.4.0', os: 'macos', loader: 'celestine', note: 'n' }, logs: { 'TopazLog.txt': 'x' } };
+  const r = await handle(post(gz(body)), env(), f);
+  assert.equal(r.status, 200);
+  const { id } = await r.json();
+  const p = JSON.parse(calls[0].init.body.get('payload_json'));
+  assert.equal(p.embeds[0].title, `Report ${id} · Topaz 1.4.0`);
+  const v = Object.fromEntries(p.embeds[0].fields.map((x) => [x.name, x.value]));
+  assert.equal(v.Loader, 'celestine');
+  // Neither an app nor a mod: not a report.
+  const r2 = await handle(post(gz({ meta: { os: 'macos' }, logs: {} })), env(), f);
+  assert.equal(r2.status, 400);
+});

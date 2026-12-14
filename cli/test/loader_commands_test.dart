@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:amm/src/doctor.dart';
 import 'package:amm/src/loader_commands.dart';
 import 'package:amm/src/msg.dart';
 import 'package:amm_core/amm_core.dart';
@@ -63,7 +64,7 @@ void main() {
     expect(await status(env.ctx(facts: f)), 0);
     final s = env.sink.toString();
     expect(s, contains('Loader:         MelonLoader 0.7.3 (ml)\n'));
-    expect(s, contains('Copy:           modified by kkorenn\n'));
+    expect(s, contains('Copy:           modified by koren\n'));
   });
 
   test('status without a loader says none', () async {
@@ -159,7 +160,7 @@ void main() {
       expect(record().mods['a']!.paths, ['Mods/A']);
       expect(
         env.sink.toString(),
-        contains("MelonLoader mods in Mods/ won't load under UMM."),
+        contains("MelonLoader mods in Mods/ won't load under Unity Mod Manager: "),
       );
     },
   );
@@ -324,10 +325,44 @@ void main() {
     expect(record().method, Method.ml);
   });
 
-  test('reinstall same method confirms, uninstalls and installs', () async {
+  test('reinstall same method replaces it in place, so a failure leaves a loader', () async {
     final f = env.facts(loader: LoaderKind.melonLoader);
     expect(await reinstall(env.ctx(facts: f)), 0);
-    expect(env.calls, [uninst(Method.ml), inst(Method.ml)]);
+    expect(env.calls, [inst(Method.ml)]);
+    expect(env.sink.toString(), isNot(contains('Uninstall MelonLoader')));
+    env.calls.clear();
+    expect(await reinstall(env.ctx(facts: env.facts(loader: LoaderKind.umm))), 0);
+    expect(env.calls, [inst(Method.native)]);
+  });
+
+  test('reinstall of the classic UMM patch goes out first and keeps which mods are on', () async {
+    final f = env.facts(loader: LoaderKind.umm, version: '2.9.8', major: 2, hasArm64Slice: false);
+    final on = File('${GamePaths.dataDir}/Managed/UnityModManager/Params.xml')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('on');
+    // As the uninstall script does.
+    env.onScript = () {
+      if (on.parent.existsSync()) on.parent.deleteSync(recursive: true);
+    };
+    expect(await reinstall(env.ctx(facts: f)), 0);
+    expect(env.calls, [uninst(Method.rosetta), inst(Method.rosetta)]);
+    expect(on.readAsStringSync(), 'on');
+  });
+
+  test('a reinstall leaves Steam open when it starts the loader already', () async {
+    File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '"UserLocalConfigStore" { "Software" { "Valve" '
+        '{ "Steam" { "apps" { "977950" { } } } } } }',
+      );
+    SteamConfig.overrideRunning(true);
+    final f = env.facts(loader: LoaderKind.melonLoader);
+    expect(await reinstall(env.ctx(facts: f)), 0);
+    expect(env.sink.toString(), contains('Reopened Steam.'));
+    env.sink.clear();
+    expect(await reinstall(env.ctx(facts: f)), 0);
+    expect(env.sink.toString(), isNot(contains('Reopened Steam.')));
   });
 
   test('reinstall without confirmation changes nothing', () async {
@@ -450,7 +485,7 @@ void main() {
       expect(await reinstall(env.ctx(facts: f), method: Method.celestine), 1);
       expect(env.calls, isEmpty);
       expect(options(), contains('setup_helper.sh'));
-      expect(env.sink.toString(), contains('no public download yet'));
+      expect(env.sink.toString(), contains('no download for this system yet'));
     });
 
     test('without a release its files in the game folder are used', () async {
@@ -478,7 +513,7 @@ void main() {
       release(false);
       expect(await install(env.ctx()), 0);
       expect(env.calls, [inst(Method.ml)]);
-      expect(env.sink.toString(), contains('no public download yet; using MelonLoader'));
+      expect(env.sink.toString(), contains('no download for this system yet; using MelonLoader'));
     });
 
     test('a switch cleans up after the other loaders; a reinstall does not', () async {
@@ -517,6 +552,100 @@ void main() {
       await status(env.ctx(facts: env.facts(loader: LoaderKind.celestine)));
       expect(env.sink.toString(), contains('Celestine (celestine)'));
       expect(env.sink.toString(), matches(RegExp('Launch options: +not set')));
+    });
+  });
+
+  group('NeoUMM', () {
+    late File cfg;
+    final cache = NeoUmmLoader.cacheDir;
+    tearDown(() => NeoUmmLoader.cacheDir = cache);
+
+    /// A program that takes MelonLoader out, folds Mods/A.dll and puts itself in.
+    const good = r"""#!/bin/sh
+g=$2
+case "$*" in
+  *--json*) echo '{"steps":[{"op":"remove","path":"MelonLoader","why":"gone"},{"op":"move","from":"Mods/A.dll","to":"Mods/A/A.dll","why":"folder"}],"blocked":null}' ;;
+  *) rm -rf "$g/MelonLoader"; mkdir -p "$g/UnityModManager" "$g/Mods/A"; echo x > "$g/UnityModManager/BepInEx.dll"
+     [ -e "$g/Mods/A.dll" ] && mv "$g/Mods/A.dll" "$g/Mods/A/A.dll"
+     echo 'target_assembly="UnityModManager/UnityModManager.dll"' > "$g/run.sh" ;;
+esac
+""";
+
+    void release(String program) => httpClient = MockClient(
+      (r) async => r.url.host != 'api.github.com'
+          ? http.Response.bytes(utf8.encode(program), 200)
+          : http.Response(
+              jsonEncode({
+                'tag_name': 'v26.1.5',
+                'assets': [
+                  {
+                    'name': NeoUmmLoader.asset,
+                    'browser_download_url': 'https://github.com/neoumm',
+                    'digest': 'sha256:${sha256Hex(utf8.encode(program))}',
+                  },
+                ],
+              }),
+              200,
+            ),
+    );
+
+    setUp(() {
+      NeoUmmLoader.cacheDir = '${env.tmp.path}/cache';
+      cfg = File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          '"UserLocalConfigStore" { "Software" { "Valve" '
+          '{ "Steam" { "apps" { "977950" { "LaunchOptions" '
+          r'"%command% -x" } } } } } }',
+        );
+      for (final n in ['Mods/A.dll', 'MelonLoader/x']) {
+        File('${env.game.path}/$n').createSync(recursive: true);
+      }
+      (AmmRecord()
+            ..mods['a'] = const RecordEntry(source: 'modlist.org', paths: ['Mods/A.dll']))
+          .save(env.game.path);
+    });
+    String options() => SteamConfig.readLaunchOptions(cfg.readAsStringSync())!;
+
+    test('a switch from MelonLoader is left to it, and uninstall takes it out', () async {
+      release(good);
+      final ml = env.facts(loader: LoaderKind.melonLoader);
+      expect(await reinstall(env.ctx(facts: ml), method: Method.neoumm, dryRun: true), 0);
+      expect(env.sink.toString(), contains('Remove MelonLoader (gone)'));
+      expect(NeoUmmLoader.present(env.game.path), isFalse);
+
+      expect(await reinstall(env.ctx(facts: ml), method: Method.neoumm), 0);
+      expect(env.calls, isEmpty);
+      expect(options(), '"${env.game.path}/run.sh" %command% -x');
+      expect(SteamConfig.launchLoader(), LoaderKind.neoumm);
+      expect(record().method, Method.neoumm);
+      expect(record().mods['a']!.paths, ['Mods/A']);
+
+      final neo = env.facts(loader: LoaderKind.neoumm);
+      expect(await uninstall(env.ctx(facts: neo)), 0);
+      expect(options(), '%command% -x');
+      expect(File('${env.game.path}/Mods/A/A.dll').existsSync(), isTrue);
+      expect(File('${env.game.path}/run.sh').existsSync(), isFalse);
+    }, testOn: '!windows');
+
+    test('when it refuses, the old loader stays', () async {
+      release('#!/bin/sh\necho "{\\"steps\\":[],\\"blocked\\":\\"No\\"}"\n');
+      File('${env.game.path}/celestine/Celestine.Core.dll').createSync(recursive: true);
+      final f = env.facts(loader: LoaderKind.celestine);
+      expect(await reinstall(env.ctx(facts: f), method: Method.neoumm), 1);
+      expect(env.sink.toString(), contains("Couldn't prepare NeoUMM. Nothing changed."));
+      expect(CelestineLoader.present(env.game.path), isTrue);
+    }, testOn: '!windows');
+
+    test('doctor gives a loose MelonLoader mod its folder', () async {
+      for (final n in ['UnityModManager/BepInEx.dll', 'UnityModManager/UnityModManager.dll']) {
+        File('${env.game.path}/$n').createSync(recursive: true);
+      }
+      final f = env.facts(loader: LoaderKind.neoumm);
+      final x = examine(f).firstWhere((x) => x.msg == Msg.docOther);
+      expect(x.args['names'], 'A.dll');
+      expect(await x.fix!(env.ctx(facts: f)), 0);
+      expect(record().mods['a']!.paths, ['Mods/A']);
     });
   });
 

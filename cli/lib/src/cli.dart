@@ -21,11 +21,11 @@ const _usage = '''
 Usage: cmm <command> [options]
 
 Commands:
-  install [--ml|--native|--rosetta|--umm|--celestine]    Install a mod loader
-  reinstall [--ml|--native|--rosetta|--umm|--celestine]  Reinstall the loader
+  install [--<loader>]                        Install a mod loader
+  reinstall [--<loader>]                      Reinstall the loader
       [--dry-run]                             ...only show what it would do
   uninstall                                   Remove the loader
-  default [ml|native|rosetta|umm|celestine]   Show or set the default method
+  default [<loader>]                          Show or set the default method
   status                                      Show the game, loader and mods
   list (-l)                                   List installed mods
   search (-s) [<query>]                       Search the mod catalog (all if no query)
@@ -46,7 +46,8 @@ Commands:
   tui                                         Interactive mode
   help                                        Show this help
 
---umm is the classic UMM patch, another name for --rosetta. Only an Apple
+<loader> is celestine, ml (MelonLoader), neoumm (NeoUMM), native (native UMM)
+or umm. --umm is the classic UMM patch, another name for --rosetta. Only an Apple
 Silicon Mac runs it under Rosetta.
 
 cmm updates itself and the GUI once a day before a command; turn that off
@@ -57,7 +58,7 @@ Global flags: -y/--yes (skip confirmations), -h/--help''';
 /// The help text, for tests.
 String get usageText => _usage;
 
-const _methodFlags = ['ml', 'native', 'rosetta', 'umm', 'celestine'];
+const _methodFlags = ['ml', 'native', 'rosetta', 'umm', 'celestine', 'neoumm'];
 
 /// Rewrites the short aliases in the first position.
 List<String> normalize(List<String> argv) {
@@ -155,7 +156,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       if (cmd.options.contains(m) && cmd[m] as bool) m,
   ];
   if (methods.length > 1) {
-    return usageError('Use only one of --ml, --native, --rosetta, --umm, --celestine.');
+    return usageError('Use only one of --ml, --native, --rosetta, --umm, --celestine, --neoumm.');
   }
   final yes = (top['yes'] as bool) || (cmd['yes'] as bool);
   final name = cmd.name!;
@@ -256,6 +257,10 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
           if (Platform.isLinux) {
             LinuxBundle.maintain(p.dirname(Platform.resolvedExecutable));
           }
+          // The link as the loader needs it, whoever changed the loader last.
+          c.facts().then((f) {
+            if (f.found && !GameProcess.isRunning()) UmmLink.ensure(f.gamePath, f.loader);
+          }, onError: (_) {});
         },
         exit: () async {
           await stdout.flush();

@@ -69,6 +69,7 @@ class ModlistMod {
   final String slug;
   final String name;
   final String summary;
+  final String description; // Markdown, as the mod's page shows it
   final String? version; // latestVersion.version
   final List<String> dependencies; // slugs
   final Set<String> loaders; // empty means the file works with any loader
@@ -85,6 +86,7 @@ class ModlistMod {
     required this.slug,
     required this.name,
     this.summary = '',
+    this.description = '',
     this.version,
     this.dependencies = const [],
     this.loaders = const {},
@@ -105,6 +107,7 @@ class ModlistMod {
       slug: j['slug'] as String,
       name: j['name'] as String,
       summary: j['summary'] as String? ?? '',
+      description: j['description'] as String? ?? '',
       version: latest?['version'] as String?,
       dependencies: ((j['dependencies'] as List?) ?? const []).cast<String>(),
       loaders: {for (final f in files) ?f.loader},

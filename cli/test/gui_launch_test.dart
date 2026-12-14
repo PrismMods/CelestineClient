@@ -23,7 +23,7 @@ void main() {
     expect(code, 1);
     expect(
       env.sink.toString(),
-      contains('https://github.com/sbrothers7/CelestineClient/releases/latest'),
+      contains('https://github.com/PrismMods/CelestineClient/releases/latest'),
     );
   }, skip: Platform.isMacOS ? false : 'macOS: open fails when not installed');
 

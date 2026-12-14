@@ -2,19 +2,19 @@ import 'package:amm_core/amm_core.dart';
 import 'package:path/path.dart' as p;
 
 import 'context.dart';
-import 'loader_commands.dart' show gameFound;
+import 'loader_commands.dart' show foldDlls, gameFound;
 import 'pending_commands.dart';
 
-/// `cmm default [ml|native|rosetta|celestine]`.
+/// `cmm default [ml|native|rosetta|celestine|neoumm]`.
 Future<int> setDefault(Ctx c, String? value) async {
   if (value != null) {
     final m = Method.parse(value);
     if (m == null) {
-      c.out.line('Unknown method "$value". Use ml, native, rosetta, umm or celestine.');
+      c.out.line('Unknown method "$value". Use ml, native, rosetta, umm, celestine or neoumm.');
       return 2;
     }
     if ((await c.facts()).os == 'linux' && m == Method.native) {
-      c.out.log(LogLevel.error, 'On Linux use ml (MelonLoader), umm (UMM) or celestine.');
+      c.out.log(LogLevel.error, 'On Linux use ml (MelonLoader), umm (UMM), celestine or neoumm.');
       return 1;
     }
     c.config.defaultMethod = m;
@@ -133,6 +133,7 @@ ModTarget targetFor(GameFacts f) => ModTarget(
   gameVersion: f.version,
   melon: f.loader == LoaderKind.melonLoader,
   celestine: f.loader == LoaderKind.celestine,
+  neoumm: f.loader == LoaderKind.neoumm,
   platform: f.os,
 );
 
@@ -277,20 +278,39 @@ Future<int> modinstall(
       ? '${e.slug} ${versions[e.slug]!.version}'
       : e.slug;
   c.out.line('Installing: ${plan.order.map(label).join(', ')}');
+  // The copy of an asked mod that is there: swapped, so its settings stay and
+  // no second copy does.
+  final there = _there(cat, record, f.gamePath);
   var failed = false;
   for (final e in plan.order) {
+    final branch = branches[e.slug], version = versions[e.slug];
+    final old = asked.contains(e.slug) ? there(e) : null;
     final ok = await _step(
       c,
       e.slug,
-      (p) => ModOps.install(
-        e,
-        target,
-        onProgress: p,
-        branch: branches[e.slug],
-        version: versions[e.slug],
-      ),
+      (p) => old == null
+          ? ModOps.install(
+              e,
+              target,
+              onProgress: p,
+              branch: branch,
+              version: version,
+            )
+          : ModOps.upgrade(
+              Upgrade(
+                entry: e,
+                from: old.version,
+                to: version?.version ?? branch?.version ?? e.version ?? '?',
+                oldPaths: old.paths,
+                branch: branch,
+                version: version,
+              ),
+              target,
+              onProgress: p,
+            ),
       (r) {
-        record.mods[e.slug] = r;
+        // Another version changes nothing about where its updates come from.
+        record.mods[e.slug] = version == null ? r : r.withBranch(old?.branch);
         record.save(f.gamePath);
       },
     );
@@ -299,8 +319,64 @@ Future<int> modinstall(
   return failed ? 1 : 0;
 }
 
-/// `cmm mr <name>... [--keep]`.
-Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
+/// What is installed of a catalog entry: its record, or one made for the copies
+/// put in by hand; null when there is none.
+RecordEntry? Function(CatalogEntry) _there(
+  Catalog cat,
+  AmmRecord record,
+  String gamePath,
+) {
+  final items = ModOps.installedItems(
+    cat,
+    record,
+    ModStore.scanInstalled(),
+    gamePath,
+  );
+  return (e) {
+    if (record.mods[e.slug] case final r?) return r;
+    final copies = [
+      for (final i in items)
+        if (i.slug == e.slug && i.file != null) i,
+    ];
+    if (copies.isEmpty) return null;
+    return RecordEntry(
+      source: e.source.label,
+      version: copies.first.version,
+      paths: [
+        for (final i in copies)
+          p.relative(i.file!.path, from: gamePath).replaceAll(r'\', '/'),
+      ],
+    );
+  };
+}
+
+/// The GUI's "Updates from": [slug] gets its updates from modlist.org's
+/// [branch] from now on (null: the catalog's version). Installs nothing.
+Future<int> follow(Ctx c, String slug, String? branch) async {
+  final f = await c.facts();
+  if (!gameFound(c, f)) return 1;
+  final cat = await c.catalog();
+  final record = AmmRecord.load(f.gamePath);
+  final e = cat.find(slug);
+  final have = e == null ? null : _there(cat, record, f.gamePath)(e);
+  if (have == null) {
+    c.out.log(LogLevel.error, '$slug is not installed.');
+    return 1;
+  }
+  if (branch != null && await _branch(c, e!.slug, branch) == null) return 1;
+  record.mods[e!.slug] = have.withBranch(branch);
+  record.save(f.gamePath);
+  return 0;
+}
+
+/// `cmm mr <name>... [--keep]`. A [queued] one may have been done by hand
+/// since, so a mod that is gone is no error.
+Future<int> remove(
+  Ctx c,
+  List<String> slugs, {
+  bool keep = false,
+  bool queued = false,
+}) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   final list = slugs.join(', ');
@@ -323,6 +399,13 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
         LogLevel.ok,
         '$s: ${keep ? 'archived' : 'removed'} ${paths.join(', ')}',
       );
+    } on NotInstalledException catch (e) {
+      if (queued) {
+        c.out.line('$s: already ${keep ? 'off' : 'removed'}');
+        continue;
+      }
+      c.out.log(LogLevel.error, e.message);
+      failed = true;
     } on ModOpsException catch (e) {
       c.out.log(LogLevel.error, e.message);
       failed = true;
@@ -332,9 +415,47 @@ Future<int> remove(Ctx c, List<String> slugs, {bool keep = false}) async {
   return failed ? 1 : 0;
 }
 
+/// How long a switch in the running game waits for Celestine to say it's done.
+Duration liveSwitchWait = const Duration(seconds: 5);
+
+/// While the game runs under Celestine, or Unity Mod Manager with
+/// [UmmLink], switches [which] (a record's slug or a path in the game folder)
+/// [on] or off in game, when the loader's switches.json says each id the mod
+/// goes by switches live: through its off list, which it follows within a
+/// second; then waits for it to say so. False, and nothing changed, when it
+/// can't: the caller queues the change as before.
+Future<bool> switchLive(Ctx c, GameFacts f, String which, {required bool on}) async {
+  final dir = CelestineOff.dir(f.gamePath, f.loader);
+  if (dir == null || !GameProcess.isRunning()) return false;
+  final paths = AmmRecord.load(f.gamePath).mods[which]?.paths ?? [which];
+  final ids = CelestineOff.liveIds(
+    f.gamePath,
+    [for (final x in paths) p.join(f.gamePath, x)],
+    CelestineOff.switches(dir),
+  );
+  if (ids == null) return false;
+  if (on) {
+    CelestineOff.clear(dir, {for (final id in ids) id.toLowerCase()});
+  } else {
+    CelestineOff.add(dir, ids);
+  }
+  final end = DateTime.now().add(liveSwitchWait);
+  do {
+    final now = CelestineOff.switches(dir);
+    if (ids.every((id) => now[id.toLowerCase()]?.on == on)) {
+      c.out.log(LogLevel.ok, '$which: switched ${on ? 'on' : 'off'} in game');
+      return true;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  } while (DateTime.now().isBefore(end));
+  // The list says so already: the loader follows it if the game still runs, else at the next launch.
+  c.out.line('$which: switched ${on ? 'on' : 'off'}; the game has not confirmed it yet');
+  return true;
+}
+
 /// `cmm restore <name>`: turns an archived mod back on. [which] is the
-/// archive key, or the mod's name.
-Future<int> restore(Ctx c, String which) async {
+/// archive key, or the mod's name. [queued]: as for [remove].
+Future<int> restore(Ctx c, String which, {bool queued = false}) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   final w = which.toLowerCase();
@@ -345,6 +466,23 @@ Future<int> restore(Ctx c, String which) async {
           .where((a) => a.name.toLowerCase() == w || a.slug?.toLowerCase() == w)
           .firstOrNull;
   if (a == null) {
+    if (CelestineOff.dir(f.gamePath, f.loader) case final dir?) {
+      final paths = AmmRecord.load(f.gamePath).mods[which]?.paths ?? [which];
+      final ids = CelestineOff.idsAt(f.gamePath, [for (final x in paths) p.join(f.gamePath, x)])
+          .intersection(CelestineOff.read(dir));
+      if (ids.isNotEmpty) {
+        if (await switchLive(c, f, which, on: true)) return 0;
+        // The loader rewrites the list on each switch in the game.
+        if (queueIfRunning(c, f.gamePath, PendingOp('restore', [which]))) return 0;
+        CelestineOff.clear(dir, ids);
+        c.out.log(LogLevel.ok, '$which: turned on in ${f.loader == LoaderKind.celestine ? 'Celestine' : 'Unity Mod Manager'}');
+        return 0;
+      }
+    }
+    if (queued) {
+      c.out.line('$which: already on');
+      return 0;
+    }
     c.out.log(LogLevel.error, 'Nothing archived as "$which".');
     return 1;
   }
@@ -360,6 +498,11 @@ Future<int> restore(Ctx c, String which) async {
     return 1;
   }
   c.out.log(LogLevel.ok, '${a.name}: restored');
+  if (CelestineOff.dir(f.gamePath, f.loader) case final dir?) {
+    CelestineOff.clear(dir, CelestineOff.idsAt(f.gamePath, [for (final (to, _) in a.items) to]));
+  }
+  // Turned off under another loader, it may have come back as a loose DLL.
+  if (f.loader == LoaderKind.neoumm) foldDlls(c, f);
   return 0;
 }
 

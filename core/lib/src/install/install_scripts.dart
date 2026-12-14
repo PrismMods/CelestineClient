@@ -25,7 +25,8 @@ class InstallScripts {
 
   static ScriptCall? _call(Method m, String? os, String? gamePath,
       String mlSh, String ummSh, String mlPs) {
-    if (m == Method.celestine) return null; // CelestineLoader installs it.
+    // CelestineLoader and NeoUmmLoader install these.
+    if (m == Method.celestine || m == Method.neoumm) return null;
     switch (os ?? Platform.operatingSystem) {
       case 'macos':
         return m == Method.ml

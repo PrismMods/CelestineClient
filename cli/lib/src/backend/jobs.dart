@@ -42,7 +42,7 @@ List<String> _strings(Map<String, Object?> a, String k) => switch (a[k]) {
 
 Method _method(Map<String, Object?> a) =>
     Method.parse(_str(a, 'method')) ??
-    (throw _BadArg('"method" must be ml, native, rosetta or umm.'));
+    (throw _BadArg('"method" must be ml, native, rosetta, umm, celestine or neoumm.'));
 
 /// Bad arguments log an error and give code 2; they never throw out.
 Job _job(Future<int> Function(Ctx c, Map<String, Object?> a) body) =>
@@ -68,9 +68,12 @@ Future<int> _announced(
   final name = {'name': loader};
   c.out.say(LogLevel.info, keys.$1, name);
   final code = await run();
+  final now = await c.facts();
+  // So Unity Mod Manager can switch mods while the game runs; also after a failure, which may have changed the loader.
+  if (now.found) UmmLink.ensure(now.gamePath, now.loader);
   if (code != 0) {
     c.out.say(LogLevel.error, keys.$3, name);
-  } else if (landed(await c.facts())) {
+  } else if (landed(now)) {
     c.out.say(LogLevel.ok, keys.$2, name);
   }
   return code;
@@ -91,6 +94,7 @@ Future<int> _loaderInstall(
       c.out.say(LogLevel.info, switch (f.loader) {
         LoaderKind.melonLoader => Msg.skipMelon,
         LoaderKind.celestine => Msg.skipCelestine,
+        LoaderKind.neoumm => Msg.skipNeoUmm,
         _ => Msg.skipUmm,
       });
       final code = await install(cc, method: m);
@@ -99,6 +103,7 @@ Future<int> _loaderInstall(
       return code;
     }
     if (m != Method.celestine &&
+        m != Method.neoumm &&
         InstallScripts.install(m, os: f.os, gamePath: f.gamePath) == null) {
       c.out.say(LogLevel.error, Msg.unsupported, {'name': name});
       return 1;
@@ -113,12 +118,23 @@ Future<int> _loaderInstall(
   );
 }
 
+/// The current loader again, in its newest version; mods stay where they are.
+Future<int> _loaderUpdate(Ctx c, Map<String, Object?> a) async {
+  final f = await c.facts();
+  if (!gameFound(c, f) || f.loader == LoaderKind.none) return 1;
+  return _loaderInstall(c, {
+    'method': currentMethod(f).name,
+    'moveMods': false,
+  }, re: true);
+}
+
 Future<int> _loaderUninstall(Ctx c, Map<String, Object?> a) async {
   final f = await c.facts();
   if (!f.found || f.loader == LoaderKind.none) return uninstall(c);
   final m = currentMethod(f);
   final name = MigrationPlan.loaderName(m);
   if (m != Method.celestine &&
+      m != Method.neoumm &&
       InstallScripts.uninstall(m, os: f.os, gamePath: f.gamePath) == null) {
     c.out.say(LogLevel.error, Msg.unsupported, {'name': name});
     return 1;
@@ -133,11 +149,13 @@ Future<int> _loaderUninstall(Ctx c, Map<String, Object?> a) async {
   );
 }
 
-/// Turns a mod off: archives it. Queued while the game runs.
+/// Turns a mod off: archives it. While the game runs, switched off in game when
+/// Celestine can do that live, else queued.
 Future<int> _modOff(Ctx c, Map<String, Object?> a) async {
   final name = _slugOrName(a);
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
+  if (await switchLive(c, f, name, on: false)) return 0;
   if (queueIfRunning(c, f.gamePath, PendingOp('mr', [name, '--keep']))) {
     return 0;
   }
@@ -172,6 +190,9 @@ Future<int> _play(Ctx c, Map<String, Object?> a) async {
     final code = await pending(c, 'apply');
     if (code != 0) return code;
   }
+  UmmLink.ensure(f.gamePath, f.loader);
+  // macOS would end it without a word.
+  if (CamDisplay.signatureBroken && await repairSignature(c) != 0) return 1;
   if (steam
       ? await GameProcess.launch()
       : await GameProcess.launchDirect(f.gamePath, f.loader)) {
@@ -188,6 +209,7 @@ Future<int> _play(Ctx c, Map<String, Object?> a) async {
 final Map<String, Job> jobs = {
   'loaderInstall': _job((c, a) => _loaderInstall(c, a, re: false)),
   'loaderReinstall': _job((c, a) => _loaderInstall(c, a, re: true)),
+  'loaderUpdate': _job(_loaderUpdate),
   'loaderUninstall': _job(_loaderUninstall),
   'modInstall': _job(
     (c, a) => modinstall(
@@ -198,10 +220,18 @@ final Map<String, Job> jobs = {
       version: a['version'] == null ? null : _str(a, 'version'),
     ),
   ),
+  'modFollow': _job(
+    (c, a) => follow(
+      c,
+      _str(a, 'slug'),
+      a['branch'] == null ? null : _str(a, 'branch'),
+    ),
+  ),
   'modUpgrade': _job((c, a) => upgrade(c, _strings(a, 'slugs'))),
   'modRemove': _job((c, a) => remove(c, [_slugOrName(a)])),
   'modOff': _job(_modOff),
-  'modOn': _job((c, a) => restore(c, _str(a, 'key'))),
+  // An archived mod by key, or one Celestine's menu turned off by ref.
+  'modOn': _job((c, a) => restore(c, _str(a, a['key'] != null ? 'key' : 'name'))),
   'modDelete': _job(_modDelete),
   'revert': _job(
     (c, a) => revert(c, a['id'] is int ? '${a['id']}' : _str(a, 'id')),

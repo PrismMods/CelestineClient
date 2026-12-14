@@ -42,7 +42,8 @@ class ModDownloader {
 
   /// Extracts a downloaded zip and places it, returning the absolute path of
   /// each top-level item placed. Split from [install] for tests. With
-  /// [melonNative], loose files go straight into [modsDir] instead of a folder.
+  /// [melonNative], loose files go straight into [modsDir] instead of a folder;
+  /// with [ownFolder] every mod gets a folder, with the libraries it brings.
   /// [modId] names folders, so it must be a single path segment. With [tx],
   /// every placement (and whatever it replaces) goes into that transaction.
   static List<String> installBytes(
@@ -51,6 +52,7 @@ class ModDownloader {
     required String gameRoot,
     required String modsDir,
     bool melonNative = false,
+    bool ownFolder = false,
     Tx? tx,
   }) {
     void put(String src, String dst) =>
@@ -104,6 +106,9 @@ class ModDownloader {
       final rootDirs = visible.where((n) =>
           _gameRootDirs.contains(n) &&
           Directory(p.join(tmp.path, n)).existsSync());
+      if (rootDirs.isNotEmpty && ownFolder) {
+        return _intoOwnFolder(tmp.path, rootDirs, modId, gameRoot, put);
+      }
       if (rootDirs.isNotEmpty) {
         return [
           for (final d in rootDirs)
@@ -121,7 +126,7 @@ class ModDownloader {
       }
 
       // Loose files for a MelonLoader-native mod → straight into the mods dir.
-      if (melonNative) {
+      if (melonNative && !ownFolder) {
         for (final item in visible) {
           put(p.join(tmp.path, item), p.join(modsDir, item));
         }
@@ -145,6 +150,45 @@ class ModDownloader {
         } catch (_) {}
       }
     }
+  }
+
+  /// Places a game-root layout for NeoUMM, which reads neither loose DLLs nor
+  /// `Plugins/` and `UserLibs/`: what is loose in those goes into the mod's
+  /// folder, the only one in `Mods/` or else one named [modId].
+  static List<String> _intoOwnFolder(String tmp, Iterable<String> rootDirs, String modId,
+      String gameRoot, void Function(String, String) put) {
+    List<FileSystemEntity> within(String dir) => [
+          if (rootDirs.contains(dir))
+            for (final e in Directory(p.join(tmp, dir)).listSync())
+              if (!ModStore.isJunk(p.basename(e.path))) e
+        ];
+    final folders = within('Mods').whereType<Directory>().toList();
+    final home = folders.length == 1 ? p.basename(folders.single.path) : modId;
+    final wrap = Directory(p.join(tmp, '.own', home))..createSync(recursive: true);
+    for (final e in [
+      for (final d in folders)
+        if (p.basename(d.path) == home) ...d.listSync(),
+      ...within('Mods').whereType<File>(),
+      ...within('Plugins'),
+      ...within('UserLibs'),
+    ]) {
+      ModStore.moveEntity(e.path, p.join(wrap.path, p.basename(e.path)));
+    }
+    final placed = <String>[];
+    void place(String from, String to) {
+      put(from, to);
+      placed.add(to);
+    }
+
+    final mods = p.join(gameRoot, 'Mods');
+    if (wrap.listSync().isNotEmpty) place(wrap.path, p.join(mods, home));
+    for (final d in folders) {
+      if (p.basename(d.path) != home) place(d.path, p.join(mods, p.basename(d.path)));
+    }
+    for (final e in within('UserData')) {
+      place(e.path, p.join(gameRoot, 'UserData', p.basename(e.path)));
+    }
+    return placed;
   }
 
   /// Streams the download so we can report progress. Falls back to an

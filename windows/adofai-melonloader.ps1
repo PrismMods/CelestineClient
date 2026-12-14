@@ -67,6 +67,9 @@ if (-not $GamePath) {
 }
 Write-Output "Detected ADOFAI at $GamePath"
 
+$mlZip = Join-Path $env:TEMP 'adofai-melonloader.zip'
+Download-File "https://github.com/LavaGang/MelonLoader/releases/download/v$MelonVersion/MelonLoader.x64.zip" $mlZip
+
 # Remove any prior MelonLoader / UMM-proxy artifacts for a clean install.
 Write-Output "Removing any prior MelonLoader artifacts..."
 foreach ($t in @('MelonLoader', 'version.dll', 'winhttp.dll', 'dobby.dll', 'NOTICE.txt')) {
@@ -74,8 +77,6 @@ foreach ($t in @('MelonLoader', 'version.dll', 'winhttp.dll', 'dobby.dll', 'NOTI
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
 }
 
-$mlZip = Join-Path $env:TEMP 'adofai-melonloader.zip'
-Download-File "https://github.com/LavaGang/MelonLoader/releases/download/v$MelonVersion/MelonLoader.x64.zip" $mlZip
 Write-Output "Extracting MelonLoader into game folder..."
 Expand-Archive -LiteralPath $mlZip -DestinationPath $GamePath -Force
 Remove-Item -LiteralPath $mlZip -Force

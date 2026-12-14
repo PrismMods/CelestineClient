@@ -67,7 +67,7 @@ void main() {
     httpClient = MockClient((req) async {
       expect(
         req.url.toString(),
-        'https://api.github.com/repos/sbrothers7/CelestineClient/releases/latest',
+        'https://api.github.com/repos/PrismMods/CelestineClient/releases/latest',
       );
       return http.Response(
         jsonEncode({

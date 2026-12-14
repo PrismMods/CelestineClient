@@ -11,6 +11,7 @@ enum Msg {
   skipMelon('MelonLoader is already installed. The loader installation was skipped.'),
   skipUmm('Unity Mod Manager is already installed. The installation was skipped.'),
   skipCelestine('Celestine is already installed. The installation was skipped.'),
+  skipNeoUmm('NeoUMM is already installed. The installation was skipped.'),
   movedMods('Moved {n} mod(s).'),
   moveFailed('Could not move {name}.'),
   launchOptionsSet('The Steam launch options were set.'),
@@ -23,6 +24,13 @@ enum Msg {
   closeGame('Close ADOFAI before continuing.'),
   gameStillOpen('ADOFAI is still open. It may be waiting for a level to be saved; check the game window.'),
   docSteamStuck('Steam did not close properly. The game cannot start until Steam is restarted'),
+  docSignature('macOS blocks the game because its signature is damaged, so it closes right after starting'),
+  signatureFixed('The game\'s signature was repaired.'),
+  signatureFailed('The game\'s signature could not be repaired. Verify the game files in Steam.'),
+  docCamera('CamDisplay does not have access to the camera yet'),
+  docCameraGone('Steam is set to start CamDisplay\'s launcher, which is missing. The game cannot start.'),
+  cameraSet('The game is set up for CamDisplay. Allow the camera when macOS asks.'),
+  cameraFailed('Could not set up the camera for CamDisplay.'),
   docFiles('{loader} is missing files: {files}'),
   docScript('{file} is not allowed to run, so the game cannot start'),
   docArm64('{loader} cannot run because the game is missing its Apple Silicon component. Verify the game files in Steam.'),
@@ -37,7 +45,7 @@ enum Msg {
   docLeftovers('{names} left files in the game folder. They are harmless.'),
   launchFailed('Could not open Steam. Start the game from Steam.'),
   launchDirectFailed('Could not start ADOFAI without Steam. Open Steam, then try again.'),
-  modsCanCrash('Mods and mod loaders may cause the game to crash or become unstable. After a game update, uninstall the mod loader and reinstall it once your mods support the new version.');
+  modsCanCrash('Mods and mod loaders may cause the game to crash or become unstable. After a game update, uninstall the mod loader and reinstall it once your mods support the new version. If you run into problems, try playing without mods, reinstall the mod loader, or contact the mod\'s developers.');
 
   const Msg(this.template);
   final String template;

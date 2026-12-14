@@ -83,6 +83,27 @@ void main() {
     expect(PendingQueue.load(game), hasLength(1));
   });
 
+  // Queued while the game ran, then done by hand once it had closed.
+  test('a queued change already made is no failure', () async {
+    expect(await remove(ctx(), ['foo'], keep: true), 0);
+    final key = ModStore.scanArchived().single.key;
+    PendingQueue.add(game, const PendingOp('mr', ['foo', '--keep']));
+    PendingQueue.add(game, const PendingOp('remove', ['foo']));
+    expect(await pending(ctx(), 'apply'), 0);
+    expect(ModStore.scanArchived().single.key, key);
+
+    expect(await restore(ctx(), key), 0);
+    PendingQueue.add(game, PendingOp('restore', [key]));
+    expect(await pending(ctx(), 'apply'), 0);
+    expect(File('$game/Mods/Foo/Foo.dll').existsSync(), isTrue);
+    expect(PendingQueue.load(game), isEmpty);
+    expect(env.sink.toString(), isNot(contains('No installed mod matches')));
+
+    // Asked for directly, it is still an error.
+    expect(await remove(ctx(), ['nope']), 1);
+    expect(await restore(ctx(), 'nope'), 1);
+  });
+
   test('a queued change that fails does not hold up the rest', () async {
     // Archived before the game folder moved: the undo history refuses to
     // restore it outside the game folder.

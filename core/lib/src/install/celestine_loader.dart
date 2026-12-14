@@ -8,6 +8,7 @@ import '../mod_store.dart';
 import '../net.dart';
 import '../release.dart';
 import 'mod_downloader.dart';
+import 'neoumm_loader.dart';
 
 /// Installs and removes the Celestine mod loader: `celestine/`, its start
 /// script and Doorstop's library in the game folder. Steam's launch options
@@ -18,19 +19,13 @@ class CelestineLoader {
   static const _scripts = {'run.sh', 'Play without Steam.command', 'Play without Steam.sh'};
   static const _rootFiles = {..._scripts, 'libdoorstop.dylib', 'libdoorstop.so'};
 
+  /// Doorstop's own names, which NeoUMM uses too.
+  static const _shared = {'run.sh', 'libdoorstop.dylib', 'libdoorstop.so'};
+
   /// Kept on uninstall: mod settings and which mods are switched off.
   static const _kept = {'Settings', 'mods-off.json'};
 
   static bool present(String gameRoot) => File(p.join(gameRoot, _core)).existsSync();
-
-  /// Where an app build keeps its own copy, `celestine-<os>.zip`.
-  static String bundleDir = p.join(p.dirname(Platform.resolvedExecutable), '..', 'Resources');
-
-  /// The copy that came with the app; null when it came without one.
-  static File? bundled(String os) {
-    final f = File(p.join(bundleDir, 'celestine-$os.zip'));
-    return f.existsSync() ? f : null;
-  }
 
   /// The newest release's zip for [os] and its SHA-256, or null when there is
   /// no public one.
@@ -46,25 +41,14 @@ class CelestineLoader {
   }
 
   /// Whether [download] has something to give.
-  static Future<bool> available(String os) async =>
-      bundled(os) != null || await _asset(os) != null;
+  static Future<bool> available(String os) async => await _asset(os) != null;
 
-  /// The newest release for [os], or the app's own copy when there is no public
-  /// one or it can't be fetched; null with neither.
+  /// The newest release for [os]; null when there is no public one.
   static Future<List<int>?> download(String os, {void Function(double)? onProgress}) async {
-    final own = bundled(os);
-    final List<int> bytes;
-    final String? digest;
-    try {
-      final a = await _asset(os);
-      if (a == null) return own?.readAsBytesSync();
-      bytes = await ModDownloader.download(a.url, onProgress: onProgress);
-      digest = a.digest;
-    } on Exception {
-      if (own == null) rethrow;
-      return own.readAsBytesSync();
-    }
-    if (digest != null && digest != sha256Hex(bytes)) {
+    final a = await _asset(os);
+    if (a == null) return null;
+    final bytes = await ModDownloader.download(a.url, onProgress: onProgress);
+    if (a.digest != null && a.digest != sha256Hex(bytes)) {
       throw ModDownloadException("Celestine's download doesn't match its checksum.");
     }
     return bytes;
@@ -96,6 +80,12 @@ class CelestineLoader {
           ..writeAsBytesSync(bytes);
         tx.put(src.path, p.join(gameRoot, name));
       }
+      // Libraries of the version before that this one no longer has.
+      for (final n in CelestineLoader.files(gameRoot)) {
+        if (RegExp(r'^celestine/.*\.(dll|dylib|so)$').hasMatch(n) && !files.containsKey(n)) {
+          tx.remove(p.join(gameRoot, n));
+        }
+      }
       final r = Process.runSync('chmod', [
         '755',
         for (final n in files.keys.where(_scripts.contains)) p.join(gameRoot, n),
@@ -112,7 +102,7 @@ class CelestineLoader {
 
   /// The loader's own files, relative to [gameRoot]; none when only its
   /// settings are there. The start script and library carry Doorstop's
-  /// names, so without `celestine/` they may be someone else's.
+  /// names, so they may be NeoUMM's, or without `celestine/` anyone's.
   static List<String> files(String gameRoot) {
     final dir = Directory(p.join(gameRoot, 'celestine'));
     if (!dir.existsSync()) return const [];
@@ -126,7 +116,8 @@ class CelestineLoader {
         : [
             ...own..sort(),
             for (final n in [..._rootFiles, 'run_dev.sh', 'run_x64.sh'])
-              if (File(p.join(gameRoot, n)).existsSync()) n,
+              if (!(NeoUmmLoader.ownsScript(gameRoot) && _shared.contains(n)) &&
+                  File(p.join(gameRoot, n)).existsSync()) n,
           ];
   }
 

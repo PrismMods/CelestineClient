@@ -10,20 +10,22 @@
 // closing, seen after 5 s), ?mock=nosteam and ?mock=nosteamumm (Steam is
 // closed, so Play asks; UMM's mods wouldn't load without it),
 // ?mock=umm (native UMM in kkorenn's copy, from before the official one, so PlanetTweaks asks to switch to MelonLoader),
-// ?mock=celestine (the Celestine loader, with mods left in UMMMods/),
+// ?mock=celestine (the Celestine loader with a newer version to update to, and mods left in UMMMods/),
+// ?mock=live (Celestine with the game running: AdofaiTweaks, Course Mod and Quartz switch live, the rest queue),
 // ?mock=idle (MelonLoader with Celestine's files beside it, started by neither),
 // ?mock=sick (everything the doctor can find),
-// ?mock=neoumm (NeoUMM beside the game, which the client doesn't manage),
+// ?mock=neoumm (NeoUMM, with a newer version to update to),
 // ?mock=linux (UMM on Linux, where PlanetTweaks can't be installed).
 
 (() => {
   const mode = new URLSearchParams(location.search).get('mock');
   const neoumm = mode === 'neoumm';
-  const fresh = mode === 'fresh' || mode === 'arm64' || neoumm;
+  const fresh = mode === 'fresh' || mode === 'arm64';
   const linux = mode === 'linux';
   const umm = mode === 'umm' || mode === 'nosteamumm' || linux;
-  const celestine = mode === 'celestine';
-  const kinds = { ml: ['melonLoader', 'MelonLoader'], celestine: ['celestine', 'Celestine'] };
+  const live = mode === 'live';
+  const celestine = mode === 'celestine' || live;
+  const kinds = { ml: ['melonLoader', 'MelonLoader'], celestine: ['celestine', 'Celestine'], neoumm: ['neoumm', 'NeoUMM'] };
   const kindOf = (method) => kinds[method] ?? ['umm', 'Unity Mod Manager'];
   const home = '/Users/you';
   const game = `${home}/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`;
@@ -38,20 +40,23 @@
     hasArm64Slice: mode !== 'arm64',
     version: '3.4.0',
     major: 3,
-    loader: fresh ? 'none' : umm ? 'umm' : celestine ? 'celestine' : 'melonLoader',
+    loader: fresh ? 'none' : neoumm ? 'neoumm' : umm ? 'umm' : celestine ? 'celestine' : 'melonLoader',
     loaderVersion: neoumm ? '26.1.2' : fresh ? null : linux ? '0.34.1' : umm ? '0.32.5' : celestine ? '0.1.0' : '0.7.3',
     loaderCopy: neoumm ? 'neoumm' : fresh ? null : linux ? 'official' : celestine ? 'prism' : 'kkorenn',
-    copies: { ml: 'kkorenn', native: 'official', rosetta: 'official', celestine: 'prism' },
+    copies: { ml: 'kkorenn', native: 'official', rosetta: 'official', celestine: 'prism', neoumm: 'neoumm' },
     method: 'ml',
     gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle', 'sick', 'steam', 'nosteam', 'nosteamumm'].includes(mode),
     steam: mode === 'steam' ? 'closing' : null,
     withoutSteam: { nosteam: 'mods', nosteamumm: 'noMods' }[mode] ?? null,
     pendingCount: 1,
-    current: fresh ? null : umm ? (linux ? 'rosetta' : 'native') : celestine ? 'celestine' : 'ml',
-    methods: linux ? ['celestine', 'ml', 'rosetta'] : ['celestine', 'ml', 'native', 'rosetta'],
+    current: fresh ? null : neoumm ? 'neoumm' : umm ? (linux ? 'rosetta' : 'native') : celestine ? 'celestine' : 'ml',
+    methods: linux ? ['celestine', 'ml', 'neoumm', 'rosetta'] : ['celestine', 'ml', 'neoumm', 'native', 'rosetta'],
     celestine: celestine || mode === 'idle' || mode === 'fresh',
     loaderSettings: celestine ? { animationMs: 150, loadingScreen: true, detailedLoading: false, openOnStart: true } : null,
   };
+
+  // ?mock=neoumm and ?mock=celestine have a newer loader to update to.
+  const newerLoader = { neoumm: '26.1.5', celestine: '0.2.0' }[mode] ?? null;
 
   const finding = (key, args, problem = true, fix = true) => ({ key, args, problem, fix });
   const stranded = finding('docStranded', { from: 'UMMMods', loader: 'Celestine', names: 'Facet, Topaz' });
@@ -61,6 +66,9 @@
     celestine: [stranded, leftovers],
     idle: [finding('docLaunch', { loader: 'MelonLoader' }), finding('docLeftovers', { names: 'Celestine' }, false)],
     sick: [
+      finding('docSignature', {}),
+      finding('docCamera', {}),
+      finding('docCameraGone', {}),
       finding('docFiles', { loader: 'MelonLoader', files: 'MelonLoader.Bootstrap.dylib, setup_helper.sh' }),
       finding('docArm64', { loader: 'MelonLoader' }, true, false),
       finding('docScript', { file: 'setup_helper.sh' }),
@@ -91,6 +99,11 @@
         { author: 'PizzaLovers007', downloads: 48211, categories: ['utility'], modlist: true,
           sources: ['mods.json', 'modlist.org', 'TUF'], ...tuf('adofaitweaks'),
           project: 'https://github.com/PizzaLovers007/AdofaiTweaks',
+          // Long enough to scroll in its card (the backend gives it as plain text).
+          description: 'A collection of small tweaks, each switched on and off on its own.\n\nIncludes:\n'
+            + ['Key limiter', 'Judgment display', 'Planet opacity', 'Hide UI elements', 'Restrict judgments', 'Tile counter',
+              'Disable effects', 'Miscellaneous fixes'].map((x) => `- ${x}`).join('\n')
+            + '\n\nSettings are kept between versions. Report problems on the project page.',
           advice: { kind: 'fits', build: '3.4.0 r150 (alpha)', checked: 212, unchecked: 1 } }),
       entry('keyviewer', 'KeyViewer', '4.2.0', 'mods.json', 'Shows the keys you press, with counts and rain',
         { author: 'c3nb', downloads: 30211, categories: ['ui'], modlist: true, sources: ['mods.json', 'modlist.org'],
@@ -113,7 +126,7 @@
         { author: 'Lumi', downloads: 2210, categories: ['editor'],
           advice: { kind: 'wait', build: '3.5.0 r160 (alpha)', newer: true, checked: 88, unchecked: 0 } }),
       entry('keylimiter', 'KeyLimiter', '1.0.0-beta.4', 'modlist.org', 'Limits how many keys you can use in a level',
-        { author: 'Kiyo', downloads: 1830, categories: ['gameplay'] }),
+        { author: 'Kiyo', downloads: 1830, categories: ['gameplay'], description: 'Set a key count per level; extra keys do nothing.' }),
       entry('facet', 'Facet', '1.2.0', 'modlist.org', 'Camera and decoration effects',
         { author: 'Mira', downloads: 1102, categories: ['visuals'], needs: ['PrismLib'] }),
       entry('jipperresourcepack', 'JipperResourcePack', '1.4.0', 'mods.json', 'Resource pack loader', { visible: false }),
@@ -125,7 +138,7 @@
   // What the backend's ModOps.neededLoader works out from the loader.
   const withLoader = (e) => {
     const ml = state.loader === 'melonLoader';
-    const need = ['none', 'celestine'].includes(state.loader) ? null
+    const need = ['none', 'celestine', 'neoumm'].includes(state.loader) ? null
       : e.jalib ? (ml && state.os === 'macos' ? null : 'melonloader')
         : e.mlOnly && !ml ? 'melonloader' : null;
     return { ...e, needsLoader: need, loaderFixable: need != null && (!e.jalib || state.os === 'macos') };
@@ -133,8 +146,11 @@
 
   const installed = state.found && !fresh ? {
     on: [
-      { slug: 'adofaitweaks', ref: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3', recorded: true },
-      { slug: 'quartz', ref: 'quartz', prism: 'quartz', name: 'Quartz', version: '2.1.1', recorded: true },
+      // ?mock=live: Celestine switches these in the running game.
+      { slug: 'adofaitweaks', ref: 'adofaitweaks', name: 'AdofaiTweaks', version: '2.9.3', recorded: true, live },
+      // Switched off in Celestine's menu.
+      { slug: 'coursemod', ref: 'Mods/CourseMod', name: 'Course Mod', version: '1.2.4', recorded: false, offInGame: true, live },
+      { slug: 'quartz', ref: 'quartz', prism: 'quartz', name: 'Quartz', version: '2.1.1', recorded: true, live },
       { slug: 'sapphire', ref: 'sapphire', prism: 'sapphire', name: 'Sapphire', version: '1.0.0-a10', recorded: true },
       { slug: 'xperfect', ref: 'xperfect', name: 'XPerfect', version: '2.4.0', latest: '3.0.0', recorded: true,
         advice: { kind: 'switch', branch: 'older', build: '3.3.1 r148 (public)', installed: '3.4.0 r150 (public)', checked: 74, unchecked: 0 } },
@@ -212,20 +228,27 @@
     doctor: (id) => reply(id, doctor),
     setLoaderSetting: (id, a) => reply(id, state.loaderSettings = { ...state.loaderSettings, [a.key]: a.value }),
     celestineRelease: (id) => reply(id, false),
+    loaderVersions: (id) => reply(id, { ml: '0.7.3', native: '0.34.2', rosetta: '0.34.2', neoumm: '26.1.5', celestine: '1.0.0' }),
+    newerLoader: (id) => reply(id, [newerLoader, null].find((v) => v !== state.loaderVersion)),
     checkUpdate: (id) => reply(id, { current: '3.0.0', latest: '3.0.1', newer: true }),
     migrationPlan: (id, a) => {
       const name = kindOf(a.to)[1];
       const from = state.current;
-      const script = { ml: 'setup_helper.sh', celestine: 'run.sh', native: 'ADanceOfFireAndIce.app/umm-run.sh' }[a.to];
+      const script = { ml: 'setup_helper.sh', celestine: 'run.sh', neoumm: 'run.sh', native: 'ADanceOfFireAndIce.app/umm-run.sh' }[a.to];
       const back = a.to === 'celestine' && doctor.includes(stranded) && { names: ['Facet', 'Topaz'] };
       reply(id, {
         steps: [
-          from && !(from === a.to && from === 'celestine') && `Uninstall ${kindOf(from)[1]} (${from})`,
-          ['ml', 'celestine'].includes(from) && !script && 'Clear the Steam launch options',
+          from && !(from === a.to && from !== 'rosetta') && !(from === 'ml' && a.to === 'neoumm') && `Uninstall ${kindOf(from)[1]} (${from})`,
+          ['ml', 'celestine', 'neoumm'].includes(from) && !script && 'Clear the Steam launch options',
           `Install ${name} (${a.to})`,
+          ...(from === 'ml' && a.to === 'neoumm' ? [
+            'Remove MelonLoader, setup_helper.sh, MelonLoader.Bootstrap.dylib (MelonLoader; NeoUMM runs MelonLoader mods itself)',
+            'Move UMMMods/AdofaiTweaks, UMMMods/XPerfect (UMM mods live in Mods/ under NeoUMM)',
+            'Move Mods/Quartz.dll (NeoUMM loads MelonLoader mods from their own folder in Mods/)',
+          ] : []),
           script && `Set the Steam launch options to "${game}/${script}" %command%`,
           back && `Offer to move 2 mod(s) from UMMMods/ to Mods/: ${back.names.join(', ')}`,
-          from && from !== a.to && "Clean up what's left of MelonLoader (settings stay, and you can undo it)",
+          from && from !== a.to && a.to !== 'neoumm' && "Clean up what's left of MelonLoader (settings stay, and you can undo it)",
           a.to === 'ml' && 'Move UMM mods from Mods/ to UMMMods/: AdofaiTweaks, XPerfect',
           a.to === 'ml' && 'Keep MelonLoader mods in Mods/: Quartz.dll',
         ].filter(Boolean),
@@ -264,6 +287,9 @@
     const on = (ref) => installed.on.find((m) => m.ref === ref);
 
     switch (op) {
+      case 'loaderUpdate':
+        a = { method: state.current };
+        // falls through
       case 'loaderInstall':
       case 'loaderReinstall': {
         const [loader, name] = kindOf(a.method);
@@ -279,7 +305,7 @@
         after = () => {
           Object.assign(state, {
             loader, current: a.method, loaderCopy: state.copies[a.method],
-            loaderVersion: { ml: '0.7.3', celestine: '0.1.0', native: '0.34.0', rosetta: '0.34.0' }[a.method],
+            loaderVersion: op === 'loaderUpdate' ? newerLoader : { ml: '0.7.3', celestine: '0.1.0', native: '0.34.0', rosetta: '0.34.0' }[a.method],
           });
           doctor = doctor.filter((x) => (x === stranded ? !a.moveMods : x === leftovers && !swap));
         };
@@ -316,6 +342,9 @@
         };
         break;
       }
+      case 'modFollow':
+        after = () => { installed.on.find((m) => m.slug === a.slug).branch = a.branch ?? undefined; };
+        break;
       case 'modUpgrade': {
         const todo = installed.on.filter((m) => m.latest && (a.slugs.length === 0 || a.slugs.includes(m.slug)));
         for (const m of todo) {
@@ -338,6 +367,16 @@
           code = 1;
           break;
         }
+        if (live && m.live) {
+          log('ok', `${k}: switched off in game`);
+          after = () => { m.offInGame = true; };
+          break;
+        }
+        if (live) {
+          log('info', `ADOFAI is running, so this waits: \`mr ${k} --keep\` is queued.`);
+          after = () => pending.push({ command: 'mr', args: [k, '--keep'] });
+          break;
+        }
         log('ok', `${k}: archived Mods/${m.ref}`);
         after = () => {
           installed.on.splice(installed.on.indexOf(m), 1);
@@ -347,7 +386,18 @@
         break;
       }
       case 'modOn': {
+        const inGame = a.name && installed.on.find((m) => m.ref === a.name);
+        if (inGame) {
+          log('ok', `${a.name}: ${inGame.live ? 'switched on in game' : 'turned on in Celestine'}`);
+          after = () => delete inGame.offInGame;
+          break;
+        }
         const x = installed.off.find((o) => o.key === a.key);
+        if (live) {
+          log('info', `ADOFAI is running, so this waits: \`restore ${a.key}\` is queued.`);
+          after = () => pending.push({ command: 'restore', args: [a.key] });
+          break;
+        }
         log('ok', `${x.name}: restored`);
         after = () => {
           installed.off.splice(installed.off.indexOf(x), 1);
@@ -441,7 +491,7 @@
   }
 
   const jobs = new Set([
-    'doctorFix', 'loaderInstall', 'loaderReinstall', 'loaderUninstall', 'modInstall', 'modUpgrade', 'modRemove',
+    'doctorFix', 'loaderInstall', 'loaderReinstall', 'loaderUpdate', 'loaderUninstall', 'modInstall', 'modFollow', 'modUpgrade', 'modRemove',
     'play', 'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply', 'quitGame', 'restartSteam',
   ]);
   let running = false;

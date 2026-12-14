@@ -13,8 +13,11 @@ const saved = (key) => { try { return localStorage.getItem(key); } catch { retur
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
 let lang = ['en', 'ko'].find((l) => l === saved('lang')) ?? (/^ko\b/i.test(navigator.language) ? 'ko' : 'en');
 let animationMs = parseInt(saved('animationMs'), 10); // NaN until the player picks one
-let effect = ['rays', 'off'].find((x) => x === saved('effect')) ?? 'line';
+let effect = ['line', 'rays', 'off'].find((x) => x === saved('effect')) ?? 'gems';
+let floating = saved('floating') === 'on'; // Home's crystals turn and float
+let onPlay = ['both', 'turn', 'off'].find((x) => x === saved('onPlay')) ?? 'glint'; // what the crystals do on Play
 let hideWhilePlaying = saved('hideWhilePlaying') === 'on';
+const icon = ['light', 'dark', 'mono'].find((x) => x === saved('icon')) ?? 'blue';
 const theme = ['light', 'dark'].find((x) => x === saved('theme')) ?? 'system';
 
 // How Browse and Installed can be sorted; equals go by name.
@@ -38,6 +41,9 @@ const S = {
   version: '',
   update: null, // the newer version, when there is one
   doctor: null, // what's wrong with the installation, once known
+  looked: false, // the doctor has answered, if only with an error
+  checking: false, // Run check was pressed and isn't done
+  checkedAt: null, // when it was, as text
   celestine: false, // whether the Celestine loader can be downloaded
   state: null,
   stateError: null,
@@ -130,7 +136,7 @@ function request(op, args = {}) {
 }
 
 // Asks the window itself: focusGame, hide, or show after a hide; theme-light, theme-dark or theme-system, which the
-// page's prefers-color-scheme follows.
+// page's prefers-color-scheme follows; icon- and a file's name in icons/, for the app's icon.
 const shell = (what) => window.webkit.messageHandlers.shell.postMessage(what);
 
 // WebKit won't follow a file:// link outside the page's folder, so the backend opens logs and folders.
@@ -232,11 +238,40 @@ function watch() {
 }
 
 // state resolves once the new state is in; scene once all is that answers fast. The installed list waits for the catalog.
+// Asks once for each installed loader and version whether there is a newer one.
+function checkLoader() {
+  const s = S.state;
+  const v = s?.loaderVersion ? `${s.loader} ${s.loaderVersion}` : null;
+  if (v === S.newerThan) return;
+  S.newerThan = v;
+  S.newer = null;
+  if (v) request('newerLoader').then((r) => { if (r.ok && S.newerThan === v) { S.newer = r.data; render(); } });
+}
+
+// Goes where its progress shows. Mods and settings stay as they are.
+function updateLoader() {
+  openTab('loader');
+  runJob('loaderUpdate', {}, 'loader');
+}
+
+// The doctor on demand: looks at everything again, a newer loader included.
+function runDoctor() {
+  S.checking = true;
+  S.newerThan = undefined;
+  refresh().scene.then(() => {
+    S.checking = false;
+    S.checkedAt = new Date().toLocaleTimeString(lang);
+    render();
+  });
+  render();
+}
+
 function refresh() {
   const state = request('state').then((r) => {
     gotState(r.ok ? r.data : null);
     S.stateError = r.ok ? null : r.error;
     render();
+    checkLoader();
   });
   const scene = [state];
   let installed;
@@ -249,9 +284,10 @@ function refresh() {
   ]) {
     const got = request(op).then((r) => {
       S[key] = r.ok ? r.data : fallback;
+      if (op === 'doctor') S.looked = true;
       if (op === 'installed') S.installedError = r.ok ? null : r.error;
       if (op === 'installed' && r.ok) {
-        for (const m of r.data.on) if (m.slug && m.recorded && !(m.slug in S.versions)) loadVersions(m.slug);
+        for (const m of r.data.on) if (m.slug && !(m.slug in S.versions)) loadVersions(m.slug);
       }
       render();
     });
@@ -269,7 +305,6 @@ function loadCatalog() {
     if (r.ok) {
       S.catalog = r.data;
       S.catalogAt = Date.now();
-      for (const e of r.data.entries) if (e.modlist && !(e.slug in S.branches)) loadBranches(e.slug);
     } else {
       S.catalogError = r.error;
     }
@@ -284,6 +319,12 @@ function loadVersions(slug) {
     S.versions[slug] = r.ok ? r.data : [];
     render();
   });
+}
+
+// Only a card, or an installed mod's row, offers builds: none are fetched before one is asked for.
+function wantBranches(slug) {
+  if (!slug || slug in S.branches) return;
+  if (S.catalog?.entries.some((x) => x.slug === slug && x.modlist)) loadBranches(slug);
 }
 
 function loadBranches(slug) {
@@ -489,6 +530,7 @@ function draw() {
   ({ home: drawHome, browse: drawBrowse, installed: drawInstalled, loader: drawLoader, settings: drawSettings })[S.tab]();
   drawFooter();
   drawReport();
+  drawCard();
   drawModal();
   motion();
 
@@ -570,7 +612,6 @@ function arrive() {
   });
 }
 
-let openCard = null;
 function motion() {
   // What comes late, as the installed list does, fades in, and what it pushes aside glides.
   for (const el of document.querySelectorAll('.tabs button, #report-open')) glide(el.dataset.tab ?? el.id, el);
@@ -578,7 +619,7 @@ function motion() {
   if (S.version) appear('version', $('#foot-right'));
   if (S.tab === 'home') {
     for (const el of $('#home').children) if (el.id !== 'light') glide(`home ${el.id || el.tagName}`, el);
-    if (effect === 'rays') glide('light', $('#light'), $('#home picture'));
+    if (effect === 'rays' || effect === 'gems') glide('light', $('#light'), $('#home > picture'));
     if ($('#home-count').textContent) appear('home-count', $('#home-count'));
     for (const el of $('#home-rows').children) appear(`row ${el.textContent}`, el);
   }
@@ -600,19 +641,6 @@ function motion() {
     const word = row.querySelector('.turning');
     if (word && !still()) word.came ??= word.animate(FADE, { duration: scaled(150), delay: 250, easing: OUT, fill: 'backwards' });
   }
-
-  // A card drops out of its row, and fades away.
-  const card = $('.card');
-  change('card', card && S.card, card, 150,
-    () => card && [{ opacity: 0, transform: `translateY(${card.dataset.up ? 6 : -6}px)` }, REST]);
-  if (!card && openCard?.tab === S.tab && !still()) {
-    const { el } = openCard;
-    el.inert = true;
-    $(`#${S.tab} .list`)?.append(el);
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: scaled(150), easing: OUT, fill: 'forwards' });
-    setTimeout(() => el.remove(), scaled(150));
-  }
-  openCard = card && { el: card, tab: S.tab };
 
   // Progress glides to its next value instead of jumping; a new job's starts empty.
   const f = busy() ? S.job.progress?.fraction ?? 0 : null;
@@ -746,10 +774,13 @@ function menuKey(e) {
 }
 
 function startMenus() {
+  // A click that only closes the menu does nothing else, as with the system's list: it would flip the row under it.
+  const swallow = (e) => { e.stopPropagation(); e.preventDefault(); };
   document.addEventListener('mousedown', (e) => {
+    document.removeEventListener('click', swallow, true);
     if (menu?.el.contains(e.target)) return;
     const was = menu?.select;
-    if (menu) closeMenu();
+    if (menu) { closeMenu(); document.addEventListener('click', swallow, { capture: true, once: true }); }
     const select = e.target.closest('select');
     if (!select || select.disabled || e.button !== 0) return;
     e.preventDefault(); // the system's list
@@ -795,7 +826,7 @@ function playState() {
 
 function play() {
   if (playState().off) return;
-  drawIn();
+  effect === 'gems' ? spinCrystals() : drawIn();
   // Steam can have opened or closed since the last look.
   request('state').then((r) => {
     if (r.ok) gotState(r.data);
@@ -825,11 +856,12 @@ function startGame(steam) {
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
 // The Prism mods that are on, from red to purple, in their colours on PrismMods' site: a line along Home's bottom edge,
-// or Home's crystal as a prism, a beam coming in and leaving as a ray each. Still, but for drawIn.
-const GEMS = { quartz: '#e8a3b4', topaz: '#f0703c', sapphire: '#3a6ff0', amethyst: '#8b5cf6' };
-// parts: what drawIn moves, as [element, the clip it starts from, ms, delay]. enter: it moves once it's drawn; as the
-// client opens, only the line does.
-const light = { shown: '', parts: [], enter: effect === 'line', settling: 0 };
+// Home's crystal as a prism, a beam coming in and leaving as a ray each, or their own crystals beside it. Still, but for
+// drawIn.
+const GEMS = { quartz: '#e5484d', topaz: '#f0703c', sapphire: '#3a6ff0', amethyst: '#8b5cf6' };
+// parts: what drawIn moves, as [element, the clip or move it starts from, ms, delay]. enter: it moves once it's drawn; as the
+// client opens, the rays don't.
+const light = { shown: '', parts: [], enter: effect !== 'rays', settling: 0 };
 
 // Degrees round the colour wheel, red at 0; a pink is a little under.
 function hue(hex) {
@@ -843,13 +875,13 @@ function hue(hex) {
 function spectrum(mods) {
   const taken = Object.values(GEMS).map(hue);
   return mods.map((m) => {
-    if (GEMS[m.prism]) return { name: m.name, color: GEMS[m.prism], at: hue(GEMS[m.prism]) };
+    if (GEMS[m.prism]) return { name: m.name, color: GEMS[m.prism], at: hue(GEMS[m.prism]), prism: m.prism };
     taken.sort((a, b) => a - b);
     const gaps = taken.slice(1).map((to, i) => Math.round(to - taken[i]));
     const i = gaps.indexOf(Math.max(...gaps));
     const at = (taken[i] + taken[i + 1]) / 2;
     taken.push(at);
-    return { name: m.name, color: `hsl(${at} 60% 62%)`, at };
+    return { name: m.name, color: `hsl(${at} 60% 62%)`, at, prism: m.prism };
   }).sort((a, b) => a.at - b.at);
 }
 
@@ -865,17 +897,22 @@ function drawLight() {
   const box = $('#light');
   if (box.hidden) return;
   const mods = effect === 'off' ? [] : spectrum([...prismMods()].sort(byName));
-  const img = $('#home img');
+  if (effect !== 'gems') $('#home-marks').replaceChildren(); // first: it can move the crystal
+  const img = $('#home > picture'); // not its img: while the picture moves, that one's offset is from the picture
   const w = box.clientWidth;
   const x = img.offsetLeft + 72, y = img.offsetTop + 62; // the middle of its tallest crystal
   // The line is the same wherever the crystal is: drawn again, it would lose its motion.
-  const shown = [effect, ...(effect === 'rays' ? [w, x, y] : []), ...mods.map((m) => m.name)].join('\n');
+  const live = effect === 'gems' && floating && !still();
+  const shown = [effect, live, ...(effect === 'rays' ? [w, x, y] : []), ...mods.map((m) => m.name)].join('\n');
   if (shown !== light.shown) {
     light.shown = shown;
     light.parts = [];
     box.replaceChildren();
-    if (mods.length) effect === 'rays' ? castLight(box, mods, w, x, y) : drawLine(box, mods);
+    if (mods.length) effect === 'rays' ? castLight(box, mods, w, x, y) : effect === 'gems' ? drawGems(box, mods) : drawLine(box, mods);
+    Crystals.show(effect === 'gems' ? crystalParts() : [], crystalsMay, live);
   }
+  if (effect === 'gems') Crystals.run();
+  if (box.firstChild?.className === 'gems') box.firstChild.style.top = `${img.offsetTop + img.offsetHeight}px`; // on its ground
   if (arriving || !light.enter || !light.parts.length) return;
   light.enter = false;
   drawIn();
@@ -885,9 +922,27 @@ function drawLight() {
 function drawIn() {
   if (still()) return;
   for (const [el, from, ms, delay] of light.parts) {
-    el.animate([{ opacity: 0, clipPath: from }, { opacity: 1, clipPath: 'inset(0)' }],
+    const [prop, rest] = from.startsWith('inset') ? ['clipPath', 'inset(0)'] : ['transform', 'none'];
+    el.animate([{ opacity: 0, [prop]: from }, { opacity: 1, [prop]: rest }],
       { duration: scaled(ms), delay: scaled(delay), easing: OUT, fill: 'backwards' });
   }
+}
+
+// Home's crystal and the Prism mods' beside it, as Crystals.show takes them; they move only on Home while the game is
+// closed, which needs the graphics card more.
+function crystalParts() {
+  return [['celestine', $('#home > picture'), 144],
+    ...[...document.querySelectorAll('#light .gems .gem')].map((g) => [g.dataset.mod, g.querySelector('picture'), 80])];
+}
+function crystalsMay() { return S.tab === 'home' && !S.state?.gameRunning; }
+
+// Play pressed with the crystals: a glint crosses Home's, or it turns once too, or only turns (Settings), then the Prism
+// mods' beside it, pair by pair outward.
+function spinCrystals() {
+  if (still() || onPlay === 'off') return;
+  const out = (mod) => +$(`#light .gem[data-mod=${mod}]`).dataset.out;
+  Crystals.spin((mod) => scaled(mod === 'celestine' ? 0 : 140 + out(mod) * 80), scaled(900),
+    { turn: onPlay !== 'glint', glint: onPlay !== 'turn' });
 }
 
 // A name shows while the pointer is on its mod's part (app.css).
@@ -902,12 +957,41 @@ function drawLine(box, mods) {
   const background = `linear-gradient(90deg, ${stops.length > 1 ? stops : [stops, stops]})`;
   const line = h('div', { class: 'line' }, h('i', { class: 'bloom' }), h('i'), mods.map((m) => {
     const name = h('span', {}, m.name), part = h('div', {}, name);
-    showsName(part, name, 'translateY(6px)');
+    showsName(part, name, 'translateY(12px)');
     return part;
   }));
   for (const i of line.querySelectorAll('i')) i.style.background = background;
   box.append(line);
   light.parts.push([line, 'inset(0 50%)', 700, 0]); // outward from under Play
+}
+
+// Their crystals (PrismMods' logos without the tile), half on each side of Home's.
+const ART = { quartz: 'webp', topaz: 'webp', sapphire: 'webp', amethyst: 'webp', camdisplay: 'svg', facet: 'svg' };
+const hasCrystal = (m) => ART[m.prism] === 'webp';
+
+// [m]'s picture with its name under it; it fades and slides in after [delay].
+function gem(m, delay, style) {
+  const file = `crystals/${m.prism}`, type = ART[m.prism];
+  const art = type
+    ? h('picture', {}, h('source', { srcset: `${file}-light.${type}`, media: '(prefers-color-scheme: light)' }), h('img', { src: `${file}-dark.${type}`, alt: '' }))
+    : h('i', { style: `background:${m.color}` });
+  const name = h('span', {}, m.name), part = h('div', { class: 'gem', 'data-mod': m.prism, style }, art, name);
+  showsName(part, name, 'translateY(12px)');
+  light.parts.push([art, 'translateY(14px)', 380, delay]); // as arrive
+  return part;
+}
+
+// The mods without a crystal, CamDisplay and Facet, are a row of small marks at the bottom; a mod newer than this client is
+// a plain gem in its colour there.
+function drawGems(box, mods) {
+  $('#home-marks').replaceChildren(...mods.filter((m) => !hasCrystal(m)).map((m, i) => gem(m, 200 + i * 70)));
+  const crystals = mods.filter(hasCrystal), half = Math.ceil(crystals.length / 2);
+  box.append(h('div', { class: 'gems' }, crystals.map((m, i) => {
+    const out = i < half ? half - 1 - i : i - half; // 0: next to Home's
+    const g = gem(m, out * 70, `left:calc(50% + ${(i < half ? -1 : 1) * (126 + out * 84)}px)`);
+    g.dataset.out = out; // when Play's turn reaches it
+    return g;
+  })));
 }
 
 function castLight(box, mods, w, x, y) {
@@ -972,11 +1056,12 @@ function castLight(box, mods, w, x, y) {
 // A name fades in from [away] and back; from wherever the last such move had got to.
 function slideName(name, away, on) {
   if (still()) return;
+  const hidden = { opacity: 0, transform: away, visibility: 'visible' }, shown = { opacity: 1, transform: 'none', visibility: 'visible' };
   const running = name.getAnimations();
-  const from = running.length ? Number(getComputedStyle(name).opacity) : on ? 0 : 1;
+  const { opacity, transform } = getComputedStyle(name);
+  const from = running.length ? { opacity, transform, visibility: 'visible' } : on ? hidden : shown;
   for (const a of running) a.cancel();
-  const at = (shown) => ({ opacity: shown, transform: `translateX(${-12 * (1 - shown)}px)`, visibility: 'visible' });
-  name.animate([at(from), at(on ? 1 : 0)], { duration: scaled(180), easing: OUT });
+  name.animate([from, on ? shown : hidden], { duration: scaled(180), easing: OUT });
 }
 
 // Turned off is still installed: every "N installed" counts both.
@@ -998,8 +1083,9 @@ function drawHome() {
   const failed = loadProblems().length;
   const ups = S.installed?.on.filter((m) => m.latest).length ?? 0;
   fill($('#home-rows'), s && !s.found ? notFound(s) : s && [
-    s.loader === 'none' && !neoumm() && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
+    s.loader === 'none' && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
     (S.doctor ?? []).filter((x) => x.problem).map((x) => row(t(x.key, x.args), remedy(x))),
+    S.newer && row(t('homeLoaderUpdate', { name: loaderName(s.loader), v: S.newer }), slot('loader', btn(t('update'), updateLoader))),
     failed > 0 && row(tn('failedTitle', failed), btn(t('show'), () => openTab('installed'), '', true)),
     ups > 0 && row(tn('homeUpdates', ups), slot('*', btn(t(ups === 1 ? 'update' : 'updateAll'), updateAll))),
   ]);
@@ -1008,8 +1094,7 @@ function drawHome() {
 
 // ---- Browse ----
 
-const neoumm = () => S.state?.loaderCopy === 'neoumm';
-const loaderShort = (l) => (neoumm() ? 'NeoUMM' : { melonLoader: 'MelonLoader', umm: 'UMM', celestine: 'Celestine' }[l] ?? t('noLoader'));
+const loaderShort = (l) => ({ melonLoader: 'MelonLoader', umm: 'UMM', celestine: 'Celestine', neoumm: 'NeoUMM' }[l] ?? t('noLoader'));
 
 function drawBrowse() {
   $('#browse-sort').setAttribute('aria-label', t('sortBy'));
@@ -1049,7 +1134,6 @@ function drawBrowse() {
     S.catalog.warnings.map((w) => dim(w, 'note')),
     h('div', { class: 'list' },
       rows.length ? rows.map((e) => browseRow(e, on.get(e.slug), off.has(e.slug))) : dim(t('noMatch'))));
-  placeCard(list);
 }
 
 // What a release means for the installed game build (mod-compat.json); see adviceWarns for the warnings.
@@ -1100,8 +1184,18 @@ function browseAction(e, mine, isOff) {
   if (e.needsLoader && !e.loaderFixable) {
     return h('span', { class: 'dim' }, S.state?.os === 'linux' ? t('needsMelonMac') : t('needs', { names: 'MelonLoader' }));
   }
-  // Fetched for every modlist.org mod when the catalog loads. A single
-  // branch is the stable one, so the picker shows only with a real choice.
+  // The card says what it is and installs it.
+  return btn(t('install'), () => openCard(e.slug), 'pri');
+}
+
+// What the card offers: for a mod you can install, its builds and Install, else what its row says.
+function cardAction(e) {
+  const inst = S.installed ?? { on: [], off: [] };
+  const slug = e.slug.toLowerCase();
+  const mine = inst.on.find((m) => m.slug?.toLowerCase() === slug);
+  const isOff = inst.off.some((a) => a.slug?.toLowerCase() === slug);
+  if (mine || isOff || (e.needsLoader && !e.loaderFixable)) return browseAction(e, mine, isOff);
+  // A single branch is the stable one, so the picker shows only with a real choice.
   const build = buildPicker(e.slug, S.build[e.slug] ?? '', (v) => { S.build[e.slug] = v; });
   const install = () => {
     const branch = S.build[e.slug]; // read now: picking a build doesn't redraw
@@ -1111,8 +1205,8 @@ function browseAction(e, mine, isOff) {
 }
 
 // The build picker for modlist.org mod [slug], showing [current] ('' is the
-// default branch), or null without a choice. Branches are fetched for every
-// modlist.org mod when the catalog loads; one branch is just the default.
+// default branch), or null without a choice. Branches are fetched when its
+// card opens; one branch is just the default.
 function buildPicker(slug, current, onpick) {
   const b = S.branches[slug];
   if (!Array.isArray(b) || b.length < 2) return null;
@@ -1153,7 +1247,18 @@ function catName(c) {
 }
 
 function toggleCard(slug) {
-  S.card = S.card === slug ? null : slug;
+  if (S.card === slug) closeCard();
+  else openCard(slug);
+}
+
+function openCard(slug) {
+  S.card = slug;
+  wantBranches(slug);
+  render();
+}
+
+function closeCard() {
+  S.card = null;
   render();
 }
 
@@ -1163,9 +1268,10 @@ const extLink = (url, text) => /^https:\/\//i.test(url ?? '') && h('a', { class:
 function card(e) {
   const kv = (k, v) => v && [h('span', { class: 'dim' }, k), h('span', {}, v)];
   const links = [extLink(e.project, t('projectPage')), extLink(e.tufPage, t('tufPage'))].filter(Boolean);
-  return h('aside', { class: 'card' },
+  return h('div', { class: 'dialog card', role: 'dialog', 'aria-modal': 'true', 'aria-label': e.name, tabindex: '-1' },
     h('div', {}, h('b', {}, e.name), ' ', h('span', { class: 'dim' }, e.version)),
     e.summary && h('div', {}, e.summary),
+    e.description && e.description !== e.summary && h('div', { class: 'desc', tabindex: '0' }, e.description),
     h('div', { class: 'kv' },
       kv(t('cardAuthor'), e.author),
       kv(t('cardDownloads'), e.downloads?.toLocaleString(lang)),
@@ -1174,23 +1280,20 @@ function card(e) {
       kv(t('cardSources'), e.sources.join(' · '))),
     adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? 'bad' : e.advice.kind === 'unchecked' ? 'dim' : '' }, adviceText(e.advice)),
     e.advice?.checked > 0 && dim(t('compatChecked', { checked: e.advice.checked, unchecked: e.advice.unchecked }), 'small'),
-    links.length > 0 && h('div', { class: 'row' }, links));
+    links.length > 0 && h('div', { class: 'row' }, links),
+    h('div', { class: 'row end' }, btn(t('close'), closeCard, '', true), slot(e.slug, cardAction(e))));
 }
 
-// Puts the open card in [scope]'s list under the row that opened it, or above
-// that row when below would run past the bottom of the window.
-function placeCard(scope) {
+// The open card, over a dimmed page: a click on the page, Close or Escape puts it away.
+function drawCard() {
+  const m = $('#mod-card');
   const e = S.card && S.catalog?.entries.find((x) => x.slug === S.card);
-  const row = e && [...scope.querySelectorAll('[data-card]')]
-    .find((el) => el.dataset.card === e.slug)?.closest('.list > div');
-  if (!row) return;
-  row.classList.add('sel'); // the row whose card is open keeps its accent strip
-  const c = card(e);
-  row.parentElement.append(c);
-  const room = $('main').getBoundingClientRect().bottom - row.getBoundingClientRect().bottom;
-  const up = c.offsetHeight > room && row.offsetTop >= c.offsetHeight;
-  if (up) c.dataset.up = 'true';
-  c.style.top = `${up ? row.offsetTop - c.offsetHeight + 1 : row.offsetTop + row.offsetHeight - 1}px`;
+  const opening = !!e && (m.hidden || m.inert);
+  show(m, !!e);
+  if (!e) return;
+  m.onclick = (ev) => { if (ev.target === m) closeCard(); };
+  patch(m, card(e)); // in place: a redraw keeps focus on Install or the picker
+  if (opening) m.firstChild.focus({ preventScroll: true });
 }
 
 // ---- Installed ----
@@ -1214,8 +1317,9 @@ function loadProblems() {
 // name, or Space/Enter on the row, flips it. The mark only shows the state.
 function flipRow(role, key, isOn, name, flip, ...children) {
   const turning = role === 'switch' && S.flips.has(key);
-  // While the game runs the change only joins the queue, so the switch stays.
-  if (turning && !S.state?.gameRunning) isOn = S.flips.get(key);
+  // While the game runs the change only joins the queue, so the switch stays; unless Celestine switches the mod live.
+  const live = () => S.installed?.on.some((m) => m.live && modKey(m) === key);
+  if (turning && (!S.state?.gameRunning || live())) isOn = S.flips.get(key);
   const locked = () => busy() && !flipping();
   const go = () => { if (!locked() && !turning) flip(); };
   return h('div', {
@@ -1276,7 +1380,7 @@ function pickBar(items) {
   return h('div', { class: 'labelrow picking' },
     label(t('nSelected', { n: picked.length })),
     btn(t(all ? 'selectNone' : 'selectAll'), () => { S.picked = new Set(all ? [] : items.map((x) => x.key)); render(); }, 'small', true),
-    action(t('turnOnPicked'), off, each(off, (m) => ['modOn', { key: m.key }])),
+    action(t('turnOnPicked'), off, each(off, (m) => ['modOn', m.key ? { key: m.key } : { name: m.ref }])),
     action(t('turnOffPicked'), on, each(on, (m) => ['modOff', { name: m.ref }])),
     action(t('update'), ups, each(ups, (m) => ['modUpgrade', { slugs: [m.slug] }])),
     action(t('remove'), picked, remove, 'warn'),
@@ -1314,7 +1418,7 @@ function drawInstalled() {
   const log = S.failed?.sources?.[0];
   const ups = on.filter((m) => m.latest).length;
   const items = [...on, ...off]
-    .map((mod) => ({ mod, key: modKey(mod), name: mod.name, isOn: !mod.key }))
+    .map((mod) => ({ mod, key: modKey(mod), name: mod.name, isOn: !mod.key && !mod.offInGame }))
     .sort((a, b) => INSTALLED_SORTS[installedSort](a, b) || byName(a, b));
   const focused = el.contains(document.activeElement) && document.activeElement.dataset.key;
 
@@ -1340,7 +1444,8 @@ function drawInstalled() {
       items.length > 1 && btn(t('select'), () => { S.picked = new Set(); S.card = null; render(); }, 'small'),
       ups > 0 && slot('*', btn(t('updateAll'), updateAll, 'pri small'))),
     h('div', { class: 'list' },
-      items.map((x) => (S.picked ? pickRow(x) : x.isOn ? onRow(x.mod) : offRow(x.mod))),
+      // Archived rows have a key; one Celestine's menu turned off is still an installed mod.
+      items.map((x) => (S.picked ? pickRow(x) : x.mod.key ? offRow(x.mod) : onRow(x.mod))),
       items.length === 0 && dim(t('noMods'))),
 
     S.queue.length > 0 && [
@@ -1363,7 +1468,6 @@ function drawInstalled() {
         S.history.length === 0 && dim(t('noChanges')))));
   // The row or menu being used from the keyboard may have moved.
   if (focused) [...el.querySelectorAll('[data-key]')].find((x) => x.dataset.key === focused)?.focus({ preventScroll: true });
-  placeCard(el);
 }
 
 // A mod's name on Installed; a click on it opens its card when the catalog
@@ -1401,11 +1505,12 @@ function queuedText(o, off) {
     case 'upgrade': return names.length ? t('queuedUpdate', { names: list }) : t('updateAll');
     case 'remove': return o.keep ? t('turnOff', { name: list }) : t('queuedRemove', { names: list });
     case 'mr': return t('turnOff', { name: list });
-    case 'restore': return t('turnOn', { name: off.find((a) => a.key === names[0])?.name ?? list });
+    case 'restore': return t('turnOn', { name: [...off, ...S.installed.on].find((a) => (a.key ?? a.ref) === names[0])?.name ?? list });
   }
   return [o.command, ...o.args].join(' ');
 }
 
+// An installed mod; switched off in Celestine's menu, it stays in Mods/ and Turn on clears that.
 function onRow(m) {
   const key = modKey(m);
   const ref = { name: m.ref }; // what the backend matches; m.name is for display
@@ -1417,7 +1522,7 @@ function onRow(m) {
     twoStep: true,
     onOk: () => runJob('modRemove', ref, key),
   });
-  return switchRow(key, true, m.name, () => turn('modOff', ref, key),
+  return switchRow(key, !m.offInGame, m.name, () => turn(m.offInGame ? 'modOn' : 'modOff', ref, key),
     h('div', { class: 'grow' },
       h('div', { class: 'ell' }, modName(m.slug, m.name), ' ',
         h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version), turningText(key)),
@@ -1425,16 +1530,14 @@ function onRow(m) {
       adviceWarns(m.advice) && h('div', { class: 'bad small' },
         m.latest && m.advice.kind !== 'misfit' ? t('compatOutdated') : adviceText(m.advice))),
     slot(key,
-      // Picking another build reinstalls the mod from it (undoable below);
-      // only a mod Celestine Client installed, or an unrecorded copy would stay beside it.
-      m.slug && m.recorded && (buildPicker(m.slug, m.branch ?? '', (v) =>
-        runJob('modInstall', v ? { slug: m.slug, branch: v } : { slug: m.slug }, key)) ?? versionPicker(m, key)),
+      // Not for a hand-copied second copy of a mod that is there already: picking swaps the other.
+      m.slug && (m.recorded || !S.installed.on.some((x) => x.recorded && x.slug === m.slug))
+        && [branchPicker(m, key), versionPicker(m, key)],
       m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
       btn(t('remove'), remove)));
 }
 
-// Another release of [m] from its GitHub repo; picking one reinstalls the
-// mod from it, undoable under Recent changes.
+// Another release of [m] from its GitHub repo. Picking one swaps the mod for it, undoable under Recent changes.
 function versionPicker(m, key) {
   const v = S.versions[m.slug];
   if (!Array.isArray(v) || v.length < 2) return null;
@@ -1450,9 +1553,23 @@ function versionPicker(m, key) {
     x.beta ? `${x.version} (beta)` : x.version)));
 }
 
+// Where [m]'s updates come from: the catalog, or one of its modlist.org branches. Picking one installs nothing.
+function branchPicker(m, key) {
+  wantBranches(m.slug);
+  const b = S.branches[m.slug];
+  if (!Array.isArray(b) || b.length < 2) return null;
+  return h('label', { class: 'row dim' }, t('updatesFrom'), h('select', {
+    class: 'branch',
+    disabled: busy(),
+    onchange: (ev) => runJob('modFollow', { slug: m.slug, branch: ev.target.value || null }, key),
+  },
+  h('option', { value: '', selected: !m.branch }, t('stable')),
+  b.filter((x) => x.version || x.name === m.branch).map((x) => h('option', { value: x.name, selected: x.name === m.branch }, x.name))));
+}
+
 // ---- Loader ----
 
-const loaderName = (l) => (l === 'umm' && !neoumm() ? 'Unity Mod Manager' : loaderShort(l));
+const loaderName = (l) => (l === 'umm' ? 'Unity Mod Manager' : loaderShort(l));
 
 // Celestine is offered once it can be had: its files are in the game folder,
 // or there is a release to download.
@@ -1461,11 +1578,12 @@ const hasCelestine = (s) => s.methods.includes('celestine') && (s.celestine || S
 function methodLabel(m) {
   if (m === 'ml') return 'MelonLoader';
   if (m === 'celestine') return 'Celestine';
+  if (m === 'neoumm') return 'NeoUMM';
   if (m === 'native') return t('ummNativeLabel');
   return S.state?.appleSilicon ? t('ummRosettaLabel') : 'UMM';
 }
 
-const loads = { ml: 'loadsMelon', celestine: 'loadsCelestine', native: 'loadsUmm', rosetta: 'loadsUmm' };
+const loads = { ml: 'loadsMelon', celestine: 'loadsCelestine', neoumm: 'loadsNeo', native: 'loadsUmm', rosetta: 'loadsUmm' };
 
 // What [m] would install, in one line.
 const offerFacts = (s, m) => [
@@ -1481,7 +1599,8 @@ function offers(s, methods, action) {
   return h('div', { class: 'findings' }, methods.map((m) =>
     h('div', { class: 'box row' },
       h('div', { class: 'grow' },
-        methodLabel(m), m === best && h('span', { class: 'dim' }, ' · ' + t('recommended')),
+        methodLabel(m), S.loaderVersions?.[m] && ' ' + S.loaderVersions[m],
+        m === best && h('span', { class: 'dim' }, ' · ' + t('recommended')),
         dim(offerFacts(s, m))),
       btn(t(action), () => openPreview(m), m === best ? 'pri' : ''))));
 }
@@ -1500,12 +1619,17 @@ function openPreview(method) {
 function drawLoader() {
   const el = $('#loader');
   const s = S.state;
+  // Once, and only here: it downloads UMM and Celestine to read their versions.
+  if (!S.loaderVersions) {
+    S.loaderVersions = {};
+    request('loaderVersions').then((r) => { if (r.ok) { S.loaderVersions = r.data; render(); } });
+  }
   const done = S.job?.op.startsWith('loader') ? S.job : S.panel;
   if (done) return fill(el, progressPanel(done));
   if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
   if (!s.found) return fill(el, notFound(s));
   if (S.preview) return fill(el, previewPanel(S.preview));
-  fill(el, (s.loader !== 'none' || neoumm()) && currentLoader(s), s.loader === 'none' && firstRun(s), checkup(s), loaderSettings(s), gameBox(s), switchLoader(s), goodToKnow());
+  fill(el, s.loader !== 'none' && currentLoader(s), s.loader === 'none' && firstRun(s), checkup(), loaderSettings(s), gameBox(s), switchLoader(s), goodToKnow());
 }
 
 // What 7th Beat Games' modding rules ask mod tools to tell players.
@@ -1533,13 +1657,14 @@ function currentLoader(s) {
         s.current && S.doctor && (bad > 0
           ? h('span', { class: 'bad' }, '· ' + tn('nProblems', bad))
           : h('span', { class: 'ok' }, '· ' + t('operational')))),
+      s.current && S.newer && btn(t('updateTo', { v: S.newer }), updateLoader, 'pri'),
       s.current && btn(t('reinstall'), () => openPreview(s.current)),
       s.current && btn(t('uninstall'), uninstall, 'warn')),
     h('div', { class: 'box kv' }, [
-      [t('loads'), t(neoumm() ? 'loadsNeo' : loads[s.current])],
+      [t('loads'), t(loads[s.current])],
       s.loaderCopy && [t('loaderCopy'), t('copy_' + s.loaderCopy)],
       // The game runs natively only with its arm64 slice.
-      s.appleSilicon && s.loaderCopy && !neoumm() && ['Apple Silicon', t(s.hasArm64Slice ? 'runsNative' : 'runsRosetta')],
+      s.appleSilicon && s.loaderCopy && ['Apple Silicon', t(s.hasArm64Slice ? 'runsNative' : 'runsRosetta')],
     ].filter(Boolean).map(([k, v]) => [h('span', { class: 'dim' }, k), h('span', {}, v)])),
   ];
 }
@@ -1548,7 +1673,7 @@ function currentLoader(s) {
 function remedy(x) {
   const key = 'fix:' + x.key;
   const run = () => runJob('doctorFix', { key: x.key }, key);
-  if (x.key === 'docArm64') return h('a', { class: 'btn', href: 'steam://validate/977950' }, t('verifySteam'));
+  if (x.key === 'docArm64' || (x.key === 'docSignature' && !x.fix)) return h('a', { class: 'btn', href: 'steam://validate/977950' }, t('verifySteam'));
   if (x.key === 'docSteamStuck') {
     return slot(key, btn(t('restartSteam'), () => ask({
       text: t('restartSteamConfirm'),
@@ -1561,16 +1686,21 @@ function remedy(x) {
     return btn(t('reinstall'), () => { openTab('loader'); openPreview(S.state.current); });
   }
   if (!x.fix) return btn(t('show'), () => openTab('installed'), '', true);
-  const steam = x.key === 'docLaunch' || x.key === 'docLaunchGone';
+  if (x.key === 'docCamera') return slot(key, btn(t('setUp'), () => ask({ text: t('cameraAsk'), ok: t('setUp'), onOk: run })));
+  const steam = ['docLaunch', 'docLaunchGone', 'docCameraGone'].includes(x.key);
   return slot(key, btn(t(x.key === 'docLeftovers' ? 'cleanUp' : 'fix'), steam ? () => ask({ text: t('steamRestarts'), ok: t('fix'), onOk: run }) : run));
 }
 
 // Everything the doctor found, harmless leftovers included.
-function checkup(s) {
-  if (!S.doctor || (s.loader === 'none' && S.doctor.length === 0)) return null;
+function checkup() {
   return [
-    label(t('checkup')),
-    S.doctor.length === 0
+    h('div', { class: 'labelrow' },
+      label(t('checkup')),
+      S.checkedAt && !S.checking && dim(t('checkedAt', { time: S.checkedAt })),
+      h('button', { class: 'btn', onclick: runDoctor, disabled: !!S.checking || busy() }, t(S.checking ? 'checking' : 'runCheck'))),
+    !S.doctor
+      ? h('div', { class: 'box dim' }, t(S.looked && !S.checking ? 'checkupFailed' : 'checking'))
+      : S.doctor.length === 0
       ? h('div', { class: 'box dim' }, t('checkupClean'))
       : h('div', { class: 'findings' }, S.doctor.map((x) =>
         h('div', { class: 'box row' }, h('span', { class: 'grow' }, t(x.key, x.args)), remedy(x)))),
@@ -1609,7 +1739,7 @@ function firstRun(s) {
   // UMM is rosetta on v2, Intel and Linux, native otherwise.
   const methods = s.major === 2
     ? ['rosetta']
-    : [hasCelestine(s) && 'celestine', 'ml', s.appleSilicon ? 'native' : 'rosetta'].filter(Boolean);
+    : [hasCelestine(s) && 'celestine', 'ml', 'neoumm', s.appleSilicon ? 'native' : 'rosetta'].filter(Boolean);
   const text = s.major === 2
     ? t('confirmV2', { v: s.version ?? '?' })
     : [s.version ? t('detected', { v: s.version }) : t('notDetected'), t('chooseLoader')].join(' ');
@@ -1866,6 +1996,8 @@ function drawModal() {
 function drawSettings() {
   $('#set-motion').value = motionMs();
   setText($('#motion-ms'), still() ? t('off') : t('ms', { n: motionMs() }));
+  $('#float-row').hidden = effect !== 'gems' || still(); // only the crystals move
+  for (const el of [$('#play-label'), $('#play-row')]) el.hidden = effect !== 'gems' || still();
 }
 
 // ---- Start ----
@@ -1879,11 +2011,20 @@ function start() {
   $('#set-theme').value = theme;
   $('#set-theme').onchange = (e) => { save('theme', e.target.value); shell('theme-' + e.target.value); };
   shell('theme-' + theme);
+  for (const el of document.querySelectorAll('#set-icon input')) {
+    el.checked = el.value === icon;
+    el.onchange = () => { save('icon', el.value); shell('icon-' + el.value); };
+  }
+  shell('icon-' + icon);   // again at each start: an update brings the blue one back
   $('#set-motion').oninput = (e) => { save('animationMs', animationMs = Number(e.target.value)); render(); };
   $('#set-motion').onchange = sendSpeed;
   reduced.onchange = () => { sendSpeed(); render(); };
   $('#set-effect').value = effect;
-  $('#set-effect').onchange = (e) => save('effect', effect = e.target.value);
+  $('#set-effect').onchange = (e) => { save('effect', effect = e.target.value); render(); };
+  $('#set-float').checked = floating;
+  $('#set-float').onchange = (e) => { floating = e.target.checked; save('floating', floating ? 'on' : 'off'); };
+  $('#set-play').value = onPlay;
+  $('#set-play').onchange = (e) => save('onPlay', onPlay = e.target.value);
   $('#set-hide').checked = hideWhilePlaying;
   $('#set-hide').onchange = (e) => {
     hideWhilePlaying = e.target.checked;
@@ -1896,6 +2037,7 @@ function start() {
   $('#play').onclick = play;
   // Drawing the rays takes too long to keep up with a resize, so it's away until the window settles.
   addEventListener('resize', () => {
+    if (effect === 'gems') drawLight();
     if (effect !== 'rays') return;
     $('#light').hidden = true;
     clearTimeout(light.settling);
@@ -1907,18 +2049,14 @@ function start() {
     if (e.key !== 'Escape') return;
     if (S.confirm) S.confirm = null;
     else if (S.report) S.report = null;
+    else if (S.card) S.card = null;
     else if (S.picked) S.picked = null;
-    else S.card = null;
     render();
   });
-  // A click on a [data-card] element (not its buttons or links) opens that
-  // mod's card, or closes it when it is open; any other click outside the
-  // card closes it.
+  // A click on a [data-card] element (not its buttons or links) opens that mod's card.
   document.addEventListener('click', (ev) => {
-    if (ev.target.closest('.card')) return;
     const el = ev.target.closest('[data-card]');
-    if (el && !ev.target.closest('button, a, select, input')) toggleCard(el.dataset.card);
-    else if (S.card) toggleCard(S.card);
+    if (el && !ev.target.closest('button, a, select, input, .overlay')) openCard(el.dataset.card);
   });
   startMenus();
   // What a foldout holds fades in as it opens, and a dialog around it grows along.

@@ -69,14 +69,15 @@ export async function handle(request, env, fetchImpl = fetch, limits = {}) {
   }
   if (!isObj(data)) return reply(400);
   const { meta, logs } = data;
-  if (!isObj(meta) || !str(meta.final) || !str(meta.os) || !isObj(logs)) return reply(400);
+  // From the app (meta.final, its version) or from a mod's own menu (meta.mod, "Topaz 1.4.0").
+  if (!isObj(meta) || !(str(meta.final) || str(meta.mod)) || !str(meta.os) || !isObj(logs)) return reply(400);
 
   const id = newId();
   const os = [meta.os, meta.osVersion].filter(str).join(' ');
   const payload = {
     allowed_mentions: { parse: [] },
     embeds: [{
-      title: `Report ${id}`.slice(0, 256),
+      title: (str(meta.mod) ? `Report ${id} · ${meta.mod}` : `Report ${id}`).slice(0, 256),
       fields: [
         field('OS', os),
         field('Game version', meta.game?.version),

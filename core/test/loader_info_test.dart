@@ -1,6 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:amm_core/amm_core.dart';
+import 'package:archive/archive.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -66,17 +70,118 @@ void main() {
     expect(info(LoaderKind.umm).copy, LoaderCopy.neoumm);
   });
 
-  test('NeoUMM beside the game is named though no loader is patched in', () {
-    expect(info(LoaderKind.none), (version: null, copy: null));
+  test('NeoUMM gives its version; files it left without a start script do not', () {
     put('UnityModManager/UnityModManager.dll', dll('26.1.2'));
-    expect(info(LoaderKind.none), (version: null, copy: null)); // what UMMBridge leaves
     put('UnityModManager/BepInEx.dll', 'x');
-    expect(info(LoaderKind.none), (version: '26.1.2', copy: LoaderCopy.neoumm));
+    expect(info(LoaderKind.neoumm), (version: '26.1.2', copy: LoaderCopy.neoumm));
+    expect(info(LoaderKind.none), (version: null, copy: null));
   });
 
   test('a missing or unreadable DLL gives no version', () {
     expect(dllVersion(p.join(game.path, 'none.dll')), null);
     put('bad.dll', 'FileVersion 1.2.3');
     expect(dllVersion(p.join(game.path, 'bad.dll')), null);
+  });
+
+  group('loaderUpdate', () {
+    final real = httpClient;
+    tearDown(() => httpClient = real);
+
+    Future<String?> update(LoaderKind loader) => loaderUpdate(GameFacts(
+      os: 'macos',
+      found: true,
+      gamePath: game.path,
+      version: '3.4.0',
+      major: 3,
+      appleSilicon: true,
+      hasArm64Slice: true,
+      loader: loader,
+    ));
+    // A zip with [name] of [version] in it.
+    http.Response zip(String name, String version) => http.Response.bytes(
+      ZipEncoder().encodeBytes(Archive()..addFile(ArchiveFile.bytes(name, dll(version)))), 200);
+
+    test('MelonLoader: the version its install script puts in', () async {
+      put('MelonLoader/net35/MelonLoader.dll', dll('0.7.3.0'));
+      var script = 'MELON_VERSION="0.7.4"';
+      httpClient = MockClient((r) async {
+        expect(r.url.path, endsWith('/macos/adofai-melonloader.sh'));
+        return http.Response(script, 200);
+      });
+      expect(await update(LoaderKind.melonLoader), '0.7.4');
+      script = r"$MelonVersion = '0.7.5'";
+      expect(await update(LoaderKind.melonLoader), '0.7.5');
+      script = 'MELON_VERSION="0.7.3"';
+      expect(await update(LoaderKind.melonLoader), null);
+    });
+
+    test('UMM: the version adof.ai/umm serves, which is what gets installed', () async {
+      GamePaths.overrideGamePath(game.path);
+      File(p.join(GamePaths.dataDir, 'Managed', 'UnityModManager', 'UnityModManager.dll'))
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(dll('0.34.0.0'));
+      var served = '0.34.2.0';
+      httpClient = MockClient((r) async {
+        expect('${r.url}', 'https://adof.ai/umm');
+        return zip('UnityModManagerInstaller/UnityModManager.dll', served);
+      });
+      expect(await update(LoaderKind.umm), '0.34.2');
+      served = '0.34.0.0';
+      expect(await update(LoaderKind.umm), null);
+    });
+
+    test('Celestine: the version in its newest release', () async {
+      put('celestine/Celestine.Core.dll', dll('0.1.0.0'));
+      var there = true;
+      httpClient = MockClient((r) async => r.url.host != 'api.github.com'
+          ? zip('celestine/Celestine.Core.dll', '0.2.0.0')
+          : there
+          ? http.Response(jsonEncode({
+              'tag_name': 'v0.2.0',
+              'assets': [{'name': 'celestine-macos.zip', 'browser_download_url': 'https://github.com/c.zip'}],
+            }), 200)
+          : http.Response('{}', 404));
+      expect(await update(LoaderKind.celestine), '0.2.0');
+      put('celestine/Celestine.Core.dll', dll('0.3.0.0'));
+      expect(await update(LoaderKind.celestine), null);
+      put('celestine/Celestine.Core.dll', dll('0.1.0.0'));
+      there = false;
+      expect(await update(LoaderKind.celestine), null);
+    });
+
+    test('NeoUMM: its newest release', () async {
+      put('UnityModManager/UnityModManager.dll', dll('26.1.2.0'));
+      httpClient = MockClient((_) async => http.Response(jsonEncode({'tag_name': 'v26.1.5', 'assets': []}), 200));
+      expect(await update(LoaderKind.neoumm), '26.1.5');
+    });
+
+    test('newestLoader: what each method would install, with no loader there', () async {
+      httpClient = MockClient((r) async => switch (r.url.host) {
+            'adof.ai' => zip('UnityModManager.dll', '0.34.2.0'),
+            'api.github.com' when r.url.path.contains('NeoUMM') =>
+              http.Response(jsonEncode({'tag_name': 'v26.1.5', 'assets': []}), 200),
+            'api.github.com' => http.Response(jsonEncode({
+                'tag_name': 'v1.0.0',
+                'assets': [{'name': 'celestine-macos.zip', 'browser_download_url': 'https://github.com/c.zip'}],
+              }), 200),
+            'github.com' => zip('celestine/Celestine.Core.dll', '1.0.0.0'),
+            _ => http.Response('MELON_VERSION="0.7.3"', 200),
+          });
+      final f = GameFacts(os: 'macos', found: true, gamePath: game.path, version: '3.4.0', major: 3,
+          appleSilicon: true, hasArm64Slice: true, loader: LoaderKind.none);
+      expect({for (final m in Method.values) m: await newestLoader(m, f)}, {
+        Method.ml: '0.7.3',
+        Method.native: '0.34.2',
+        Method.rosetta: '0.34.2',
+        Method.celestine: '1.0.0',
+        Method.neoumm: '26.1.5',
+      });
+    });
+
+    test('nothing without a loader, or when its version is unknown', () async {
+      httpClient = MockClient((r) async => throw TestFailure('${r.url}'));
+      expect(await update(LoaderKind.none), null);
+      expect(await update(LoaderKind.celestine), null);
+    });
   });
 }
