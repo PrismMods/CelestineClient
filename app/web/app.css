@@ -238,11 +238,11 @@ picture.live { position: relative; }
 .note { margin: 0 0 8px; }
 
 /* Rows: no lines, two pixels apart; hover a half step, the chosen one an accent tint. */
-.list > div { padding: 9px 12px; border-radius: var(--r-box); margin-bottom: 2px; }
+.list > :is(div, label) { padding: 9px 12px; border-radius: var(--r-box); margin-bottom: 2px; }
 .list > .row { min-height: 42px; }
 :where(.list > .row):hover { background: var(--hover); } /* the chosen tint below still wins */
 /* Keyboard focus only: a dropdown hands focus back to its select after a click, and the row must not look chosen. */
-.list > div.sel, .list > div:focus-visible, .list > div:has(:focus-visible) { background: var(--chosen); }
+.list > div.sel, .list > div:focus-visible, .list > :is(div, label):has(:focus-visible) { background: var(--chosen); }
 
 .box { background: var(--panel); border-radius: var(--r-box); padding: 12px 14px; }
 .box:not(.row):not(.kv) > * + * { margin-top: 8px; }
