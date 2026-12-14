@@ -1358,8 +1358,9 @@ function drawCard() {
 
 // ---- Markdown ----
 
-// [text] as Markdown, built from text nodes: headings, paragraphs, lists, quotes, code, rules, emphasis and links
-// (https ones only). HTML tags are dropped and pictures left out; nothing a site wrote becomes HTML.
+// [text] as Markdown, built from text nodes: headings, paragraphs, lists, quotes and GitHub's alerts (> [!NOTE]),
+// tables, code, rules, emphasis and links (https ones only). HTML tags are dropped and pictures left out; nothing a site
+// wrote becomes HTML.
 function markdown(text) {
   const lines = text.replace(/\r\n?/g, '\n').replace(/<\/?[a-zA-Z][^>\n]*>/g, (tag) => (/^<https?:/i.test(tag) ? tag : '')).split('\n');
   const out = [];
@@ -1389,9 +1390,26 @@ function markdown(text) {
     } else if ((m = line.match(/^\s{0,3}-#\s+(.*)$/))) {
       flush();
       out.push(h('div', { class: 'dim small' }, inline(m[1])));
-    } else if ((m = line.match(/^\s{0,3}>\s?(.*)$/))) {
+    } else if (/^\s{0,3}>/.test(line)) {
       flush();
-      out.push(h('blockquote', {}, inline(m[1])));
+      const quoted = [];
+      for (; i < lines.length && (m = lines[i].match(/^\s{0,3}>\s?(.*)$/)); i++) quoted.push(m[1]);
+      i--;
+      const alert = quoted[0].match(/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i);
+      const kind = alert?.[1].toLowerCase();
+      out.push(alert
+        ? h('blockquote', { class: `callout ${kind}` }, h('div', { class: 'callout-title' }, t(`md_${kind}`)), markdown(quoted.slice(1).join('\n')))
+        : h('blockquote', {}, markdown(quoted.join('\n'))));
+    } else if (/^\s*\|/.test(line) && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] ?? '')) {
+      flush();
+      const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+      const head = cells(line);
+      const rows = [];
+      for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(cells(lines[i]));
+      i--;
+      out.push(h('table', {},
+        head.some(Boolean) && h('thead', {}, h('tr', {}, head.map((c) => h('th', {}, inline(c))))),
+        h('tbody', {}, rows.map((r) => h('tr', {}, head.map((_, k) => h('td', {}, inline(r[k] ?? ''))))))));
     } else if ((m = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/))) {
       if (para.length) flush();
       const ordered = /\d/.test(m[2]);
