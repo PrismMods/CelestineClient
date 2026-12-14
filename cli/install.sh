@@ -26,7 +26,7 @@ fi
 dir="${AMM_INSTALL_DIR:-$HOME/.local/bin}"
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
-curl -fL "https://github.com/PrismMods/CelestineClient/releases/latest/download/amm-$os-$arch" -o "$tmp"
+curl -fL "https://github.com/PrismMods/CelestineClient/releases/latest/download/cmm-$os-$arch" -o "$tmp"
 chmod +x "$tmp"
 mkdir -p "$dir"
 # 2.x only answers to its old names.

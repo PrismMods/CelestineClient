@@ -25,7 +25,7 @@ BRANCH=main
 WORKFLOW=release-gui.yml
 VERSION_FILE=core/lib/src/version.dart
 # What the workflow uploads; the updaters look for these names.
-ASSETS=(Installer-macos.zip Installer-linux.tar.gz amm-darwin-arm64 amm-darwin-x64 amm-linux-x64)
+ASSETS=(Installer-macos.zip Installer-linux.tar.gz cmm-darwin-arm64 cmm-darwin-x64 cmm-linux-x64 amm-darwin-arm64 amm-darwin-x64 amm-linux-x64)
 
 DRY=false
 WAIT=true

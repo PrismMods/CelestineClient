@@ -59,12 +59,12 @@ jobs:
       - run: dart pub get && dart test
         working-directory: core
       - run: dart pub get && dart test
-      - run: dart compile exe bin/amm.dart -o amm-${{ matrix.target }}
+      - run: dart compile exe bin/amm.dart -o cmm-${{ matrix.target }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: amm-${{ matrix.target }}
-          path: cli/amm-${{ matrix.target }}
+          name: cmm-${{ matrix.target }}
+          path: cli/cmm-${{ matrix.target }}
 
       # Uploads into the draft release.sh made, or a new draft when the tag
       # was pushed by hand. Publishing is left to a person.
@@ -73,7 +73,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$GITHUB_REF_NAME" amm-* --clobber
+        run: |
+          # Older self-updaters request the original filenames.
+          cp "cmm-${{ matrix.target }}" "amm-${{ matrix.target }}"
+          gh release upload "$GITHUB_REF_NAME" "cmm-${{ matrix.target }}" "amm-${{ matrix.target }}" --clobber
 
   app-macos:
     needs: cli
@@ -82,11 +85,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: amm-darwin-*
+          pattern: cmm-darwin-*
           merge-multiple: true
       # Artifacts lose the executable bit.
-      - run: chmod +x amm-darwin-arm64 amm-darwin-x64
-      - run: app/macos/build.sh --amm-arm64 amm-darwin-arm64 --amm-x64 amm-darwin-x64
+      - run: chmod +x cmm-darwin-arm64 cmm-darwin-x64
+      - run: app/macos/build.sh --amm-arm64 cmm-darwin-arm64 --amm-x64 cmm-darwin-x64
       - run: '"build/Celestine Client.app/Contents/MacOS/CelestineClient" --smoke'
       - name: Smoke test the x64 slice
         run: |
@@ -115,10 +118,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: amm-linux-x64
-      - run: chmod +x amm-linux-x64
+          name: cmm-linux-x64
+      - run: chmod +x cmm-linux-x64
       - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev xvfb
-      - run: app/linux/build.sh --amm amm-linux-x64
+      - run: app/linux/build.sh --amm cmm-linux-x64
       - name: Check the size cap (10 MB)
         run: |
           kb=$(du -sk build/adofai-mod-installer | cut -f1)

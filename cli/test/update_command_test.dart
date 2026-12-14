@@ -78,8 +78,15 @@ void main() {
       if (e.path.contains('.amm-update')) e.path,
   ];
 
-  test('update replaces amm with a newer release', () async {
-    release('v99.0.0', {ammAsset()!: utf8.encode(runs)});
+  test('update accepts older releases with only amm assets', () async {
+    final legacy = cmmAsset()!.replaceFirst('cmm-', 'amm-');
+    release('v99.0.0', {legacy: utf8.encode(runs)});
+    expect(await update(env.ctx()), 0);
+    expect(bin.readAsStringSync(), runs);
+  });
+
+  test('update replaces cmm with a newer release', () async {
+    release('v99.0.0', {cmmAsset()!: utf8.encode(runs)});
     expect(await update(env.ctx()), 0);
     expect(bin.readAsStringSync(), runs);
     expect(bin.statSync().mode & 0x40, isNot(0), reason: 'owner can run it');
@@ -88,14 +95,14 @@ void main() {
   });
 
   test('update leaves a current amm alone', () async {
-    release('v$appVersion', {ammAsset()!: utf8.encode(runs)});
+    release('v$appVersion', {cmmAsset()!: utf8.encode(runs)});
     expect(await update(env.ctx()), 0);
     expect(bin.readAsStringSync(), 'old');
     expect(env.sink.toString(), contains('cmm $appVersion is up to date.'));
   });
 
   test('update keeps amm when the download does not run', () async {
-    release('v99.0.0', {ammAsset()!: utf8.encode('not a program')});
+    release('v99.0.0', {cmmAsset()!: utf8.encode('not a program')});
     expect(await update(env.ctx()), 1);
     expect(bin.readAsStringSync(), 'old');
     expect(env.sink.toString(), contains("✗ Couldn't update cmm"));
@@ -105,8 +112,8 @@ void main() {
   test('update keeps amm when the download fails its checksum', () async {
     release(
       'v99.0.0',
-      {ammAsset()!: utf8.encode(runs)},
-      digests: {ammAsset()!: sha256Hex(utf8.encode('something else'))},
+      {cmmAsset()!: utf8.encode(runs)},
+      digests: {cmmAsset()!: sha256Hex(utf8.encode('something else'))},
     );
     expect(await update(env.ctx()), 1);
     expect(bin.readAsStringSync(), 'old');
@@ -117,8 +124,8 @@ void main() {
   test('update refuses a release that lists no checksum', () async {
     release(
       'v99.0.0',
-      {ammAsset()!: utf8.encode(runs)},
-      digests: {ammAsset()!: null},
+      {cmmAsset()!: utf8.encode(runs)},
+      digests: {cmmAsset()!: null},
     );
     expect(await update(env.ctx()), 1);
     expect(bin.readAsStringSync(), 'old');
@@ -172,7 +179,7 @@ void main() {
       final zip = '${env.tmp.path}/gui.zip';
       Process.runSync('ditto', ['-c', '-k', '--keepParent', src, zip]);
       release('v99.0.0', {
-        ammAsset()!: utf8.encode(runs),
+        cmmAsset()!: utf8.encode(runs),
         'Installer-macos.zip': File(zip).readAsBytesSync(),
       });
 
@@ -190,7 +197,7 @@ void main() {
   test('update leaves a current GUI alone', () async {
     final mine = '${env.tmp.path}/Apps/X.app';
     plist(mine, id, '99.0.0');
-    release('v99.0.0', {ammAsset()!: utf8.encode(runs)});
+    release('v99.0.0', {cmmAsset()!: utf8.encode(runs)});
     expect(await update(env.ctx()), 0);
     expect(env.sink.toString(), contains('GUI 99.0.0 is up to date ($mine).'));
   }, skip: notMac);
@@ -219,7 +226,7 @@ void main() {
     final src = '${env.tmp.path}/src';
     Process.runSync('tar', ['-czf', tgz, '-C', src, 'adofai-mod-installer']);
     release('v99.0.0', {
-      ammAsset()!: utf8.encode(runs),
+      cmmAsset()!: utf8.encode(runs),
       'Installer-linux.tar.gz': File(tgz).readAsBytesSync(),
     });
 
@@ -247,7 +254,7 @@ void main() {
         'adofai-mod-installer',
       ]);
       release('v99.0.0', {
-        ammAsset()!: utf8.encode(runs),
+        cmmAsset()!: utf8.encode(runs),
         'Installer-linux.tar.gz': File(tgz).readAsBytesSync(),
       });
 
@@ -261,7 +268,7 @@ void main() {
 
   test('update ignores a Linux menu entry whose folder is gone', () async {
     menuEntry('${env.tmp.path}/gone');
-    release('v99.0.0', {ammAsset()!: utf8.encode(runs)});
+    release('v99.0.0', {cmmAsset()!: utf8.encode(runs)});
     expect(await update(env.ctx()), 0);
     expect(env.sink.toString(), isNot(contains('GUI')));
   }, skip: notLinux);
@@ -271,7 +278,7 @@ void main() {
     final mine = '$apps/X.app';
     plist(mine, id, '1.0.0');
     release('v99.0.0', {
-      ammAsset()!: utf8.encode(runs),
+      cmmAsset()!: utf8.encode(runs),
       'Installer-macos.zip': utf8.encode('not a zip'),
     });
     expect(await update(env.ctx()), 1);
@@ -285,7 +292,7 @@ void main() {
     () async {
       final fetched = <String>[];
       release('v99.0.0', {
-        ammAsset()!: utf8.encode(runs),
+        cmmAsset()!: utf8.encode(runs),
         'Installer-macos.zip': [0],
         'Installer-linux.tar.gz': [0],
       });
@@ -346,7 +353,7 @@ void main() {
   });
 
   test('--gui-only leaves amm alone', () async {
-    release('v99.0.0', {ammAsset()!: utf8.encode(runs)});
+    release('v99.0.0', {cmmAsset()!: utf8.encode(runs)});
     expect(await update(env.ctx(), guiOnly: true), 0);
     expect(bin.readAsStringSync(), 'old');
   });
@@ -651,7 +658,7 @@ void main() {
     });
 
     test('updates amm once a day and saves when it looked', () async {
-      release('v99.0.0', {ammAsset()!: utf8.encode(runs)});
+      release('v99.0.0', {cmmAsset()!: utf8.encode(runs)});
       final ctx = env.ctx();
       expect(await autoUpdate(ctx), isTrue);
       expect(bin.readAsStringSync(), runs);
@@ -665,7 +672,7 @@ void main() {
     });
 
     test('is quiet when everything is current', () async {
-      release('v$appVersion', {ammAsset()!: utf8.encode(runs)});
+      release('v$appVersion', {cmmAsset()!: utf8.encode(runs)});
       expect(await autoUpdate(env.ctx()), isFalse);
       expect(bin.readAsStringSync(), 'old');
       expect(env.sink.toString(), isEmpty);
@@ -675,7 +682,7 @@ void main() {
       httpClient = MockClient((_) async => http.Response('', 500));
       expect(await autoUpdate(env.ctx()), isFalse);
       expect(env.sink.toString(), isEmpty);
-      release('v99.0.0', {ammAsset()!: utf8.encode(runs)});
+      release('v99.0.0', {cmmAsset()!: utf8.encode(runs)});
       now = now.add(const Duration(days: 1));
       expect(await autoUpdate(env.ctx()), isTrue);
     });
@@ -724,7 +731,7 @@ void moveThenUpdate() {
             'tag_name': 'v99.0.0',
             'assets': [
               {
-                'name': ammAsset(),
+                'name': cmmAsset(),
                 'browser_download_url': 'https://dl/x',
                 'digest': 'sha256:${sha256Hex(bytes)}',
               },

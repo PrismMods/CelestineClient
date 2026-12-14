@@ -92,11 +92,11 @@ Future<bool> waitForPid(
   return true;
 }
 
-/// This machine's amm release asset, or null when there is none.
-String? ammAsset() => switch (Abi.current()) {
-  Abi.macosArm64 => 'amm-darwin-arm64',
-  Abi.macosX64 => 'amm-darwin-x64',
-  Abi.linuxX64 => 'amm-linux-x64',
+/// This machine's cmm release asset, or null when there is none.
+String? cmmAsset() => switch (Abi.current()) {
+  Abi.macosArm64 => 'cmm-darwin-arm64',
+  Abi.macosX64 => 'cmm-darwin-x64',
+  Abi.linuxX64 => 'cmm-linux-x64',
   _ => null,
 };
 
@@ -392,11 +392,12 @@ Future<bool?> _updateCli(
     if (!auto) c.out.line('cmm $appVersion is up to date.');
     return null;
   }
-  final url = r.assets[ammAsset()];
+  final asset = cmmAsset();
+  final url = r.assets[asset] ?? r.assets[asset?.replaceFirst('cmm-', 'amm-')];
   if (url == null) {
     c.out.log(
       LogLevel.error,
-      'Release ${r.tag} has no final for this machine.',
+      'Release ${r.tag} has no cmm for this machine.',
     );
     return false;
   }

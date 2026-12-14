@@ -186,10 +186,10 @@ fi
 # install cmm plus the cmmtui and cmmgui symlinks and add it to PATH once (curl stubbed,
 # nothing downloaded, HOME sandboxed).
 bash -n "$ROOT/cli/install.sh"
-targets="$(sed -n '/^  cli:/,$p' "$ROOT/.github/workflows/release-gui.yml" | grep -o 'target: [a-z0-9-]*' | sed 's/target: /amm-/' | sort | tr '\n' ' ')"
-[ "$targets" = "amm-darwin-arm64 amm-darwin-x64 amm-linux-x64 " ] || fail "cli targets: $targets"
+targets="$(sed -n '/^  cli:/,$p' "$ROOT/.github/workflows/release-gui.yml" | grep -o 'target: [a-z0-9-]*' | sed 's/target: /cmm-/' | sort | tr '\n' ' ')"
+[ "$targets" = "cmm-darwin-arm64 cmm-darwin-x64 cmm-linux-x64 " ] || fail "cli targets: $targets"
 for t in $targets; do
-    echo "$t" | grep -Eq '^amm-(darwin-arm64|darwin-x64|linux-x64)$' || fail "asset name $t"
+    echo "$t" | grep -Eq '^cmm-(darwin-arm64|darwin-x64|linux-x64)$' || fail "asset name $t"
     case "$t" in *.zip) fail "$t is a zip" ;; esac
 done
 mkdir "$TMP/bin2" "$TMP/inst" "$TMP/home" "$TMP/inst2"
