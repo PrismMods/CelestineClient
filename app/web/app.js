@@ -15,6 +15,7 @@ let lang = ['en', 'ko'].find((l) => l === saved('lang')) ?? (/^ko\b/i.test(navig
 let animationMs = parseInt(saved('animationMs'), 10); // NaN until the player picks one
 let effect = ['line', 'rays', 'off'].find((x) => x === saved('effect')) ?? 'gems';
 let floating = saved('floating') === 'on'; // Home's crystals turn and float
+let onPlay = ['turn', 'glint', 'off'].find((x) => x === saved('onPlay')) ?? 'both'; // what the crystals do on Play
 let hideWhilePlaying = saved('hideWhilePlaying') === 'on';
 const icon = ['light', 'dark', 'mono'].find((x) => x === saved('icon')) ?? 'blue';
 const theme = ['light', 'dark'].find((x) => x === saved('theme')) ?? 'system';
@@ -935,11 +936,13 @@ function crystalParts() {
 }
 function crystalsMay() { return S.tab === 'home' && !S.state?.gameRunning; }
 
-// Play pressed with the crystals: Home's turns once, then the Prism mods' beside it, pair by pair outward.
+// Play pressed with the crystals: Home's turns once and a glint crosses it, or one of the two (Settings), then the Prism
+// mods' beside it, pair by pair outward.
 function spinCrystals() {
-  if (still()) return;
+  if (still() || onPlay === 'off') return;
   const out = (mod) => +$(`#light .gem[data-mod=${mod}]`).dataset.out;
-  Crystals.spin((mod) => scaled(mod === 'celestine' ? 0 : 140 + out(mod) * 80), scaled(900));
+  Crystals.spin((mod) => scaled(mod === 'celestine' ? 0 : 140 + out(mod) * 80), scaled(900),
+    { turn: onPlay !== 'glint', glint: onPlay !== 'turn' });
 }
 
 // A name shows while the pointer is on its mod's part (app.css).
@@ -1993,6 +1996,7 @@ function drawSettings() {
   $('#set-motion').value = motionMs();
   setText($('#motion-ms'), still() ? t('off') : t('ms', { n: motionMs() }));
   $('#float-row').hidden = effect !== 'gems' || still(); // only the crystals move
+  for (const el of [$('#play-label'), $('#play-row')]) el.hidden = effect !== 'gems' || still();
 }
 
 // ---- Start ----
@@ -2018,6 +2022,8 @@ function start() {
   $('#set-effect').onchange = (e) => { save('effect', effect = e.target.value); render(); };
   $('#set-float').checked = floating;
   $('#set-float').onchange = (e) => { floating = e.target.checked; save('floating', floating ? 'on' : 'off'); };
+  $('#set-play').value = onPlay;
+  $('#set-play').onchange = (e) => save('onPlay', onPlay = e.target.value);
   $('#set-hide').checked = hideWhilePlaying;
   $('#set-hide').onchange = (e) => {
     hideWhilePlaying = e.target.checked;

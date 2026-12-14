@@ -273,7 +273,7 @@ const FRAG = `
 precision mediump float;
 varying vec3 vp, vn; varying float vh, vd, vy;
 uniform vec3 light, eye, gem;
-uniform float pass, pale, milk, glow, fadeLo, fadeHi;
+uniform float pass, pale, milk, glow, fadeLo, fadeHi, reach, sweep;
 // The studio, as seen along a reflected ray in camera space: a big softbox
 // overhead and to the left, strip lights either side, a bright ceiling and a
 // faint wall all round, so most turns catch something.
@@ -296,6 +296,9 @@ void main() {
     + 0.8 * pow(max(dot(n, normalize(normalize(vec3(0.7, 0.3, 0.6)) + v)), 0.0), 90.0);
   vec3 shown = studio(reflect(-v, n));
   float grazing = pow(1.0 - abs(facing), 3.0);
+  // Play's glint: a band of light crossing the glass from lower left to upper right, [sweep] along it, in parts of the
+  // crystal's reach; none far outside.
+  float glint = exp(-pow((dot(vp.xy / reach, vec2(0.8, 0.6)) - sweep) / 0.14, 2.0));
   if ((pass < 0.5) == (facing > 0.0)) discard;
   vec3 c; float a;
   // Glowing glass is pushed toward a deep electric blue and whitens only
@@ -305,12 +308,12 @@ void main() {
     float mirror = (0.55 + 0.9 * grazing) * (1.0 - 0.45 * milk);
     float white = pale * (1.0 - 0.6 * vd) + (0.45 - 0.3 * glow) * pow(lit, 1.5) + 0.8 * shine
       + 0.15 * glow * vd + mirror * shown.r;
-    c = mix(body, vec3(1.0), clamp(white, 0.0, 1.0));
+    c = mix(body, vec3(1.0), clamp(white + 1.2 * glint, 0.0, 1.0));
     a = 0.22 + 0.34 * lit + 0.4 * shine + 0.35 * (1.0 - milk) * grazing + 0.12 * vd + 0.28 * milk + 0.15 * glow
-      + 0.5 * mirror * shown.r;
+      + 0.5 * mirror * shown.r + 0.6 * glint;
   } else {
-    c = body * 0.85;
-    a = 0.1 + 0.08 * vd + 0.15 * milk + 0.1 * glow;
+    c = mix(body * 0.85, vec3(1.0), 0.5 * glint);
+    a = 0.1 + 0.08 * vd + 0.15 * milk + 0.1 * glow + 0.2 * glint;
   }
   a = clamp(a, 0.0, 1.0) * vh * fade;
   gl_FragColor = vec4(c * a, a);
@@ -449,14 +452,15 @@ const drawCrystal = (canvas, spec) => {
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.enable(gl.DEPTH_TEST);
 
-  return (yaw, colour) => {
+  // [sweep]: where Play's glint is, from -1.4 (not yet in) to 1.4 (gone by).
+  return (yaw, colour, sweep = -9) => {
     // Drawn at twice the element's real pixel size: these are small, and their edges as thin as on the site's large ones.
     const px = Math.round(canvas.clientWidth * (window.devicePixelRatio || 1) * 2);
     if (px && canvas.width !== px) canvas.width = canvas.height = px;
     const r = rotation(yaw, spec.pitch);
     const rot = [r[0][0], r[1][0], r[2][0], r[0][1], r[1][1], r[2][1], r[0][2], r[1][2], r[2][2]];
     const gem = rgb(colour);
-    set(faceProgram, { rot, gem });
+    set(faceProgram, { rot, gem, sweep });
     set(edgeProgram, {
       rot, gem, ink: rgb('#f1f2f5'), px: canvas.width, dpr: canvas.width / 400,
       lightEdges: spec.glow ? 1 : 0,
@@ -524,14 +528,19 @@ const frame = (it, i, now) => {
   if (it.behind !== behind) el.style.filter = `drop-shadow(0 0 0 ${it.behind = behind})`;
   // Each in its own time.
   el.style.transform = floats ? `translateY(${-3 - 3 * Math.cos(clock * 0.0007 + i * 1.9)}px)` : '';
-  // Play's turn: one more, its own way, easing out; a whole turn ends where it began.
-  let extra = 0;
+  // Play's turn: one more, its own way, easing out; a whole turn ends where it began. Its glint crosses as it slows, or
+  // alone over the whole time.
+  let extra = 0, sweep = -9;
   if (it.spin) {
-    const p = (now - it.spin.at) / it.spin.ms;
+    const { at, ms, turn, glint } = it.spin, p = (now - at) / ms;
     if (p >= 1) it.spin = null;
-    else if (p > 0) extra = Math.sign(look[5]) * 2 * Math.PI * (1 - (1 - p) ** 3);
+    else if (p > 0) {
+      if (turn) extra = Math.sign(look[5]) * 2 * Math.PI * (1 - (1 - p) ** 3);
+      const g = turn ? (p - 0.35) / 0.65 : p;
+      if (glint && g > 0) sweep = -1.4 + 2.8 * (0.5 - 0.5 * Math.cos(Math.PI * g));
+    }
   }
-  draw(look[2] + (floats ? clock * 0.002 * Math.PI / look[5] : 0) + extra, colour);
+  draw(look[2] + (floats ? clock * 0.002 * Math.PI / look[5] : 0) + extra, colour, sweep);
 };
 
 const tick = (now) => {
@@ -583,10 +592,11 @@ const show = (list, may, float) => {
   run();
 };
 
-// Each shown one turns once more over [ms], [delay](its mod) ms from now.
-const spin = (delay, ms) => {
+// Each shown one turns once more, and a glint crosses it, or one of the two, as [how] says ({ turn, glint }), over
+// [ms], [delay](its mod) ms from now.
+const spin = (delay, ms, how) => {
   const now = performance.now();
-  for (const it of shown) it.spin = { at: now + (delay(it.mod) || 0), ms }; // NaN: one it has no place for
+  for (const it of shown) it.spin = { at: now + (delay(it.mod) || 0), ms, ...how }; // NaN: one it has no place for
   run();
 };
 
