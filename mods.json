@@ -154,6 +154,18 @@
       "v2": false,
       "jalib": true,
       "version": "1.2.2.0"
+    },
+    {
+      "id": "LegacyPatcher",
+      "slug": "legacypatcher",
+      "summary": "Makes old ADOFAI builds play as they did (1.8.0: editor keys, restart, async input)",
+      "repo": "PrismMods/LegacyPatcher",
+      "asset": "^LegacyPatcher-.*\\.zip$",
+      "url": "https://github.com/PrismMods/LegacyPatcher/releases/download/v0.1.0.0/LegacyPatcher-0.1.0.0.zip",
+      "v1": true,
+      "v2": false,
+      "v3": false,
+      "version": "0.1.0.0"
     }
   ],
   "downloads": {

@@ -53,7 +53,7 @@ TRACKS = [
 LINK_FIELDS = ("url", "urlV2", "urlMelon")
 STR_FIELDS = {"id", "slug", "summary", "url", "urlV2", "urlMelon", "install", "repo", "asset",
               "assetMelon", "repoMelon", "version", "versionMelon"}
-BOOL_FIELDS = {"v2", "v3", "jalib", "prerelease"}
+BOOL_FIELDS = {"v1", "v2", "v3", "jalib", "prerelease"}
 
 
 def validate(data):
