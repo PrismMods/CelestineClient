@@ -1,6 +1,6 @@
-import 'package:amm/src/msg.dart';
-import 'package:amm/src/out.dart';
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/msg.dart';
+import 'package:cmm/src/out.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:test/test.dart';
 
 void main() {

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm_core/cmm_core.dart';
 
 const protocolVersion = 1;
 

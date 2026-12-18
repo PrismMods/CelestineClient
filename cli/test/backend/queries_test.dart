@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:amm/src/backend/jobs.dart';
-import 'package:amm/src/backend/queries.dart';
-import 'package:amm/src/backend/server.dart';
-import 'package:amm/src/context.dart';
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/backend/jobs.dart';
+import 'package:cmm/src/backend/queries.dart';
+import 'package:cmm/src/backend/server.dart';
+import 'package:cmm/src/context.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';

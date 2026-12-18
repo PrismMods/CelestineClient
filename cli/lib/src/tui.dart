@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:path/path.dart' as p;
 
 import 'context.dart';

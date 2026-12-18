@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
-import 'package:amm/src/backend/protocol.dart';
-import 'package:amm/src/backend/queries.dart';
-import 'package:amm/src/config.dart';
-import 'package:amm/src/gui_launch.dart';
-import 'package:amm/src/update_command.dart';
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/backend/protocol.dart';
+import 'package:cmm/src/backend/queries.dart';
+import 'package:cmm/src/config.dart';
+import 'package:cmm/src/gui_launch.dart';
+import 'package:cmm/src/update_command.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';

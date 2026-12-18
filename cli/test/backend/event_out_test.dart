@@ -1,7 +1,7 @@
-import 'package:amm/src/backend/event_out.dart';
-import 'package:amm/src/backend/protocol.dart';
-import 'package:amm/src/msg.dart';
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/backend/event_out.dart';
+import 'package:cmm/src/backend/protocol.dart';
+import 'package:cmm/src/msg.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:test/test.dart';
 
 void main() {

@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:amm/src/backend/jobs.dart';
-import 'package:amm/src/backend/server.dart';
-import 'package:amm/src/mod_commands.dart' show liveSwitchWait;
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/backend/jobs.dart';
+import 'package:cmm/src/backend/server.dart';
+import 'package:cmm/src/mod_commands.dart' show liveSwitchWait;
+import 'package:cmm_core/cmm_core.dart';
 import 'package:archive/archive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

@@ -35,7 +35,7 @@ app/macos/build.sh --amm-arm64 <path> [--amm-x64 <path>]
 app/linux/build.sh --amm <path>
 
 # 위에서 지정하는 백엔드 바이너리
-cd cli && dart compile exe bin/amm.dart -o <out>
+cd cli && dart compile exe bin/cmm.dart -o <out>
 ```
 
 빌드를 설치된 앱처럼 써 보려면(macOS, Apple Silicon): `app/macos/dev.sh test`가 단위 테스트, 빌드, 스모크 테스트를 거쳐 응용 프로그램 폴더의 Celestine Client 자리에 설치합니다(기존 앱은 보관). `app/macos/dev.sh restore`로 기존 앱을 되돌립니다.

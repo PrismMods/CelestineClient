@@ -54,7 +54,7 @@ cmd_deploy() {
     need_closed
     mkdir -p "$out"
     echo "== building"
-    (cd "$root/cli" && dart pub get >/dev/null && dart compile exe bin/amm.dart -o "$out/final-arm64" >/dev/null)
+    (cd "$root/cli" && dart pub get >/dev/null && dart compile exe bin/cmm.dart -o "$out/final-arm64" >/dev/null)
     "$root/app/macos/build.sh" --amm-arm64 "$out/final-arm64" | tail -1
     /usr/libexec/PlistBuddy -c 'Add :LSEnvironment dict' -c 'Add :LSEnvironment:FINAL_NO_AUTO_UPDATE string 1' \
         "$app/Contents/Info.plist"

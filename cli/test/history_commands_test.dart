@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:amm/src/history_commands.dart';
-import 'package:amm/src/mod_commands.dart';
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/history_commands.dart';
+import 'package:cmm/src/mod_commands.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';

@@ -1,5 +1,5 @@
-import 'package:amm/src/cli.dart';
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/cli.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';

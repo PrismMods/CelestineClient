@@ -1,4 +1,4 @@
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm_core/cmm_core.dart';
 
 import 'context.dart';
 import 'loader_commands.dart' show gameFound;

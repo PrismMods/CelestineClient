@@ -35,7 +35,7 @@ app/macos/build.sh --amm-arm64 <path> [--amm-x64 <path>]
 app/linux/build.sh --amm <path>
 
 # the backend binary passed above
-cd cli && dart compile exe bin/amm.dart -o <out>
+cd cli && dart compile exe bin/cmm.dart -o <out>
 ```
 
 To try a build as your installed app (macOS, Apple Silicon): `app/macos/dev.sh test` runs the unit tests, builds, smoke-tests, and installs it in place of the Celestine Client in Applications (the old copy is kept); `app/macos/dev.sh restore` puts the old copy back.

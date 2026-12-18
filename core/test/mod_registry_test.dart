@@ -1,6 +1,6 @@
 import 'package:test/test.dart';
 
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm_core/cmm_core.dart';
 
 void main() {
   test('Mod.resolvedUrl prefers MelonLoader, then v2, then default', () {

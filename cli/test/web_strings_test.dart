@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:amm/src/msg.dart';
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/msg.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:test/test.dart';
 
 /// strings.js is `const STRINGS = { en: {…}, ko: {…} }`, en first.

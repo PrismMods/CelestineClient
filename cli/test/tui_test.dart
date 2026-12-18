@@ -1,5 +1,5 @@
-import 'package:amm/src/tui.dart';
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/tui.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:test/test.dart';
 
 const up = '\x1b[A';

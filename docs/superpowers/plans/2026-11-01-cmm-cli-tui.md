@@ -8,7 +8,7 @@
 
 **Tech Stack:** Dart `^3.12.2` (same as `gui/pubspec.yaml`), `package:http`, `package:path`, `package:archive` (core), `package:args` (cli), `package:test` and `package:lints` (dev). Bash for loader scripts. GitHub Actions for CI and releases.
 
-**Spec:** `docs/superpowers/specs/2026-10-31-amm-cli-tui-design.md`
+**Spec:** `docs/superpowers/specs/2026-10-31-cmm-cli-tui-design.md`
 
 ## Global Constraints
 

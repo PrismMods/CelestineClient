@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:amm/src/gui_launch.dart';
-import 'package:amm/src/update_command.dart';
+import 'package:cmm/src/gui_launch.dart';
+import 'package:cmm/src/update_command.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';

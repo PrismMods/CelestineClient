@@ -1,4 +1,4 @@
-name: amm
+name: cmm
 description: Command-line front end for the ADOFAI mod manager.
 publish_to: none
 version: 0.1.0
@@ -7,7 +7,7 @@ environment:
   sdk: ^3.12.2
 
 dependencies:
-  amm_core:
+  cmm_core:
     path: ../core
   args: ^2.5.0
   path: ^1.9.0

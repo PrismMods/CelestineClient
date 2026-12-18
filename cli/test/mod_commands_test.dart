@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:amm/src/config.dart';
-import 'package:amm/src/context.dart';
-import 'package:amm/src/mod_commands.dart';
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/config.dart';
+import 'package:cmm/src/context.dart';
+import 'package:cmm/src/mod_commands.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:archive/archive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

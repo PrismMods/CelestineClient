@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:path/path.dart' as p;
 
 import 'backend/protocol.dart';

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:amm/src/gui_launch.dart';
+import 'package:cmm/src/gui_launch.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';

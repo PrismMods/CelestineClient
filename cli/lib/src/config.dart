@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:path/path.dart' as p;
 
 /// User settings in `$XDG_CONFIG_HOME/amm/config.json` (else

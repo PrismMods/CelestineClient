@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
-      - run: dart pub get && dart compile exe bin/amm.dart -o "$RUNNER_TEMP/amm"
+      - run: dart pub get && dart compile exe bin/cmm.dart -o "$RUNNER_TEMP/amm"
         working-directory: cli
 
       - name: Build and smoke (macOS)

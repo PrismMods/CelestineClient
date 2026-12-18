@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:amm/src/doctor.dart';
-import 'package:amm/src/loader_commands.dart';
-import 'package:amm/src/msg.dart';
-import 'package:amm_core/amm_core.dart';
+import 'package:cmm/src/doctor.dart';
+import 'package:cmm/src/loader_commands.dart';
+import 'package:cmm/src/msg.dart';
+import 'package:cmm_core/cmm_core.dart';
 import 'package:archive/archive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

@@ -1,4 +1,4 @@
-name: amm_core
+name: cmm_core
 description: Shared install logic for the ADOFAI mod manager (GUI and CLI).
 publish_to: none
 version: 0.1.0
