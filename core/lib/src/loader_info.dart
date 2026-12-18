@@ -121,7 +121,7 @@ Future<String?> _scriptedMelon(GameFacts f) async {
 }
 
 String? _versionInZip(List<int> zip, String dll, {bool whole = false}) {
-  for (final f in zip.isEmpty ? const <ArchiveFile>[] : ZipDecoder().decodeBytes(zip)) {
+  for (final f in zip.isEmpty ? const <ArchiveFile>[] : CelestineLoader.unpack(zip)) {
     if (f.isFile && p.posix.basename(f.name.replaceAll(r'\', '/')) == dll) {
       return _versionIn(f.content as List<int>, whole: whole);
     }

@@ -30,8 +30,8 @@ class CelestineLoader {
   /// The release's package: a tarball on Linux, a zip elsewhere.
   static String packageName(String os) => os == 'linux' ? 'celestine-linux.tar.gz' : 'celestine-$os.zip';
 
-  /// A zip, or a gzipped tarball (gzip's magic number 1f 8b).
-  static Archive _unpack(List<int> package) => package.length > 1 && package[0] == 0x1f && package[1] == 0x8b
+  /// A zip, or a gzipped tarball (gzip's magic number 1f 8b); UMM's zip too.
+  static Archive unpack(List<int> package) => package.length > 1 && package[0] == 0x1f && package[1] == 0x8b
       ? TarDecoder().decodeBytes(GZipDecoder().decodeBytes(package))
       : ZipDecoder().decodeBytes(package);
 
@@ -40,7 +40,7 @@ class CelestineLoader {
     const required = ['celestine/legacy/netstandard.dll', 'celestine/legacy/Newtonsoft.Json.dll'];
     if (package == null) return required.every((name) => File(p.join(gameRoot, name)).existsSync());
     try {
-      final archive = _unpack(package);
+      final archive = unpack(package);
       return required.every((name) => (archive.findFile(name)?.size ?? 0) > 0);
     } on Exception {
       return false;
@@ -81,7 +81,7 @@ class CelestineLoader {
     final Map<String, List<int>> files;
     try {
       files = {
-        for (final f in _unpack(package))
+        for (final f in unpack(package))
           if (f.isFile) f.name.replaceAll(r'\', '/'): f.content as List<int>,
       };
     } on FormatException catch (e) {
