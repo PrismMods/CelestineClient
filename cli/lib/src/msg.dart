@@ -44,7 +44,7 @@ enum Msg {
   docDuplicateOff('{names} has a disabled copy alongside the active one. It is harmless.'),
   docLeftovers('{names} left files in the game folder. They are harmless.'),
   launchFailed('Could not open Steam. Start the game from Steam.'),
-  versionMacOnly('Older game versions can only be installed on macOS for now.'),
+  versionNotHere('Older game versions can only be installed on macOS and Linux for now.'),
   versionNoList('The list of game versions could not be loaded. Check your internet connection, then try again.'),
   versionAlreadyIn('An older game version is already in. Go back to the current version first.'),
   versionDownloading('Steam is downloading ADOFAI {build}. Keep Steam open; it can take a few minutes.'),

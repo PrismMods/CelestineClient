@@ -222,7 +222,7 @@ bool _profileReady(Ctx c, String game) {
 }
 
 Future<void> _profileLaunch(Ctx c) async {
-  if (!Platform.isMacOS || AppManifest.overridePath != null) return;
+  if (!SteamDepot.supported || AppManifest.overridePath != null) return;
   final f = await c.facts();
   if (f.loader != LoaderKind.none && MigrationPlan.installedScript(f.gamePath,currentMethod(f)) != null) {
     await applyLaunchOptions(c,f,currentMethod(f));
@@ -344,7 +344,7 @@ Future<int> _gameVersion(Ctx c, Map<String, Object?> a) async {
   final f = await c.facts();
   if (!gameFound(c, f)) return 1;
   if (!SteamDepot.supported) {
-    c.out.say(LogLevel.error, Msg.versionMacOnly);
+    c.out.say(LogLevel.error, Msg.versionNotHere);
     return 1;
   }
   if (GameProcess.isRunning()) {

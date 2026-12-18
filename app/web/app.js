@@ -2855,7 +2855,7 @@ function versionChooser(s, v) {
         h('select', { class: 'build grow', 'aria-label': t('gameVersion'), disabled: busy(), onchange: (ev) => { S.versionSel = ev.target.value; render(); } },
           choices.map(([value, text]) => h('option', { value, selected: value === sel }, text))),
         h('button', { class: 'btn', disabled: locked, 'aria-describedby': why, onclick: () => pickVersion(sel) }, t('versionAdd'))),
-      !v.supported && dim(t('versionMacOnly')),
+      !v.supported && dim(t('versionNotHere')),
       v.supported && v.builds == null && dim(t('versionListFailed')))],
   ];
 }

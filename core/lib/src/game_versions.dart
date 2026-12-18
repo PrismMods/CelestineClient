@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 
 import 'compat.dart';
+import 'platform/game_paths.dart';
 import 'platform/steam_config.dart';
 
 /// Public builds the game can be switched to, newest first: the last build of each game release on the public branch,
@@ -90,7 +91,7 @@ class VersionSwap {
       final id = p.basename(d.path);
       if (!RegExp(r'^[0-9]+$').hasMatch(id)) continue;
       final meta = File(p.join(d.path, 'label'));
-      if (!meta.existsSync() || !Directory(p.join(d.path, 'files', 'ADanceOfFireAndIce.app')).existsSync()) continue;
+      if (!meta.existsSync() || !Directory(p.join(d.path, 'files', GamePaths.appUnit)).existsSync()) continue;
       final label = meta.readAsStringSync();
       final match = RegExp(r'^(.+) r([0-9]+)$').firstMatch(label);
       final branch = File(p.join(d.path, 'branch'));
@@ -100,10 +101,10 @@ class VersionSwap {
     return result..sort((a, b) => b.release.compareTo(a.release));
   }
 
-  // Clone on APFS so Steam can replace the live app without changing the stored instance.
+  // Clone on APFS (and btrfs or XFS) so Steam can replace the live app without changing the stored instance.
   static void _copy(String from, String to) {
     Directory(p.dirname(to)).createSync(recursive: true);
-    final r = Process.runSync('/bin/cp', [if (Platform.isMacOS) '-c', '-pR', from, to]);
+    final r = Process.runSync('/bin/cp', [if (Platform.isMacOS) '-c', if (Platform.isLinux) '--reflink=auto', '-pR', from, to]);
     if (r.exitCode != 0) throw FileSystemException(r.stderr.toString(), from);
   }
 
@@ -132,10 +133,15 @@ class VersionSwap {
     }
   }
 
+  /// The files without which [root] holds no game: its executable and its game code.
+  static List<String> _needed(String root) =>
+      [for (final f in [GamePaths.gameExe, p.join(GamePaths.managedIn(GamePaths.appUnit), 'Assembly-CSharp.dll')])
+        if (!File(p.join(root, f)).existsSync()) f];
+
   // Updating an inactive build doesn't need a swap, save backup or Steam restart.
   static void keepDownload(String game, String source, Build build, {String? follows}) {
     final files = _units(source);
-    if (!files.contains('ADanceOfFireAndIce.app')) throw FileSystemException('Missing game', source);
+    if (!files.contains(GamePaths.appUnit) || _needed(source).isNotEmpty) throw FileSystemException('Missing game', source);
     _keep(game, source, build.id, gameLabel(build), files, follows: follows);
   }
 
@@ -150,14 +156,23 @@ class VersionSwap {
 
   /// Keeps Steam's own build [b] (its branch in [Build.branch]) as an instance, so Steam can move to another branch
   /// without losing it: a private branch's build can't be downloaded again. Which files the build owns isn't recorded,
-  /// so it takes the app, steam_appid.txt and everything in Bundles.
+  /// so it takes the game folder's [_depotName]s.
   static void keepSteam(String game, Build b) {
+    final names = [for (final e in Directory(game).listSync(followLinks: false)) p.basename(e.path)]..sort();
     _keep(game, game, b.id, gameLabel(b), [
-      'ADanceOfFireAndIce.app',
-      if (_exists(p.join(game, 'steam_appid.txt'))) 'steam_appid.txt',
-      if (Directory(p.join(game, 'Bundles')).existsSync()) ..._units(game, 'Bundles'),
+      for (final n in names)
+        if (_depotName(n))
+          if (n != GamePaths.appUnit && FileSystemEntity.isDirectorySync(p.join(game, n))) ..._units(game, n) else n,
     ], branch: b.branch);
   }
+
+  /// Whether a top-level name in the game folder is the game's own (Steam's depot), never a loader's or a mod's:
+  /// on macOS the .app, on Linux the Unity player's files beside it.
+  static bool _depotName(String n) =>
+      n == GamePaths.appUnit || n == 'steam_appid.txt' || n == 'Bundles' ||
+      (GamePaths.linuxBuild &&
+          (n.startsWith('ADanceOfFireAndIce') || n.startsWith('UnityPlayer') || n.startsWith('LinuxPlayer') ||
+              n.startsWith('libdecor') || n == 'ffmpeg'));
 
   /// Only the cached depot belongs to this operation. Profiles, the live
   /// installation and shared saves have independent lifetimes.
@@ -194,16 +209,12 @@ class VersionSwap {
     }
     final root = p.join(_instances(game), build, 'files');
     final units = _units(root);
-    if (!files.contains('ADanceOfFireAndIce.app') || units.length != files.length ||
+    if (!files.contains(GamePaths.appUnit) || units.length != files.length ||
         !units.toSet().containsAll(files) || files.toSet().length != files.length ||
-        files.any((f) => f != 'ADanceOfFireAndIce.app' && f != 'steam_appid.txt' && !f.startsWith('Bundles/'))) {
+        files.any((f) => !_depotName(p.split(f).first))) {
       throw FileSystemException('The saved file list for $label is incomplete or unexpected.');
     }
-    for (final path in ['MacOS/ADanceOfFireAndIce', 'Resources/Data/Managed/Assembly-CSharp.dll']) {
-      if (!File(p.join(root, 'ADanceOfFireAndIce.app', 'Contents', path)).existsSync()) {
-        throw FileSystemException('The saved game is missing $path');
-      }
-    }
+    if (_needed(root).firstOrNull case final path?) throw FileSystemException('The saved game is missing $path');
     for (final base in [root, game]) {
       for (final f in files) {
         for (var at = p.join(base, f); p.isWithin(game, at); at = p.dirname(at)) {
@@ -223,7 +234,7 @@ class VersionSwap {
       if (result.exitCode == 1) return false;
       if (result.exitCode != 0) throw FileSystemException(result.stderr.toString(), live);
     }
-    const exe = 'ADanceOfFireAndIce.app/Contents/MacOS/ADanceOfFireAndIce';
+    final exe = GamePaths.gameExe;
     return File(p.join(root, exe)).statSync().mode & 0x49 == File(p.join(game, exe)).statSync().mode & 0x49;
   }
 
@@ -307,7 +318,10 @@ class VersionSwap {
   /// is deleted. [steamBuild]: Steam's build id now. [follows]: the public branch a downloaded branch build tracks.
   static void swapIn(String game, String from, Build b, String steamBuild, {String? follows}) {
     final files = _units(from);
-    if (!files.any((f) => f.endsWith('.app'))) throw FileSystemException('The download has no game in it', from);
+    // Steam can report a download complete with nothing in it (see [SteamDepot.download]): never swap that in.
+    if (!files.contains(GamePaths.appUnit) || _needed(from).isNotEmpty) {
+      throw FileSystemException('The download has no game in it', from);
+    }
     _keep(game, from, b.id, gameLabel(b), files, branch: b.branch, follows: follows);
     final had = [for (final f in files) if (_exists(p.join(game, f))) f];
     _backUpSaves(game, gameLabel(b));
@@ -346,6 +360,11 @@ class VersionSwap {
       final isKept = _exists(kept);
       if (isKept || !s!.had.contains(f)) _delete(at);
       if (isKept) _move(kept, at);
+      // A folder only the older build had (Linux 3.1.0's ffmpeg/) goes with its last file.
+      for (var d = p.dirname(at); p.isWithin(game, d) && Directory(d).existsSync() && Directory(d).listSync().isEmpty;
+          d = p.dirname(d)) {
+        Directory(d).deleteSync();
+      }
     }
     _delete(dir(game));
   }
@@ -353,13 +372,14 @@ class VersionSwap {
   /// Steam replaced the older build (a game update, a verify, a branch switch): what [dir] keeps is out of date.
   static void discard(String game) => _delete(dir(game));
 
-  // Whole .app bundles, else single files: a folder like Bundles/ also holds the DLC's files, which stay.
+  // Whole .app bundles (Linux: the _Data folder), else single files: a folder like Bundles/ also holds the DLC's files,
+  // which stay.
   static List<String> _units(String root, [String rel = '']) {
     final all = Directory(p.join(root, rel)).listSync(followLinks: false)..sort((a, b) => a.path.compareTo(b.path));
     return [
       for (final e in all)
         if (p.basename(e.path) != '.DS_Store')
-          if (e is Directory && !e.path.endsWith('.app'))
+          if (e is Directory && !e.path.endsWith('.app') && p.basename(e.path) != GamePaths.appUnit)
             ..._units(root, p.join(rel, p.basename(e.path)))
           else
             p.join(rel, p.basename(e.path)),
@@ -403,14 +423,15 @@ class VersionSwap {
 class SteamDepot {
   static const app = '977950';
 
-  /// The macOS game depot. mod-compat.json has its manifests only; Linux (977954) would need its own.
-  static const depot = '977952';
+  /// The game depot of this computer's build: macOS, or Linux (manifests in [linuxManifests]).
+  static String get depot => GamePaths.linuxBuild ? '977954' : '977952';
 
-  /// Whether this computer can switch versions: macOS, for now. Tests set it.
-  static bool supported = Platform.isMacOS;
+  /// Whether this computer can switch versions: macOS and Linux. Tests set it.
+  static bool supported = Platform.isMacOS || Platform.isLinux;
 
   /// Steam's own folder. Tests swap it.
-  static String steam = p.join(Platform.environment['HOME'] ?? '', 'Library/Application Support/Steam');
+  static String steam = p.join(Platform.environment['HOME'] ?? '',
+      Platform.isLinux ? '.steam/steam' : 'Library/Application Support/Steam');
 
   /// Hands Steam a command line. Tests swap it.
   static Future<void> Function(List<String> args) run = _run;
@@ -421,6 +442,11 @@ class SteamDepot {
 
   static Future<void> _run(List<String> args) async {
     final open = SteamConfig.isSteamRunning();
+    if (Platform.isLinux) {
+      // An open Steam is handed the line and this one quits; a closed one starts with it and stays: Steam itself.
+      await Process.start('steam', [if (!open) '-silent', ...args], mode: ProcessStartMode.detached);
+      return;
+    }
     // `open` only brings an open Steam forward; Steam's own program hands it the command line, then quits.
     final r = open
         ? await Process.run(p.join(steam, 'Steam.AppBundle/Steam/Contents/MacOS/steam_osx'), args)
@@ -439,11 +465,20 @@ class SteamDepot {
     final console = _Tail(File(p.join(steam, 'logs', 'console_log.txt')));
     final content = _Tail(File(p.join(steam, 'logs', 'content_log.txt')));
     // Where Steam writes it, file by file as the data comes, up to the total its content log states.
-    final folder = p.join(steam, 'Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_$app/depot_$depot');
+    // ponytail: Linux Steam from before 2025 used ubuntu12_32; only the progress bar reads this.
+    final folder = p.join(steam, Platform.isLinux ? 'steamrt64' : 'Steam.AppBundle/Steam/Contents/MacOS',
+        'steamapps/content/app_$app/depot_$depot');
     int? total;
     _stop = false;
     _waiting = true;
     try {
+      // Steam keeps what it downloaded last in state_<app>_<depot>.patch beside the folder, and reports that manifest
+      // complete at once even after the folder was moved into the game: start both afresh.
+      for (final f in [folder, p.join(p.dirname(folder), 'state_${app}_$depot.patch')]) {
+        if (FileSystemEntity.typeSync(f, followLinks: false) != FileSystemEntityType.notFound) {
+          File(f).existsSync() ? File(f).deleteSync() : Directory(f).deleteSync(recursive: true);
+        }
+      }
       try {
         await run(['+download_depot', app, depot, b.manifest!]);
       } on ProcessException catch (e) {

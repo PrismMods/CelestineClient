@@ -6,6 +6,7 @@ import 'package:cmm/src/backend/server.dart';
 import 'package:cmm_core/cmm_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../helpers.dart';
@@ -30,13 +31,20 @@ final _compat = jsonEncode({
 
 const _content = 'Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_977950/depot_977952';
 
-/// Stands in for Steam: download_depot writes a one-file game to Steam's content folder, then says so in
+/// The files a game needs to be one ([VersionSwap] refuses a folder without them), and its build in Contents/build.
+void _app(String dir, String build) {
+  for (final f in ['MacOS/ADanceOfFireAndIce', 'Resources/Data/Managed/Assembly-CSharp.dll', 'build']) {
+    File('$dir/ADanceOfFireAndIce.app/Contents/$f')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('$build\n');
+  }
+}
+
+/// Stands in for Steam: download_depot writes a small game to Steam's content folder, then says so in
 /// console_log.txt, with the backslashes Steam writes on a Mac too.
 Future<void> _steam(List<String> args) async {
   final manifest = args.last, dir = '${SteamDepot.steam}/$_content';
-  File('$dir/ADanceOfFireAndIce.app/Contents/build')
-    ..createSync(recursive: true)
-    ..writeAsStringSync('$manifest\n');
+  _app(dir, manifest);
   File('${SteamDepot.steam}/logs/console_log.txt')
     ..createSync(recursive: true)
     ..writeAsStringSync(
@@ -59,8 +67,7 @@ void main() {
     SteamDepot.steam = '${env.tmp.path}/Steam';
     SteamDepot.poll = const Duration(milliseconds: 2);
     SteamDepot.run = _steam;
-    File('$game/ADanceOfFireAndIce.app/Contents/build').createSync(recursive: true);
-    File('$game/ADanceOfFireAndIce.app/Contents/build').writeAsStringSync('m4\n');
+    _app(game, 'm4');
     File('$game/User/data.sav').createSync(recursive: true);
     addTearDown(() {
       AppManifest.overridePath = null;
@@ -210,13 +217,22 @@ void main() {
     expect(ModStore.scanArchived().map((a) => File(a.items.single.$2).readAsStringSync()), unorderedEquals(['first', 'second']));
   });
 
+  test("Steam's record of its last download and any leftover folder are cleared first", () async {
+    final state = File('${SteamDepot.steam}/${p.dirname(_content)}/state_977950_977952.patch')
+      ..createSync(recursive: true);
+    File('${SteamDepot.steam}/$_content/leftover-from-another-build').createSync(recursive: true);
+    expect((await serveOne('gameVersion', {'build': '2'})).last['code'], 0);
+    expect(state.existsSync(), isFalse);
+    expect(File('$game/leftover-from-another-build').existsSync(), isFalse);
+  });
+
   test('verify and restore only the active local depot, never Steam or mods', () async {
     SteamDepot.run = (args) async {
+      await _steam(args);
       final dir = '${SteamDepot.steam}/$_content/ADanceOfFireAndIce.app/Contents';
       for (final part in ['MacOS/ADanceOfFireAndIce', 'Resources/Data/Managed/Assembly-CSharp.dll']) {
         File('$dir/$part')..createSync(recursive: true)..writeAsStringSync('original');
       }
-      await _steam(args);
     };
     expect((await serveOne('gameVersion', {'build': '2'})).last['code'], 0);
     final data = (await serveOne('state'))[1]['data'];
@@ -283,6 +299,52 @@ void main() {
       {'id': '2', 'label': '3.3.0 r147'},
       {'id': '1', 'label': '3.1.0 r141'},
     ]);
+  });
+
+  test('on Linux Steam downloads the Linux depot by its own manifest; the player files swap in and back', () async {
+    GamePaths.linuxBuild = true;
+    addTearDown(() {
+      GamePaths.linuxBuild = Platform.isLinux;
+      ModCompat.cache = null;
+    });
+    File(AppManifest.overridePath!).writeAsStringSync('"AppState"\n{\n\t"buildid"\t\t"26397875"\n}\n');
+    ModCompat.cache = ModCompat.parse(jsonEncode({
+          'builds': [
+            {'id': '24397494', 'version': '3.3.1', 'release': 148, 'branch': 'public', 'manifest': 'mac'},
+            {'id': '25000000', 'version': '3.3.2', 'release': 149, 'branch': 'public', 'manifest': 'mac'},
+            {'id': '26397875', 'version': '3.4.0', 'release': 150, 'branch': 'public', 'manifest': 'mac'},
+          ],
+          'branches': {'public': '26397875'},
+          'mods': {},
+        }));
+    for (final f in ['ADanceOfFireAndIce', 'ADanceOfFireAndIce_Data/Managed/Assembly-CSharp.dll']) {
+      File('$game/$f')..createSync(recursive: true)..writeAsStringSync('r150');
+    }
+    File('$game/libdoorstop.so').writeAsStringSync('loader');
+    final asked = <List<String>>[];
+    SteamDepot.run = (args) async {
+      asked.add(args);
+      final dir = '${SteamDepot.steam}/steamrt64/steamapps/content/app_977950/depot_977954';
+      for (final f in ['ADanceOfFireAndIce', 'ADanceOfFireAndIce_Data/Managed/Assembly-CSharp.dll']) {
+        File('$dir/$f')..createSync(recursive: true)..writeAsStringSync('r148');
+      }
+      File('${SteamDepot.steam}/logs/console_log.txt')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('[2026-12-18 19:31:00] Downloading depot 977954 (2 files, 1 MB) ...\n'
+            '[2026-12-18 19:31:09] Depot download complete : "${dir.replaceFirst('/steamapps', r'\steamapps').replaceAll('/content', r'\content')}" '
+            '(manifest ${args.last}) \n', mode: FileMode.append);
+    };
+    final v = (await serveOne('gameVersions'))[1]['data'];
+    expect(v['builds'], [{'id': '24397494', 'label': '3.3.1 r148'}], reason: 'Linux has no manifest for 3.3.2');
+    expect((await serveOne('gameVersion', {'build': '24397494'})).last, containsPair('code', 0));
+    expect(asked.single, ['+download_depot', '977950', '977954', '5224208323207550260']);
+    expect(File('$game/ADanceOfFireAndIce').readAsStringSync(), 'r148');
+    expect(File('$game/ADanceOfFireAndIce_Data/Managed/Assembly-CSharp.dll').readAsStringSync(), 'r148');
+    expect(File('$game/libdoorstop.so').existsSync(), isFalse, reason: "3.4.0's profile has it");
+    expect((await serveOne('gameVersionBack')).last, containsPair('code', 0));
+    expect(File('$game/ADanceOfFireAndIce').readAsStringSync(), 'r150');
+    expect(File('$game/ADanceOfFireAndIce_Data/Managed/Assembly-CSharp.dll').readAsStringSync(), 'r150');
+    expect(File('$game/libdoorstop.so').readAsStringSync(), 'loader');
   });
 
   test('gameVersion has Steam download the build and swaps it in; gameVersionBack puts it back', () async {

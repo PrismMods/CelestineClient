@@ -13,6 +13,21 @@ class GamePaths {
 
   static String? _cachedGamePath;
 
+  /// Whether the game's files are the Linux build's (ADanceOfFireAndIce, ADanceOfFireAndIce_Data/), not the macOS
+  /// .app: what instances keep and swap. Tests set it.
+  static bool linuxBuild = Platform.isLinux;
+
+  /// The folder loaders patch, which instances and profiles keep whole: the .app, or the _Data folder on Linux.
+  static String get appUnit => linuxBuild ? 'ADanceOfFireAndIce_Data' : 'ADanceOfFireAndIce.app';
+
+  /// The game's executable, relative to the game folder.
+  static String get gameExe =>
+      linuxBuild ? 'ADanceOfFireAndIce' : 'ADanceOfFireAndIce.app/Contents/MacOS/ADanceOfFireAndIce';
+
+  /// Managed (the game's assemblies) in [app], an [appUnit] folder.
+  static String managedIn(String app) =>
+      linuxBuild ? p.join(app, 'Managed') : p.join(app, 'Contents', 'Resources', 'Data', 'Managed');
+
   static String get _home =>
       Platform.environment['HOME'] ??
       Platform.environment['USERPROFILE'] ??

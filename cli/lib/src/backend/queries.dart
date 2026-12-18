@@ -22,7 +22,7 @@ Map<String, Object> _instancePreview(String? root, LoaderKind? live, {required b
     celestine: CelestineLoader.present(root),
     neoumm: NeoUmmLoader.present(root),
     melon: Directory(p.join(root, 'MelonLoader')).existsSync(),
-    umm: File(p.join(root, InstanceProfiles.app, 'Contents/Resources/Data/Managed/UnityModManager/UnityModManager.dll')).existsSync(),
+    umm: File(p.join(root, GamePaths.managedIn(GamePaths.appUnit), 'UnityModManager/UnityModManager.dll')).existsSync(),
     launch: record.method == null ? null : loaderOf(record.method!),
   );
   final on = ModOps.installedItems(Catalog([]), record, ModStore.scanInstalled(gameRoot: root), root);

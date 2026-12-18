@@ -108,6 +108,7 @@ void main() {
     }
 
     void current() {
+      write(game, 'ADanceOfFireAndIce.app/Contents/MacOS/ADanceOfFireAndIce', 'r150');
       write(game, 'ADanceOfFireAndIce.app/Contents/Resources/Data/Managed/Assembly-CSharp.dll', 'r150');
       write(game, 'ADanceOfFireAndIce.app/Contents/new-in-r150', 'x');
       write(game, 'Bundles/monoscripts.bundle', 'r150');
@@ -118,6 +119,7 @@ void main() {
     }
 
     void older() {
+      write(from, 'ADanceOfFireAndIce.app/Contents/MacOS/ADanceOfFireAndIce', 'r147');
       write(from, 'ADanceOfFireAndIce.app/Contents/Resources/Data/Managed/Assembly-CSharp.dll', 'r147');
       write(from, 'Bundles/monoscripts.bundle', 'r147');
       write(from, 'only-in-r147.txt', 'x');
@@ -237,6 +239,102 @@ void main() {
       write(from, 'Bundles/monoscripts.bundle', 'r147');
       expect(() => VersionSwap.swapIn(game, from, byId('24345264'), '26397875'), throwsA(isA<FileSystemException>()));
       expect(read('Bundles/monoscripts.bundle'), 'r150');
+      // Steam's "complete" for a folder it never refilled: the app's folders, no files.
+      Directory(p.join(from, 'ADanceOfFireAndIce.app', 'Contents', 'Resources')).createSync(recursive: true);
+      expect(() => VersionSwap.swapIn(game, from, byId('24345264'), '26397875'), throwsA(isA<FileSystemException>()));
+      expect(read('ADanceOfFireAndIce.app/Contents/MacOS/ADanceOfFireAndIce'), 'r150');
+    });
+  });
+
+  group('Linux', () {
+    late Directory tmp;
+    late String game, from;
+    setUp(() {
+      GamePaths.linuxBuild = true;
+      tmp = Directory.systemTemp.createTempSync('versionswap-linux');
+      game = p.join(tmp.path, 'steamapps', 'common', 'A Dance of Fire and Ice');
+      from = p.join(tmp.path, 'Steam', 'steamrt64', 'steamapps', 'content', 'app_977950', 'depot_977954');
+      File(p.join(tmp.path, 'steamapps', 'appmanifest_977950.acf'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('"AppState"\n{\n\t"buildid"\t\t"26397875"\n}\n');
+    });
+    tearDown(() {
+      GamePaths.linuxBuild = Platform.isLinux;
+      tmp.deleteSync(recursive: true);
+    });
+
+    void write(String root, String path, String text) => File(p.join(root, path))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(text);
+    String? read(String path) {
+      final f = File(p.join(game, path));
+      return f.existsSync() ? f.readAsStringSync() : null;
+    }
+
+    void current() {
+      for (final f in ['ADanceOfFireAndIce', 'ADanceOfFireAndIce_Data/Managed/Assembly-CSharp.dll', 'UnityPlayer.so',
+          'Bundles/monoscripts.bundle', 'ADanceOfFireAndIce_Data/new-in-r150']) {
+        write(game, f, 'r150');
+      }
+      for (final f in ['libdoorstop.so', 'MelonLoader.Bootstrap.so', 'Mods/A/A.dll', 'User/data.sav', 'changelog.txt']) {
+        write(game, f, 'mine');
+      }
+    }
+
+    void older() {
+      for (final f in ['ADanceOfFireAndIce', 'ADanceOfFireAndIce_Data/Managed/Assembly-CSharp.dll', 'UnityPlayer.so',
+          'Bundles/monoscripts.bundle', 'ffmpeg/libavcodec.so', 'steam_appid.txt']) {
+        write(from, f, 'r148');
+      }
+    }
+
+    test("the Linux depot's manifests, so only the releases Linux has them for", () {
+      final linux = ModCompat.parse(File('../compat/mod-compat.json').readAsStringSync());
+      const public = InstalledBuild(buildId: '26397875', branch: 'public');
+      expect(SteamDepot.depot, '977954');
+      expect(labels(switchable(linux, public)),
+          ['3.3.1 r148', '3.3.0 r147', '3.2.0 r145', '3.1.2 r143', '3.1.1 r142', '3.1.0 r141', '2.9.8 r136']);
+      expect(linux.builds.firstWhere((b) => b.id == '24397494').manifest, '5224208323207550260');
+    });
+
+    test('a swap moves the _Data folder whole and the player files beside it; loaders, mods and saves stay', () {
+      current();
+      older();
+      VersionSwap.swapIn(game, from, byId('24397494'), '26397875');
+      expect(read('ADanceOfFireAndIce'), 'r148');
+      expect(read('ADanceOfFireAndIce_Data/Managed/Assembly-CSharp.dll'), 'r148');
+      expect(read('ADanceOfFireAndIce_Data/new-in-r150'), isNull, reason: '_Data is swapped whole');
+      expect(read('ffmpeg/libavcodec.so'), 'r148');
+      for (final f in ['libdoorstop.so', 'MelonLoader.Bootstrap.so', 'Mods/A/A.dll', 'User/data.sav', 'changelog.txt']) {
+        expect(read(f), 'mine', reason: f);
+      }
+      expect(VersionSwap.read(game)!.files, contains('ADanceOfFireAndIce_Data'));
+      expect(VersionSwap.instances(game).single.id, '24397494');
+      expect(VersionSwap.read(game)!.matchesSavedFiles(game), isTrue);
+
+      VersionSwap.back(game);
+      expect(read('ADanceOfFireAndIce'), 'r150');
+      expect(read('ADanceOfFireAndIce_Data/new-in-r150'), 'r150');
+      expect(Directory(p.join(game, 'ffmpeg')).existsSync(), isFalse, reason: 'only the older build had it');
+      expect(read('libdoorstop.so'), 'mine');
+    });
+
+    test("keepSteam takes the Unity player's files, never a loader's", () {
+      current();
+      VersionSwap.keepSteam(game, const Build('27252795', '3.4.0', 150, 'awc2027'));
+      final files = p.join(game, '.celestine-instances', '27252795', 'files');
+      for (final f in ['ADanceOfFireAndIce', 'ADanceOfFireAndIce_Data/new-in-r150', 'UnityPlayer.so', 'Bundles/monoscripts.bundle']) {
+        expect(File(p.join(files, f)).existsSync(), isTrue, reason: f);
+      }
+      for (final f in ['libdoorstop.so', 'MelonLoader.Bootstrap.so', 'Mods', 'User', 'changelog.txt']) {
+        expect(FileSystemEntity.typeSync(p.join(files, f)), FileSystemEntityType.notFound, reason: f);
+      }
+      expect(VersionSwap.instances(game).single.id, '27252795');
+    });
+
+    test('profiles keep Managed, not the whole _Data folder', () {
+      expect(InstanceProfiles.app, 'ADanceOfFireAndIce_Data/Managed');
+      expect(InstanceProfiles.paths, containsAll(['libdoorstop.so', 'MelonLoader.Bootstrap.so']));
     });
   });
 

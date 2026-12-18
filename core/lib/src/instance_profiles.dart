@@ -2,11 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
+import 'platform/game_paths.dart';
+
 /// The active profile is edited in place. Snapshot before leaving it, including
 /// the app because native UMM installs into Managed. Saves stay outside profiles.
 class InstanceProfiles {
-  static const app = 'ADanceOfFireAndIce.app';
-  static const paths = [
+  /// What native UMM patches, kept per profile: the .app on macOS; on Linux only Managed, not the whole 3 GB _Data.
+  static String get app => GamePaths.linuxBuild ? GamePaths.managedIn(GamePaths.appUnit) : GamePaths.appUnit;
+  static List<String> get paths => [
     app,
     'Mods',
     'UMMMods',
@@ -21,7 +24,9 @@ class InstanceProfiles {
     'MelonLoader',
     'MelonLoader.Bootstrap.dylib',
     'MelonLoader.Bootstrap.dylib.dSYM',
+    'MelonLoader.Bootstrap.so',
     'libMelonLoader.dylib',
+    'libMelonLoader.so',
     'setup_helper.sh',
     'melonloader-launch.sh',
     'run.sh',
@@ -29,6 +34,8 @@ class InstanceProfiles {
     'run_x64.sh',
     'Play without Steam.command',
     'libdoorstop.dylib',
+    'libdoorstop.so',
+    '.doorstop_version',
     'CamDisplayLaunch',
   ];
   final String game;
@@ -91,6 +98,7 @@ class InstanceProfiles {
       FileSystemEntity.typeSync(path, followLinks: false) !=
       FileSystemEntityType.notFound;
   static void _copy(String from, String to) {
+    Directory(p.dirname(to)).createSync(recursive: true);
     final r = Process.runSync('/bin/cp', [
       if (Platform.isMacOS) '-c',
       '-pR',
@@ -101,6 +109,7 @@ class InstanceProfiles {
   }
 
   static void _move(String from, String to) {
+    Directory(p.dirname(to)).createSync(recursive: true);
     switch (FileSystemEntity.typeSync(from, followLinks: false)) {
       case FileSystemEntityType.directory:
         Directory(from).renameSync(to);
@@ -267,7 +276,7 @@ class InstanceProfiles {
   // Native UMM lives inside the app. Clean only the staged copy, never
   // the live game or the saved profile. Older patches require an original.
   static void _cleanApp(String path) {
-    final managed = p.join(path, 'Contents', 'Resources', 'Data', 'Managed');
+    final managed = GamePaths.linuxBuild ? path : GamePaths.managedIn(path);
     final umm = Directory(p.join(managed, 'UnityModManager'));
     if (!umm.existsSync() && !File(p.join(path, 'umm-run.sh')).existsSync()) return;
     final core = p.join(managed, 'UnityEngine.CoreModule.dll');

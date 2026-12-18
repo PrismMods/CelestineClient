@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'net.dart';
+import 'platform/game_paths.dart';
 import 'version.dart';
 
 /// One Steam build of the game, as the game index labels it.
@@ -9,7 +10,8 @@ class Build {
   final String id, version, branch;
   final int release;
 
-  /// The macOS depot's manifest: what Steam's download_depot fetches this build by.
+  /// This computer's game depot manifest (macOS 977952, Linux 977954): what Steam's download_depot fetches this
+  /// build by. Null when it isn't known: that build can't be downloaded here.
   final String? manifest;
   const Build(this.id, this.version, this.release, this.branch, [this.manifest]);
 }
@@ -39,6 +41,24 @@ class InstalledBuild {
   const InstalledBuild({required this.buildId, required this.branch, this.older = false});
 }
 
+/// The Linux game depot's (977954) manifests by build id; mod-compat.json has the macOS depot's only. From Steam's
+/// logs/content_log.txt on a Linux PC: `finished update ... (BuildID <id>) : 977954 (<manifest>)`.
+// ponytail: kept by hand, so a build reaches Linux only once it is added here; a linux column in builds.tsv and the
+// game index would carry them with the macOS ones.
+const linuxManifests = {
+  '21638462': '9023192970703062894', // 2.9.8 r136
+  '23439051': '5842529683606816858',
+  '23481980': '1396493171113113494', // 3.1.0 r141
+  '23514013': '6496906711683787867', // 3.1.1 r142
+  '23751637': '8647076251465667293', // 3.1.2 r143
+  '23805287': '4411502221839577904', // older-2.9.8 branch
+  '23935606': '1205441995000949574', // 3.2.0 r145
+  '24345264': '2140446484785026130', // 3.3.0 r147
+  '24397494': '5224208323207550260', // 3.3.1 r148, older branch
+  '26328570': '7583549690602952423',
+  '26397875': '3935026877145861007', // 3.4.0 r150
+};
+
 /// compat/mod-compat.json: per mod, variant (default, melon) and version, the game builds it fits.
 class ModCompat {
   final List<Build> builds;
@@ -60,7 +80,7 @@ class ModCompat {
       final builds = [
         for (final b in j['builds'] as List)
           Build(b['id'] as String, b['version'] as String, b['release'] as int, b['branch'] as String,
-              b['manifest'] as String?),
+              GamePaths.linuxBuild ? linuxManifests[b['id']] : b['manifest'] as String?),
       ];
       CompatResult res(Map<String, dynamic> r) => CompatResult(
             [for (final f in r['fits'] as List) ((f as List)[0] as int, f[1] as int)],
@@ -82,20 +102,21 @@ class ModCompat {
     }
   }
 
-  static ModCompat? _cache;
+  /// Tests set it.
+  static ModCompat? cache;
 
   /// Fetched once per run (a failure is tried again next time); null when unreachable or garbled: no advice
   /// anywhere, never an error.
   static Future<ModCompat?> load() async {
-    if (_cache != null) return _cache;
+    if (cache != null) return cache;
     try {
       // Local macOS test builds can preview a new index before publication.
       if (const bool.fromEnvironment('CMM_LOCAL_COMPAT')) {
         final resource = File(Platform.resolvedExecutable).parent.parent.uri.resolve('Resources/mod-compat.json');
-        return _cache = parse(await File.fromUri(resource).readAsString());
+        return cache = parse(await File.fromUri(resource).readAsString());
       }
       final r = await httpClient.get(Uri.parse(url)).timeout(const Duration(seconds: 8));
-      return r.statusCode == 200 ? _cache = parse(r.body) : null;
+      return r.statusCode == 200 ? cache = parse(r.body) : null;
     } catch (_) {
       return null;
     }
