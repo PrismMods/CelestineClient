@@ -26,6 +26,16 @@ void main() {
     });
   }
 
+  test('moveToCmmName leaves the Linux app backend named final', () {
+    final dir = testEnv().tmp;
+    File('${dir.path}/final').writeAsStringSync('bin');
+    File('${dir.path}/final-window').writeAsStringSync('window');
+    expect(moveToCmmName('${dir.path}/final'), isNull);
+    expect(File('${dir.path}/final').existsSync(), isTrue);
+    expect(File('${dir.path}/cmm').existsSync(), isFalse);
+    expect(Link('${dir.path}/cmmgui').existsSync(), isFalse);
+  });
+
   test('moveToCmmName does nothing for a file named cmm', () {
     final dir = testEnv().tmp;
     File('${dir.path}/cmm').writeAsStringSync('bin');
