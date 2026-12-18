@@ -59,8 +59,8 @@ enum Msg {
   versionSwapFailed('The game files could not be swapped. Nothing was changed.'),
   versionIn('Activated ADOFAI {build} and its profile. Save backups are in the game folder.'),
   versionBack('ADOFAI is back to the version Steam installed.'),
-  versionRemoved('ADOFAI {build} was removed from this Mac. Your saves, mods and profiles were kept.'),
-  versionKept('Kept a copy of ADOFAI {build} ({branch}). It stays on this Mac when Steam changes branch.'),
+  versionRemoved('ADOFAI {build} was removed from this computer. Your saves, mods and profiles were kept.'),
+  versionKept('Kept a copy of ADOFAI {build} ({branch}). It stays on this computer when Steam changes branch.'),
   versionKeepUseFirst("Steam won't let anyone download this branch's build again. To keep a copy, click Use on the Steam instance first, then Keep a copy."),
   launchDirectFailed('Could not start ADOFAI without Steam. Open Steam, then try again.'),
   modsCanCrash('Mods and mod loaders may cause the game to crash or become unstable. If you run into problems, try playing without mods, reinstall the mod loader, or contact the mod\'s developers.');
