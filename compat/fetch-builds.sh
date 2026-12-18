@@ -46,10 +46,12 @@ while IFS=$'\t' read -r id manifest branch date; do
     login=(-username "$STEAM_USER" -remember-password)
   fi
   managed=$(dirname "$(find "$dir" -path '*/Data/Managed/Assembly-CSharp.dll' | head -1)")
-  release=$(dotnet "$gc" release "$managed/Assembly-CSharp.dll") || { echo "$id: SKIPPED, no release number in its code" >&2; continue; }
-  # The game's version text sits next to Unity's ("6000.3.25f1") in globalgamemanagers.
-  # ponytail: first bare x.y.z string; read it off the title screen if a build ever gets it wrong.
-  version=$(strings "$managed/../globalgamemanagers" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+  # The launch manifest predates releaseNumber. Zero means unnumbered.
+  if ! release=$(dotnet "$gc" release "$managed/Assembly-CSharp.dll"); then
+    if [ "$manifest" = 1920154686733975845 ]; then release=0
+    else echo "$id: missing release number" >&2; exit 1; fi
+  fi
+  version=$(python3 "$here/game-version.py" "$managed/../globalgamemanagers")
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$manifest" "$version" "$release" "$branch" "$date" "$managed" >> "$index"
   echo "$id: $version r$release ($branch)"
 done < "$tsv"

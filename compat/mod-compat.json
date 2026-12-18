@@ -8,6 +8,894 @@
  "builds": [
   {
    "branch": "public",
+   "date": "2019-01-25",
+   "id": "1920154686733975845",
+   "manifest": "1920154686733975845",
+   "release": 0,
+   "version": "1.0"
+  },
+  {
+   "branch": "public",
+   "date": "2019-01-25",
+   "id": "6654657454139728997",
+   "manifest": "6654657454139728997",
+   "release": 8,
+   "version": "1.0.1"
+  },
+  {
+   "branch": "public",
+   "date": "2019-01-26",
+   "id": "2333590368194012029",
+   "manifest": "2333590368194012029",
+   "release": 9,
+   "version": "1.0.2"
+  },
+  {
+   "branch": "public",
+   "date": "2019-01-27",
+   "id": "4143934056558245077",
+   "manifest": "4143934056558245077",
+   "release": 10,
+   "version": "1.0.3"
+  },
+  {
+   "branch": "public",
+   "date": "2019-01-29",
+   "id": "8884520086980907074",
+   "manifest": "8884520086980907074",
+   "release": 11,
+   "version": "1.0.4"
+  },
+  {
+   "branch": "public",
+   "date": "2019-01-30",
+   "id": "590142132622719052",
+   "manifest": "590142132622719052",
+   "release": 12,
+   "version": "1.0.4"
+  },
+  {
+   "branch": "public",
+   "date": "2019-02-03",
+   "id": "8938405628140267283",
+   "manifest": "8938405628140267283",
+   "release": 13,
+   "version": "1.0.4"
+  },
+  {
+   "branch": "public",
+   "date": "2019-03-23",
+   "id": "1607446379469409879",
+   "manifest": "1607446379469409879",
+   "release": 19,
+   "version": "1.0.6"
+  },
+  {
+   "branch": "public",
+   "date": "2019-03-25",
+   "id": "3828218243510975415",
+   "manifest": "3828218243510975415",
+   "release": 19,
+   "version": "1.0.6"
+  },
+  {
+   "branch": "public",
+   "date": "2019-05-02",
+   "id": "856503359613034079",
+   "manifest": "856503359613034079",
+   "release": 24,
+   "version": "1.1.3"
+  },
+  {
+   "branch": "public",
+   "date": "2019-05-03",
+   "id": "7293524701403478122",
+   "manifest": "7293524701403478122",
+   "release": 25,
+   "version": "1.1.3"
+  },
+  {
+   "branch": "public",
+   "date": "2019-06-25",
+   "id": "8999815472892533133",
+   "manifest": "8999815472892533133",
+   "release": 29,
+   "version": "1.2"
+  },
+  {
+   "branch": "public",
+   "date": "2019-07-31",
+   "id": "3082528309602188368",
+   "manifest": "3082528309602188368",
+   "release": 33,
+   "version": "1.3.0"
+  },
+  {
+   "branch": "public",
+   "date": "2019-07-31",
+   "id": "8580598468040821641",
+   "manifest": "8580598468040821641",
+   "release": 33,
+   "version": "1.3.0"
+  },
+  {
+   "branch": "public",
+   "date": "2019-08-01",
+   "id": "1383744891384306216",
+   "manifest": "1383744891384306216",
+   "release": 34,
+   "version": "1.3.1"
+  },
+  {
+   "branch": "public",
+   "date": "2019-08-01",
+   "id": "2332638419623502186",
+   "manifest": "2332638419623502186",
+   "release": 34,
+   "version": "1.3.1"
+  },
+  {
+   "branch": "public",
+   "date": "2019-09-13",
+   "id": "4966488482078500155",
+   "manifest": "4966488482078500155",
+   "release": 38,
+   "version": "1.4.0"
+  },
+  {
+   "branch": "public",
+   "date": "2019-10-15",
+   "id": "6259572060928264174",
+   "manifest": "6259572060928264174",
+   "release": 38,
+   "version": "1.4.1"
+  },
+  {
+   "branch": "public",
+   "date": "2019-10-18",
+   "id": "2656686767704903444",
+   "manifest": "2656686767704903444",
+   "release": 39,
+   "version": "1.4.1"
+  },
+  {
+   "branch": "public",
+   "date": "2019-11-07",
+   "id": "2343775499840975563",
+   "manifest": "2343775499840975563",
+   "release": 39,
+   "version": "1.4.1"
+  },
+  {
+   "branch": "public",
+   "date": "2019-11-26",
+   "id": "4741576357610095942",
+   "manifest": "4741576357610095942",
+   "release": 41,
+   "version": "1.5.0"
+  },
+  {
+   "branch": "public",
+   "date": "2019-12-20",
+   "id": "1766448965053223894",
+   "manifest": "1766448965053223894",
+   "release": 43,
+   "version": "1.5.1.1"
+  },
+  {
+   "branch": "public",
+   "date": "2020-01-24",
+   "id": "5982843439238688734",
+   "manifest": "5982843439238688734",
+   "release": 44,
+   "version": "1.6.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-01-24",
+   "id": "4333153703534892309",
+   "manifest": "4333153703534892309",
+   "release": 45,
+   "version": "1.6.0.1"
+  },
+  {
+   "branch": "public",
+   "date": "2020-03-07",
+   "id": "4617866649097910343",
+   "manifest": "4617866649097910343",
+   "release": 48,
+   "version": "1.7.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-03-08",
+   "id": "5327341729078016805",
+   "manifest": "5327341729078016805",
+   "release": 48,
+   "version": "1.7.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-03-09",
+   "id": "464629077392232004",
+   "manifest": "464629077392232004",
+   "release": 48,
+   "version": "1.7.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-03-11",
+   "id": "7487931054207684420",
+   "manifest": "7487931054207684420",
+   "release": 48,
+   "version": "1.7.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-03-11",
+   "id": "4771384339819456562",
+   "manifest": "4771384339819456562",
+   "release": 48,
+   "version": "1.7.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-04-01",
+   "id": "2044704847796267459",
+   "manifest": "2044704847796267459",
+   "release": 51,
+   "version": "1.8.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-04-04",
+   "id": "8328386762863680436",
+   "manifest": "8328386762863680436",
+   "release": 52,
+   "version": "1.8.0.1"
+  },
+  {
+   "branch": "public",
+   "date": "2020-06-23",
+   "id": "1717529367209614277",
+   "manifest": "1717529367209614277",
+   "release": 56,
+   "version": "1.9.3"
+  },
+  {
+   "branch": "public",
+   "date": "2020-06-23",
+   "id": "552731090267940630",
+   "manifest": "552731090267940630",
+   "release": 57,
+   "version": "1.9.4"
+  },
+  {
+   "branch": "public",
+   "date": "2020-06-24",
+   "id": "1166287098291606797",
+   "manifest": "1166287098291606797",
+   "release": 58,
+   "version": "1.9.4"
+  },
+  {
+   "branch": "public",
+   "date": "2020-06-26",
+   "id": "2122936963168138083",
+   "manifest": "2122936963168138083",
+   "release": 58,
+   "version": "1.9.4"
+  },
+  {
+   "branch": "public",
+   "date": "2020-06-27",
+   "id": "7459196860156537660",
+   "manifest": "7459196860156537660",
+   "release": 60,
+   "version": "1.10.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-07-07",
+   "id": "4079663805999071278",
+   "manifest": "4079663805999071278",
+   "release": 61,
+   "version": "1.11.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-07-07",
+   "id": "7642475337367120932",
+   "manifest": "7642475337367120932",
+   "release": 62,
+   "version": "1.10.2"
+  },
+  {
+   "branch": "public",
+   "date": "2020-07-16",
+   "id": "7740708100010960275",
+   "manifest": "7740708100010960275",
+   "release": 63,
+   "version": "1.10.3"
+  },
+  {
+   "branch": "public",
+   "date": "2020-07-17",
+   "id": "6540626405266889763",
+   "manifest": "6540626405266889763",
+   "release": 63,
+   "version": "1.10.3"
+  },
+  {
+   "branch": "public",
+   "date": "2020-07-18",
+   "id": "4733538221493496001",
+   "manifest": "4733538221493496001",
+   "release": 64,
+   "version": "1.10.4"
+  },
+  {
+   "branch": "public",
+   "date": "2020-10-19",
+   "id": "7904868924600063107",
+   "manifest": "7904868924600063107",
+   "release": 67,
+   "version": "1.11.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-10-19",
+   "id": "2923453441452957682",
+   "manifest": "2923453441452957682",
+   "release": 67,
+   "version": "1.11.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-10-20",
+   "id": "3139877364692738126",
+   "manifest": "3139877364692738126",
+   "release": 67,
+   "version": "1.11.0"
+  },
+  {
+   "branch": "public",
+   "date": "2020-11-01",
+   "id": "7644946818429091819",
+   "manifest": "7644946818429091819",
+   "release": 68,
+   "version": "1.11.1"
+  },
+  {
+   "branch": "public",
+   "date": "2021-03-31",
+   "id": "4131733340760300717",
+   "manifest": "4131733340760300717",
+   "release": 71,
+   "version": "1.12.0"
+  },
+  {
+   "branch": "public",
+   "date": "2021-04-12",
+   "id": "5598239122502131301",
+   "manifest": "5598239122502131301",
+   "release": 71,
+   "version": "1.12.0"
+  },
+  {
+   "branch": "public",
+   "date": "2021-07-02",
+   "id": "8641867468047212352",
+   "manifest": "8641867468047212352",
+   "release": 75,
+   "version": "1.13.0"
+  },
+  {
+   "branch": "public",
+   "date": "2021-08-27",
+   "id": "815101452606757601",
+   "manifest": "815101452606757601",
+   "release": 75,
+   "version": "1.13.0"
+  },
+  {
+   "branch": "public",
+   "date": "2021-10-10",
+   "id": "8477601631664498917",
+   "manifest": "8477601631664498917",
+   "release": 77,
+   "version": "1.14.0"
+  },
+  {
+   "branch": "public",
+   "date": "2021-10-18",
+   "id": "4888825691279742531",
+   "manifest": "4888825691279742531",
+   "release": 77,
+   "version": "1.14.0"
+  },
+  {
+   "branch": "public",
+   "date": "2021-12-07",
+   "id": "5123995503345822175",
+   "manifest": "5123995503345822175",
+   "release": 78,
+   "version": "1.14.1"
+  },
+  {
+   "branch": "public",
+   "date": "2021-12-08",
+   "id": "5219714638464500910",
+   "manifest": "5219714638464500910",
+   "release": 78,
+   "version": "1.14.1"
+  },
+  {
+   "branch": "public",
+   "date": "2022-01-13",
+   "id": "103852697062703489",
+   "manifest": "103852697062703489",
+   "release": 79,
+   "version": "1.14.2"
+  },
+  {
+   "branch": "public",
+   "date": "2022-01-28",
+   "id": "2037393196652487024",
+   "manifest": "2037393196652487024",
+   "release": 80,
+   "version": "1.15.0"
+  },
+  {
+   "branch": "public",
+   "date": "2022-01-30",
+   "id": "7173361169019793104",
+   "manifest": "7173361169019793104",
+   "release": 80,
+   "version": "1.15.0"
+  },
+  {
+   "branch": "public",
+   "date": "2022-02-03",
+   "id": "8740520681612305621",
+   "manifest": "8740520681612305621",
+   "release": 81,
+   "version": "1.15.0"
+  },
+  {
+   "branch": "public",
+   "date": "2022-02-07",
+   "id": "1032026122394103296",
+   "manifest": "1032026122394103296",
+   "release": 81,
+   "version": "1.15.1"
+  },
+  {
+   "branch": "public",
+   "date": "2022-03-09",
+   "id": "5780439670817389842",
+   "manifest": "5780439670817389842",
+   "release": 84,
+   "version": "1.15.4"
+  },
+  {
+   "branch": "public",
+   "date": "2022-03-12",
+   "id": "7106937946917304117",
+   "manifest": "7106937946917304117",
+   "release": 84,
+   "version": "1.15.4"
+  },
+  {
+   "branch": "public",
+   "date": "2022-04-01",
+   "id": "7821472538741586075",
+   "manifest": "7821472538741586075",
+   "release": 85,
+   "version": "1.15.5"
+  },
+  {
+   "branch": "public",
+   "date": "2022-04-06",
+   "id": "6157072970553402639",
+   "manifest": "6157072970553402639",
+   "release": 86,
+   "version": "1.15.6"
+  },
+  {
+   "branch": "public",
+   "date": "2022-05-24",
+   "id": "1423074765605151496",
+   "manifest": "1423074765605151496",
+   "release": 88,
+   "version": "1.16.0"
+  },
+  {
+   "branch": "public",
+   "date": "2022-05-30",
+   "id": "6132865093736309256",
+   "manifest": "6132865093736309256",
+   "release": 89,
+   "version": "2.0.0"
+  },
+  {
+   "branch": "public",
+   "date": "2022-06-01",
+   "id": "8676938809185667330",
+   "manifest": "8676938809185667330",
+   "release": 90,
+   "version": "2.0.1"
+  },
+  {
+   "branch": "public",
+   "date": "2022-06-01",
+   "id": "4671748423637051178",
+   "manifest": "4671748423637051178",
+   "release": 90,
+   "version": "2.0.1"
+  },
+  {
+   "branch": "public",
+   "date": "2022-06-01",
+   "id": "6192871752871525102",
+   "manifest": "6192871752871525102",
+   "release": 90,
+   "version": "2.0.1"
+  },
+  {
+   "branch": "public",
+   "date": "2022-06-06",
+   "id": "1436075261326897805",
+   "manifest": "1436075261326897805",
+   "release": 91,
+   "version": "2.0.2"
+  },
+  {
+   "branch": "public",
+   "date": "2022-06-06",
+   "id": "3142848594183369858",
+   "manifest": "3142848594183369858",
+   "release": 91,
+   "version": "2.0.2"
+  },
+  {
+   "branch": "public",
+   "date": "2022-06-22",
+   "id": "8165017612521187656",
+   "manifest": "8165017612521187656",
+   "release": 92,
+   "version": "2.0.3"
+  },
+  {
+   "branch": "public",
+   "date": "2022-08-18",
+   "id": "4747884066616234665",
+   "manifest": "4747884066616234665",
+   "release": 94,
+   "version": "2.0.5"
+  },
+  {
+   "branch": "public",
+   "date": "2022-08-26",
+   "id": "7773747937730972223",
+   "manifest": "7773747937730972223",
+   "release": 94,
+   "version": "2.0.5"
+  },
+  {
+   "branch": "public",
+   "date": "2022-09-17",
+   "id": "2857817605579277565",
+   "manifest": "2857817605579277565",
+   "release": 96,
+   "version": "2.0.7"
+  },
+  {
+   "branch": "public",
+   "date": "2022-09-26",
+   "id": "591425636049513781",
+   "manifest": "591425636049513781",
+   "release": 96,
+   "version": "2.0.7"
+  },
+  {
+   "branch": "public",
+   "date": "2022-09-27",
+   "id": "635998728721416761",
+   "manifest": "635998728721416761",
+   "release": 97,
+   "version": "2.1.0"
+  },
+  {
+   "branch": "public",
+   "date": "2022-09-27",
+   "id": "6377138290200912193",
+   "manifest": "6377138290200912193",
+   "release": 97,
+   "version": "2.1.0"
+  },
+  {
+   "branch": "public",
+   "date": "2022-12-08",
+   "id": "7985126465315067015",
+   "manifest": "7985126465315067015",
+   "release": 99,
+   "version": "2.2.0"
+  },
+  {
+   "branch": "public",
+   "date": "2022-12-09",
+   "id": "6331705105199036401",
+   "manifest": "6331705105199036401",
+   "release": 99,
+   "version": "2.2.0"
+  },
+  {
+   "branch": "public",
+   "date": "2022-12-27",
+   "id": "7602502088777853785",
+   "manifest": "7602502088777853785",
+   "release": 100,
+   "version": "2.3.0"
+  },
+  {
+   "branch": "public",
+   "date": "2023-01-29",
+   "id": "5296796028750550003",
+   "manifest": "5296796028750550003",
+   "release": 101,
+   "version": "2.3.1"
+  },
+  {
+   "branch": "public",
+   "date": "2023-01-31",
+   "id": "5765851832310032145",
+   "manifest": "5765851832310032145",
+   "release": 101,
+   "version": "2.3.1"
+  },
+  {
+   "branch": "public",
+   "date": "2023-03-30",
+   "id": "2572509112706117211",
+   "manifest": "2572509112706117211",
+   "release": 106,
+   "version": "2.4.4"
+  },
+  {
+   "branch": "public",
+   "date": "2023-06-01",
+   "id": "1320975466529794669",
+   "manifest": "1320975466529794669",
+   "release": 110,
+   "version": "2.5.0"
+  },
+  {
+   "branch": "public",
+   "date": "2023-10-23",
+   "id": "7688481216519981092",
+   "manifest": "7688481216519981092",
+   "release": 114,
+   "version": "2.6.0"
+  },
+  {
+   "branch": "public",
+   "date": "2023-10-23",
+   "id": "3651328918646920463",
+   "manifest": "3651328918646920463",
+   "release": 114,
+   "version": "2.6.0"
+  },
+  {
+   "branch": "public",
+   "date": "2023-11-26",
+   "id": "237990850253004825",
+   "manifest": "237990850253004825",
+   "release": 118,
+   "version": "2.6.1"
+  },
+  {
+   "branch": "public",
+   "date": "2023-11-27",
+   "id": "2946287694804496820",
+   "manifest": "2946287694804496820",
+   "release": 118,
+   "version": "2.6.1"
+  },
+  {
+   "branch": "public",
+   "date": "2023-11-28",
+   "id": "7024216968524736903",
+   "manifest": "7024216968524736903",
+   "release": 118,
+   "version": "2.6.1"
+  },
+  {
+   "branch": "public",
+   "date": "2023-12-06",
+   "id": "3281627384789600652",
+   "manifest": "3281627384789600652",
+   "release": 119,
+   "version": "2.6.2"
+  },
+  {
+   "branch": "public",
+   "date": "2023-12-07",
+   "id": "6758065776101888123",
+   "manifest": "6758065776101888123",
+   "release": 120,
+   "version": "2.6.3"
+  },
+  {
+   "branch": "public",
+   "date": "2023-12-15",
+   "id": "529395289393227257",
+   "manifest": "529395289393227257",
+   "release": 120,
+   "version": "2.6.3"
+  },
+  {
+   "branch": "public",
+   "date": "2024-02-06",
+   "id": "4590802139505528979",
+   "manifest": "4590802139505528979",
+   "release": 121,
+   "version": "2.7.0"
+  },
+  {
+   "branch": "public",
+   "date": "2024-07-19",
+   "id": "3216566233997773956",
+   "manifest": "3216566233997773956",
+   "release": 121,
+   "version": "2.7.0"
+  },
+  {
+   "branch": "public",
+   "date": "2024-08-27",
+   "id": "903353940483229606",
+   "manifest": "903353940483229606",
+   "release": 122,
+   "version": "2.8.0"
+  },
+  {
+   "branch": "public",
+   "date": "2024-08-28",
+   "id": "7625085339125346017",
+   "manifest": "7625085339125346017",
+   "release": 123,
+   "version": "2.8.1"
+  },
+  {
+   "branch": "public",
+   "date": "2024-08-29",
+   "id": "232668532159560357",
+   "manifest": "232668532159560357",
+   "release": 123,
+   "version": "2.8.1"
+  },
+  {
+   "branch": "public",
+   "date": "2024-11-19",
+   "id": "2559384453909188637",
+   "manifest": "2559384453909188637",
+   "release": 124,
+   "version": "2.8.2"
+  },
+  {
+   "branch": "public",
+   "date": "2024-11-30",
+   "id": "3259196336514454920",
+   "manifest": "3259196336514454920",
+   "release": 124,
+   "version": "2.8.2"
+  },
+  {
+   "branch": "public",
+   "date": "2024-12-06",
+   "id": "6197138980118259005",
+   "manifest": "6197138980118259005",
+   "release": 128,
+   "version": "2.9.0"
+  },
+  {
+   "branch": "public",
+   "date": "2024-12-12",
+   "id": "7233783353078030135",
+   "manifest": "7233783353078030135",
+   "release": 128,
+   "version": "2.9.0"
+  },
+  {
+   "branch": "public",
+   "date": "2024-12-15",
+   "id": "4578136660746501046",
+   "manifest": "4578136660746501046",
+   "release": 129,
+   "version": "2.9.1"
+  },
+  {
+   "branch": "public",
+   "date": "2024-12-24",
+   "id": "7466517138225021380",
+   "manifest": "7466517138225021380",
+   "release": 129,
+   "version": "2.9.1"
+  },
+  {
+   "branch": "public",
+   "date": "2025-02-03",
+   "id": "5590327830115041953",
+   "manifest": "5590327830115041953",
+   "release": 129,
+   "version": "2.9.2"
+  },
+  {
+   "branch": "public",
+   "date": "2025-02-06",
+   "id": "3784956569442558359",
+   "manifest": "3784956569442558359",
+   "release": 130,
+   "version": "2.9.2"
+  },
+  {
+   "branch": "public",
+   "date": "2025-02-14",
+   "id": "9180250269545158340",
+   "manifest": "9180250269545158340",
+   "release": 131,
+   "version": "2.9.3"
+  },
+  {
+   "branch": "public",
+   "date": "2025-03-31",
+   "id": "5445873952227467439",
+   "manifest": "5445873952227467439",
+   "release": 132,
+   "version": "2.9.4"
+  },
+  {
+   "branch": "public",
+   "date": "2025-03-31",
+   "id": "3670701189206650334",
+   "manifest": "3670701189206650334",
+   "release": 132,
+   "version": "2.9.4"
+  },
+  {
+   "branch": "public",
+   "date": "2025-03-31",
+   "id": "8195005717980142038",
+   "manifest": "8195005717980142038",
+   "release": 132,
+   "version": "2.9.4"
+  },
+  {
+   "branch": "public",
+   "date": "2025-04-02",
+   "id": "4895517240820568422",
+   "manifest": "4895517240820568422",
+   "release": 133,
+   "version": "2.9.5"
+  },
+  {
+   "branch": "public",
+   "date": "2025-04-02",
+   "id": "1673557748231453356",
+   "manifest": "1673557748231453356",
+   "release": 133,
+   "version": "2.9.5"
+  },
+  {
+   "branch": "public",
+   "date": "2025-08-08",
+   "id": "1840875182249248604",
+   "manifest": "1840875182249248604",
+   "release": 135,
+   "version": "2.9.7"
+  },
+  {
+   "branch": "public",
    "date": "2026-01-26",
    "id": "21638462",
    "manifest": "5626107697472234499",
@@ -88,11 +976,35 @@
   },
   {
    "branch": "public",
+   "date": "2026-06-26",
+   "id": "8778240464267067869",
+   "manifest": "8778240464267067869",
+   "release": 145,
+   "version": "3.2.0"
+  },
+  {
+   "branch": "public",
    "date": "2026-06-27",
    "id": "23935606",
    "manifest": "4156537970384372298",
    "release": 145,
    "version": "3.2.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-07-22",
+   "id": "7693172638922084751",
+   "manifest": "7693172638922084751",
+   "release": 147,
+   "version": "3.3.0"
+  },
+  {
+   "branch": "public",
+   "date": "2026-07-22",
+   "id": "1856892621778096158",
+   "manifest": "1856892621778096158",
+   "release": 147,
+   "version": "3.3.0"
   },
   {
    "branch": "public",
@@ -206,8 +1118,8 @@
      "checked": 233,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -223,8 +1135,8 @@
      "checked": 32,
      "fits": [
       [
-       0,
-       23
+       63,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -237,10 +1149,15 @@
   "AdofaiSRM": {
    "default": {
     "2.0.0": {
-     "checked": 21,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "checked": 23,
+     "fits": [
+      [
+       76,
+       81
+      ]
+     ],
+     "recommended": "2572509112706117211",
+     "scanned": "2572509112706117211",
      "unchecked": 52,
      "url": "https://api.tuforums.com/cdn/2ac22426-1db5-4c6c-bf4a-9ee7bd327dfd"
     }
@@ -249,16 +1166,16 @@
   "AdofaiTweaks": {
    "default": {
     "2.9.3": {
-     "checked": 475,
+     "checked": 443,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
      "scanned": "26397875",
-     "unchecked": 21,
+     "unchecked": 53,
      "url": "https://github.com/PizzaLovers007/AdofaiTweaks/releases/download/v2.9.3/AdofaiTweaks-2.9.3.zip"
     }
    }
@@ -269,8 +1186,8 @@
      "checked": 39,
      "fits": [
       [
-       0,
-       16
+       54,
+       130
       ]
      ],
      "recommended": "24345264",
@@ -284,9 +1201,14 @@
    "default": {
     "1.1.0": {
      "checked": 404,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       83,
+       103
+      ]
+     ],
+     "recommended": "3784956569442558359",
+     "scanned": "3784956569442558359",
      "unchecked": 18,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_BetterCLS/releases/download/v1.1.0/BetterCLS.zip"
     }
@@ -298,8 +1220,8 @@
      "checked": 172,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -315,8 +1237,8 @@
      "checked": 749,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -330,9 +1252,14 @@
    "default": {
     "1.1.5": {
      "checked": 42,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       70,
+       101
+      ]
+     ],
+     "recommended": "7466517138225021380",
+     "scanned": "7466517138225021380",
      "unchecked": 0,
      "url": "https://github.com/najoan125/convenient-adofai/releases/download/1.1.5/ConvenientAdofai.zip"
     }
@@ -354,9 +1281,14 @@
    "default": {
     "1.3": {
      "checked": 114,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       62,
+       101
+      ]
+     ],
+     "recommended": "7466517138225021380",
+     "scanned": "7466517138225021380",
      "unchecked": 2,
      "url": "https://api.tuforums.com/cdn/d441a8b6-e2cd-4203-874b-fecd9be84d5e"
     }
@@ -365,10 +1297,15 @@
   "EditorHelper": {
    "default": {
     "2.0-beta1": {
-     "checked": 494,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "checked": 520,
+     "fits": [
+      [
+       49,
+       50
+      ]
+     ],
+     "recommended": "4888825691279742531",
+     "scanned": "4888825691279742531",
      "unchecked": 8,
      "url": "https://api.tuforums.com/cdn/89abcf45-baf8-493f-a890-8db49e32cdda"
     }
@@ -377,11 +1314,16 @@
   "EditorPlus": {
    "default": {
     "3.0.4.r94": {
-     "checked": 273,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 5,
+     "checked": 291,
+     "fits": [
+      [
+       70,
+       71
+      ]
+     ],
+     "recommended": "7773747937730972223",
+     "scanned": "7773747937730972223",
+     "unchecked": 4,
      "url": "https://github.com/papertoy1127/ADOFAI-EditorPlus/releases/download/v3.0.4-r94/EditorPlus-3.0.4-r94.zip"
     }
    }
@@ -392,8 +1334,8 @@
      "checked": 66,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -407,8 +1349,8 @@
      "checked": 366,
      "fits": [
       [
-       17,
-       23
+       131,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -424,8 +1366,8 @@
      "checked": 29,
      "fits": [
       [
-       0,
-       23
+       10,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -438,10 +1380,15 @@
   "FixedInput": {
    "default": {
     "1.1.2": {
-     "checked": 73,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "checked": 74,
+     "fits": [
+      [
+       63,
+       69
+      ]
+     ],
+     "recommended": "8165017612521187656",
+     "scanned": "8165017612521187656",
      "unchecked": 0,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_FixedInput/releases/download/v1.1.2/FixedInput.zip"
     }
@@ -453,8 +1400,8 @@
      "checked": 62,
      "fits": [
       [
-       0,
-       23
+       93,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -470,8 +1417,8 @@
      "checked": 60,
      "fits": [
       [
-       0,
-       1
+       81,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -487,8 +1434,8 @@
      "checked": 272,
      "fits": [
       [
-       0,
-       23
+       81,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -504,8 +1451,8 @@
      "checked": 395,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -521,8 +1468,8 @@
      "checked": 92,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -538,8 +1485,8 @@
      "checked": 75,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -555,8 +1502,8 @@
      "checked": 24,
      "fits": [
       [
-       0,
-       23
+       54,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -568,8 +1515,8 @@
      "checked": 24,
      "fits": [
       [
-       0,
-       23
+       54,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -585,8 +1532,8 @@
      "checked": 86,
      "fits": [
       [
-       0,
-       23
+       51,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -602,8 +1549,8 @@
      "checked": 2,
      "fits": [
       [
-       0,
-       23
+       105,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -616,7 +1563,7 @@
   "NoStopMod": {
    "default": {
     "1.2.11": {
-     "checked": 184,
+     "checked": 208,
      "fits": [],
      "recommended": null,
      "scanned": null,
@@ -631,8 +1578,8 @@
      "checked": 9,
      "fits": [
       [
-       0,
-       23
+       83,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -645,15 +1592,15 @@
   "ProgressDisplayer": {
    "default": {
     "2.0.5": {
-     "checked": 115,
+     "checked": 117,
      "fits": [
       [
-       0,
-       1
+       54,
+       81
       ]
      ],
-     "recommended": "21638462",
-     "scanned": "21638462",
+     "recommended": "2572509112706117211",
+     "scanned": "2572509112706117211",
      "unchecked": 0,
      "url": "https://github.com/NoBrain0917/ProgressDisplayer2/releases/download/v2.0.5/ProgressDisplayer.zip"
     },
@@ -661,8 +1608,8 @@
      "checked": 115,
      "fits": [
       [
-       0,
-       1
+       82,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -678,8 +1625,8 @@
      "checked": 587,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -691,8 +1638,8 @@
      "checked": 1371,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -704,8 +1651,8 @@
      "checked": 1383,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -717,8 +1664,8 @@
      "checked": 1383,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -732,8 +1679,8 @@
      "checked": 587,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -745,8 +1692,8 @@
      "checked": 1371,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -758,8 +1705,8 @@
      "checked": 1383,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -771,8 +1718,8 @@
      "checked": 1383,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -788,8 +1735,8 @@
      "checked": 6,
      "fits": [
       [
-       0,
-       23
+       31,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -802,11 +1749,11 @@
   "Replay": {
    "default": {
     "1.4.2": {
-     "checked": 896,
+     "checked": 897,
      "fits": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 12,
+     "unchecked": 11,
      "url": "https://github.com/ADOFAI-gg/ADOFAI-Replay/releases/download/v1.4.2/Replay.zip"
     }
    }
@@ -817,8 +1764,8 @@
      "checked": 65,
      "fits": [
       [
-       0,
-       23
+       85,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -834,8 +1781,8 @@
      "checked": 1653,
      "fits": [
       [
-       16,
-       23
+       130,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -847,8 +1794,8 @@
      "checked": 1650,
      "fits": [
       [
-       16,
-       23
+       130,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -861,11 +1808,16 @@
   "ShowBPM": {
    "default": {
     "1.2.0": {
-     "checked": 193,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 1,
+     "checked": 180,
+     "fits": [
+      [
+       82,
+       101
+      ]
+     ],
+     "recommended": "7466517138225021380",
+     "scanned": "7466517138225021380",
+     "unchecked": 14,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_ShowBPM/releases/download/1.2.0/ShowBPM-v1.2.0.zip"
     }
    }
@@ -876,8 +1828,8 @@
      "checked": 668,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -893,8 +1845,8 @@
      "checked": 39,
      "fits": [
       [
-       0,
-       23
+       83,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -910,8 +1862,8 @@
      "checked": 500,
      "fits": [
       [
-       0,
-       1
+       91,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -927,8 +1879,8 @@
      "checked": 171,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -944,8 +1896,8 @@
      "checked": 336,
      "fits": [
       [
-       9,
-       23
+       120,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -959,9 +1911,14 @@
    "default": {
     "1.1.0": {
      "checked": 404,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       83,
+       103
+      ]
+     ],
+     "recommended": "3784956569442558359",
+     "scanned": "3784956569442558359",
      "unchecked": 18,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_BetterCLS/releases/download/v1.1.0/BetterCLS.zip"
     }
@@ -970,11 +1927,16 @@
   "adofai-editorplus": {
    "default": {
     "3.0.4": {
-     "checked": 273,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 5,
+     "checked": 291,
+     "fits": [
+      [
+       70,
+       71
+      ]
+     ],
+     "recommended": "7773747937730972223",
+     "scanned": "7773747937730972223",
+     "unchecked": 4,
      "url": "https://github.com/papertoy1127/ADOFAI-EditorPlus/releases/download/v3.0.4-r94/EditorPlus-3.0.4-r94.zip"
     }
    }
@@ -982,10 +1944,15 @@
   "adofai-fixedinput": {
    "default": {
     "1.1.2": {
-     "checked": 73,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "checked": 74,
+     "fits": [
+      [
+       63,
+       69
+      ]
+     ],
+     "recommended": "8165017612521187656",
+     "scanned": "8165017612521187656",
      "unchecked": 0,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_FixedInput/releases/download/v1.1.2/FixedInput.zip"
     }
@@ -997,8 +1964,8 @@
      "checked": 233,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1011,7 +1978,7 @@
   "adofai-nostopmod": {
    "default": {
     "1.2.11": {
-     "checked": 184,
+     "checked": 208,
      "fits": [],
      "recommended": null,
      "scanned": null,
@@ -1026,8 +1993,8 @@
      "checked": 115,
      "fits": [
       [
-       0,
-       1
+       82,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -1043,8 +2010,8 @@
      "checked": 773,
      "fits": [
       [
-       11,
-       23
+       123,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1057,11 +2024,11 @@
   "adofai-replay": {
    "default": {
     "1.4.2": {
-     "checked": 896,
+     "checked": 897,
      "fits": [],
      "recommended": null,
      "scanned": null,
-     "unchecked": 12,
+     "unchecked": 11,
      "url": "https://github.com/ADOFAI-gg/ADOFAI-Replay/releases/download/v1.4.2/Replay.zip"
     }
    }
@@ -1069,11 +2036,16 @@
   "adofai-showbpm": {
    "default": {
     "1.4.2": {
-     "checked": 193,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 1,
+     "checked": 180,
+     "fits": [
+      [
+       82,
+       101
+      ]
+     ],
+     "recommended": "7466517138225021380",
+     "scanned": "7466517138225021380",
+     "unchecked": 14,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_ShowBPM/releases/download/1.2.0/ShowBPM-v1.2.0.zip"
     }
    }
@@ -1084,8 +2056,8 @@
      "checked": 45,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1101,8 +2073,8 @@
      "checked": 65,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1116,9 +2088,14 @@
    "default": {
     "3.0.0": {
      "checked": 187,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       91,
+       92
+      ]
+     ],
+     "recommended": "3216566233997773956",
+     "scanned": "3216566233997773956",
      "unchecked": 34,
      "url": "https://api.tuforums.com/cdn/6089220b-5b06-4f7c-bf66-367ec819a0d6"
     }
@@ -1130,8 +2107,8 @@
      "checked": 25,
      "fits": [
       [
-       0,
-       23
+       76,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1147,8 +2124,8 @@
      "checked": 157,
      "fits": [
       [
-       0,
-       23
+       76,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1164,8 +2141,8 @@
      "checked": 81,
      "fits": [
       [
-       0,
-       23
+       82,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1181,8 +2158,8 @@
      "checked": 38,
      "fits": [
       [
-       0,
-       1
+       76,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -1198,8 +2175,8 @@
      "checked": 421,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1215,8 +2192,12 @@
      "checked": 63,
      "fits": [
       [
-       0,
-       23
+       82,
+       82
+      ],
+      [
+       85,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1232,8 +2213,8 @@
      "checked": 483,
      "fits": [
       [
-       20,
-       23
+       134,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1249,8 +2230,8 @@
      "checked": 17,
      "fits": [
       [
-       0,
-       23
+       88,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1267,7 +2248,7 @@
      "fits": [
       [
        0,
-       23
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1283,8 +2264,8 @@
      "checked": 39,
      "fits": [
       [
-       0,
-       16
+       54,
+       130
       ]
      ],
      "recommended": "24345264",
@@ -1300,8 +2281,8 @@
      "checked": 124,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1317,8 +2298,8 @@
      "checked": 28,
      "fits": [
       [
-       0,
-       23
+       31,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1334,8 +2315,8 @@
      "checked": 56,
      "fits": [
       [
-       11,
-       23
+       123,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1348,11 +2329,16 @@
   "backtothepast": {
    "default": {
     "1.9.9": {
-     "checked": 505,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 12,
+     "checked": 500,
+     "fits": [
+      [
+       91,
+       101
+      ]
+     ],
+     "recommended": "7466517138225021380",
+     "scanned": "7466517138225021380",
+     "unchecked": 19,
      "url": "https://github.com/tjwogud/BackToThePast/releases/download/v1.9.9/BackToThePast.zip"
     }
    }
@@ -1363,8 +2349,8 @@
      "checked": 61,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1377,15 +2363,15 @@
   "changelobbybgm": {
    "default": {
     "1.0.0": {
-     "checked": 71,
+     "checked": 77,
      "fits": [
       [
-       0,
-       1
+       93,
+       104
       ]
      ],
-     "recommended": "21638462",
-     "scanned": "21638462",
+     "recommended": "9180250269545158340",
+     "scanned": "9180250269545158340",
      "unchecked": 5,
      "url": "https://github.com/tjwogud/ChangeLobbyBgm/releases/download/v1.0.0/ChangeLobbyBgm.zip"
     }
@@ -1397,8 +2383,8 @@
      "checked": 6,
      "fits": [
       [
-       0,
-       23
+       45,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1412,9 +2398,14 @@
    "default": {
     "1.1.5": {
      "checked": 42,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       70,
+       101
+      ]
+     ],
+     "recommended": "7466517138225021380",
+     "scanned": "7466517138225021380",
      "unchecked": 0,
      "url": "https://github.com/najoan125/convenient-adofai/releases/download/1.1.5/ConvenientAdofai.zip"
     }
@@ -1438,8 +2429,8 @@
      "checked": 28,
      "fits": [
       [
-       0,
-       1
+       91,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -1455,8 +2446,8 @@
      "checked": 237,
      "fits": [
       [
-       0,
-       0
+       83,
+       111
       ]
      ],
      "recommended": "21638462",
@@ -1473,7 +2464,7 @@
      "fits": [
       [
        0,
-       23
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1487,9 +2478,14 @@
    "default": {
     "1.3": {
      "checked": 114,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       62,
+       101
+      ]
+     ],
+     "recommended": "7466517138225021380",
+     "scanned": "7466517138225021380",
      "unchecked": 2,
      "url": "https://api.tuforums.com/cdn/d441a8b6-e2cd-4203-874b-fecd9be84d5e"
     }
@@ -1501,8 +2497,8 @@
      "checked": 5,
      "fits": [
       [
-       0,
-       23
+       41,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1518,8 +2514,8 @@
      "checked": 57,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1533,9 +2529,14 @@
    "default": {
     "1.0.3": {
      "checked": 90,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       82,
+       90
+      ]
+     ],
+     "recommended": "529395289393227257",
+     "scanned": "529395289393227257",
      "unchecked": 3,
      "url": "https://github.com/najoan125/detailRP/releases/download/1.0.3/DetailRP.zip"
     }
@@ -1547,8 +2548,8 @@
      "checked": 6,
      "fits": [
       [
-       0,
-       23
+       82,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1564,8 +2565,8 @@
      "checked": 3,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1581,8 +2582,8 @@
      "checked": 32,
      "fits": [
       [
-       0,
-       23
+       63,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1598,8 +2599,8 @@
      "checked": 229,
      "fits": [
       [
-       11,
-       23
+       123,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1615,8 +2616,8 @@
      "checked": 15,
      "fits": [
       [
-       0,
-       23
+       45,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1632,8 +2633,8 @@
      "checked": 282,
      "fits": [
       [
-       11,
-       23
+       123,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1646,10 +2647,15 @@
   "editorhelper-beta1": {
    "default": {
     "2.0": {
-     "checked": 494,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "checked": 520,
+     "fits": [
+      [
+       49,
+       50
+      ]
+     ],
+     "recommended": "4888825691279742531",
+     "scanned": "4888825691279742531",
      "unchecked": 8,
      "url": "https://api.tuforums.com/cdn/89abcf45-baf8-493f-a890-8db49e32cdda"
     }
@@ -1661,8 +2667,12 @@
      "checked": 71,
      "fits": [
       [
-       0,
-       23
+       9,
+       21
+      ],
+      [
+       24,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1678,8 +2688,8 @@
      "checked": 179,
      "fits": [
       [
-       0,
-       1
+       93,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -1695,8 +2705,8 @@
      "checked": 1303,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1712,14 +2722,27 @@
      "checked": 353,
      "fits": [
       [
-       9,
-       17
+       120,
+       131
       ]
      ],
      "recommended": "24397494",
      "scanned": "24397494",
      "unchecked": 9,
      "url": "https://github.com/KGH1113/enhanced-countdown/releases/download/v0.2.0/EnhancedCountdown.zip"
+    },
+    "v0.3.0": {
+     "checked": 404,
+     "fits": [
+      [
+       120,
+       137
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 9,
+     "url": "https://github.com/KGH1113/enhanced-countdown/releases/download/v0.3.0/EnhancedCountdown.zip"
     }
    }
   },
@@ -1729,8 +2752,8 @@
      "checked": 186,
      "fits": [
       [
-       5,
-       23
+       116,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1743,11 +2766,16 @@
   "facelock": {
    "default": {
     "1.1.0": {
-     "checked": 83,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 1,
+     "checked": 84,
+     "fits": [
+      [
+       85,
+       101
+      ]
+     ],
+     "recommended": "7466517138225021380",
+     "scanned": "7466517138225021380",
+     "unchecked": 0,
      "url": "https://github.com/tjwogud/FaceLock/releases/download/v1.1.0/FaceLock.zip"
     }
    }
@@ -1758,8 +2786,8 @@
      "checked": 29,
      "fits": [
       [
-       0,
-       23
+       10,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1772,15 +2800,15 @@
   "fixbug": {
    "default": {
     "1.6.2": {
-     "checked": 31,
+     "checked": 33,
      "fits": [
       [
-       0,
-       23
+       38,
+       81
       ]
      ],
-     "recommended": "26397875",
-     "scanned": "26397875",
+     "recommended": "2572509112706117211",
+     "scanned": "2572509112706117211",
      "unchecked": 5,
      "url": "https://github.com/tjwogud/FixBug/releases/download/v1.6.2/FixBug.zip"
     }
@@ -1792,8 +2820,8 @@
      "checked": 22,
      "fits": [
       [
-       0,
-       23
+       31,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1809,8 +2837,8 @@
      "checked": 19,
      "fits": [
       [
-       0,
-       1
+       83,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -1826,8 +2854,8 @@
      "checked": 48,
      "fits": [
       [
-       0,
-       10
+       82,
+       122
       ]
      ],
      "recommended": "23935606",
@@ -1843,8 +2871,8 @@
      "checked": 62,
      "fits": [
       [
-       0,
-       23
+       93,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1860,8 +2888,8 @@
      "checked": 55,
      "fits": [
       [
-       0,
-       23
+       82,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1877,8 +2905,8 @@
      "checked": 19,
      "fits": [
       [
-       0,
-       23
+       81,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1894,8 +2922,8 @@
      "checked": 60,
      "fits": [
       [
-       0,
-       1
+       81,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -1909,9 +2937,14 @@
    "default": {
     "1.0.2": {
      "checked": 16,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       54,
+       103
+      ]
+     ],
+     "recommended": "3784956569442558359",
+     "scanned": "3784956569442558359",
      "unchecked": 1,
      "url": "https://github.com/najoan125/HideInitialMenu/releases/download/1.0.2/HideInitialMenu.zip"
     }
@@ -1923,8 +2956,8 @@
      "checked": 97,
      "fits": [
       [
-       0,
-       1
+       82,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -1940,8 +2973,8 @@
      "checked": 22,
      "fits": [
       [
-       0,
-       23
+       82,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1957,8 +2990,8 @@
      "checked": 15,
      "fits": [
       [
-       0,
-       23
+       51,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1974,8 +3007,8 @@
      "checked": 179,
      "fits": [
       [
-       5,
-       23
+       116,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -1987,8 +3020,8 @@
      "checked": 179,
      "fits": [
       [
-       5,
-       23
+       116,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2004,12 +3037,12 @@
      "checked": 1400,
      "fits": [
       [
-       0,
-       0
+       110,
+       111
       ],
       [
-       17,
-       23
+       131,
+       137
       ]
      ],
      "recommended": "27252795",
@@ -2021,12 +3054,12 @@
      "checked": 1426,
      "fits": [
       [
-       0,
-       0
+       110,
+       111
       ],
       [
-       17,
-       23
+       131,
+       137
       ]
      ],
      "recommended": "27252795",
@@ -2042,12 +3075,12 @@
      "checked": 1400,
      "fits": [
       [
-       0,
-       0
+       110,
+       111
       ],
       [
-       17,
-       23
+       131,
+       137
       ]
      ],
      "recommended": "27252795",
@@ -2063,8 +3096,8 @@
      "checked": 272,
      "fits": [
       [
-       0,
-       23
+       81,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2080,8 +3113,8 @@
      "checked": 105,
      "fits": [
       [
-       0,
-       23
+       76,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2093,8 +3126,8 @@
      "checked": 105,
      "fits": [
       [
-       0,
-       23
+       76,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2110,8 +3143,8 @@
      "checked": 15,
      "fits": [
       [
-       0,
-       23
+       7,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2127,8 +3160,8 @@
      "checked": 370,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2144,8 +3177,8 @@
      "checked": 373,
      "fits": [
       [
-       0,
-       23
+       76,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2161,8 +3194,8 @@
      "checked": 108,
      "fits": [
       [
-       0,
-       1
+       82,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -2178,8 +3211,8 @@
      "checked": 26,
      "fits": [
       [
-       0,
-       23
+       7,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2195,8 +3228,8 @@
      "checked": 502,
      "fits": [
       [
-       11,
-       23
+       123,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2210,9 +3243,14 @@
    "default": {
     "1.0.0": {
      "checked": 20,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       54,
+       82
+      ]
+     ],
+     "recommended": "1320975466529794669",
+     "scanned": "1320975466529794669",
      "unchecked": 0,
      "url": "https://github.com/tjwogud/LowFPS/releases/download/v1.0.0/LowFPS.zip"
     }
@@ -2224,8 +3262,8 @@
      "checked": 24,
      "fits": [
       [
-       0,
-       23
+       54,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2238,10 +3276,15 @@
   "mainbpmchanger": {
    "default": {
     "1.0.0": {
-     "checked": 61,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "checked": 67,
+     "fits": [
+      [
+       72,
+       92
+      ]
+     ],
+     "recommended": "3216566233997773956",
+     "scanned": "3216566233997773956",
      "unchecked": 5,
      "url": "https://github.com/tjwogud/MainBpmChanger/releases/download/v1.0.0/MainBpmChanger.zip"
     }
@@ -2253,8 +3296,8 @@
      "checked": 208,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2270,8 +3313,8 @@
      "checked": 74,
      "fits": [
       [
-       0,
-       23
+       82,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2283,8 +3326,8 @@
      "checked": 74,
      "fits": [
       [
-       0,
-       23
+       82,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2301,7 +3344,7 @@
      "fits": [
       [
        0,
-       23
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2317,8 +3360,8 @@
      "checked": 58,
      "fits": [
       [
-       0,
-       1
+       63,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -2332,9 +3375,14 @@
    "default": {
     "1.0.0": {
      "checked": 26,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       58,
+       80
+      ]
+     ],
+     "recommended": "5765851832310032145",
+     "scanned": "5765851832310032145",
      "unchecked": 0,
      "url": "https://github.com/tjwogud/MoreAprilFools/releases/download/v1.0.0/MoreAprilFools.zip"
     }
@@ -2346,8 +3394,8 @@
      "checked": 151,
      "fits": [
       [
-       0,
-       1
+       102,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -2363,8 +3411,8 @@
      "checked": 10,
      "fits": [
       [
-       0,
-       23
+       12,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2380,8 +3428,8 @@
      "checked": 54,
      "fits": [
       [
-       0,
-       23
+       40,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2397,8 +3445,8 @@
      "checked": 86,
      "fits": [
       [
-       0,
-       23
+       51,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2414,8 +3462,8 @@
      "checked": 2,
      "fits": [
       [
-       0,
-       23
+       105,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2431,8 +3479,8 @@
      "checked": 13,
      "fits": [
       [
-       0,
-       1
+       9,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -2448,8 +3496,8 @@
      "checked": 4,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2462,16 +3510,16 @@
   "nosfxsound": {
    "default": {
     "1.0.1": {
-     "checked": 17,
+     "checked": 16,
      "fits": [
       [
-       0,
-       23
+       54,
+       137
       ]
      ],
      "recommended": "26397875",
      "scanned": "26397875",
-     "unchecked": 1,
+     "unchecked": 2,
      "url": "https://github.com/tjwogud/NoSfxSound/releases/download/v1.0.1/NoSfxSound.zip"
     }
    }
@@ -2482,8 +3530,8 @@
      "checked": 54,
      "fits": [
       [
-       0,
-       23
+       70,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2499,8 +3547,8 @@
      "checked": 454,
      "fits": [
       [
-       11,
-       23
+       123,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2516,8 +3564,8 @@
      "checked": 454,
      "fits": [
       [
-       11,
-       23
+       123,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2533,8 +3581,8 @@
      "checked": 1144,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2550,8 +3598,8 @@
      "checked": 180,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2567,8 +3615,8 @@
      "checked": 9,
      "fits": [
       [
-       0,
-       23
+       83,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2584,8 +3632,8 @@
      "checked": 934,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2601,8 +3649,8 @@
      "checked": 118,
      "fits": [
       [
-       0,
-       23
+       76,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2618,8 +3666,8 @@
      "checked": 100,
      "fits": [
       [
-       0,
-       1
+       82,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -2633,9 +3681,14 @@
    "default": {
     "1.1.1": {
      "checked": 21,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       31,
+       81
+      ]
+     ],
+     "recommended": "2572509112706117211",
+     "scanned": "2572509112706117211",
      "unchecked": 0,
      "url": "https://github.com/najoan125/PauseC/releases/download/1.1.1/PauseC.zip"
     }
@@ -2647,8 +3700,8 @@
      "checked": 128,
      "fits": [
       [
-       2,
-       6
+       113,
+       117
       ]
      ],
      "recommended": "23439051",
@@ -2664,8 +3717,8 @@
      "checked": 134,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2678,15 +3731,15 @@
   "progressdisplayer2": {
    "default": {
     "2.0.5": {
-     "checked": 115,
+     "checked": 117,
      "fits": [
       [
-       0,
-       1
+       54,
+       81
       ]
      ],
-     "recommended": "21638462",
-     "scanned": "21638462",
+     "recommended": "2572509112706117211",
+     "scanned": "2572509112706117211",
      "unchecked": 0,
      "url": "https://github.com/NoBrain0917/ProgressDisplayer2/releases/download/v2.0.5/ProgressDisplayer.zip"
     }
@@ -2698,8 +3751,8 @@
      "checked": 124,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2715,8 +3768,8 @@
      "checked": 184,
      "fits": [
       [
-       0,
-       23
+       76,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2732,8 +3785,8 @@
      "checked": 39,
      "fits": [
       [
-       0,
-       23
+       62,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2749,8 +3802,8 @@
      "checked": 14,
      "fits": [
       [
-       0,
-       23
+       31,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2762,8 +3815,8 @@
      "checked": 14,
      "fits": [
       [
-       0,
-       23
+       31,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2779,8 +3832,8 @@
      "checked": 10,
      "fits": [
       [
-       0,
-       23
+       54,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2796,8 +3849,8 @@
      "checked": 6,
      "fits": [
       [
-       0,
-       23
+       31,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2813,8 +3866,8 @@
      "checked": 65,
      "fits": [
       [
-       0,
-       23
+       85,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2830,8 +3883,12 @@
      "checked": 67,
      "fits": [
       [
-       2,
-       10
+       73,
+       90
+      ],
+      [
+       113,
+       122
       ]
      ],
      "recommended": "23935606",
@@ -2847,8 +3904,8 @@
      "checked": 18,
      "fits": [
       [
-       0,
-       23
+       83,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2864,8 +3921,8 @@
      "checked": 72,
      "fits": [
       [
-       0,
-       23
+       76,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2881,8 +3938,8 @@
      "checked": 131,
      "fits": [
       [
-       0,
-       1
+       82,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -2898,8 +3955,8 @@
      "checked": 147,
      "fits": [
       [
-       0,
-       1
+       93,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -2912,10 +3969,15 @@
   "skipintro": {
    "default": {
     "1.1.1": {
-     "checked": 28,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "checked": 30,
+     "fits": [
+      [
+       49,
+       81
+      ]
+     ],
+     "recommended": "2572509112706117211",
+     "scanned": "2572509112706117211",
      "unchecked": 0,
      "url": "https://github.com/najoan125/SkipIntro/releases/download/1.1.1/SkipIntro.zip"
     }
@@ -2928,7 +3990,7 @@
      "fits": [
       [
        0,
-       23
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2941,10 +4003,15 @@
   "song-request-manager": {
    "default": {
     "2.0.0": {
-     "checked": 21,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "checked": 23,
+     "fits": [
+      [
+       76,
+       81
+      ]
+     ],
+     "recommended": "2572509112706117211",
+     "scanned": "2572509112706117211",
      "unchecked": 52,
      "url": "https://api.tuforums.com/cdn/2ac22426-1db5-4c6c-bf4a-9ee7bd327dfd"
     }
@@ -2956,8 +4023,8 @@
      "checked": 33,
      "fits": [
       [
-       0,
-       23
+       82,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2973,8 +4040,8 @@
      "checked": 52,
      "fits": [
       [
-       0,
-       23
+       40,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -2987,28 +4054,28 @@
   "tiletweaks": {
    "default": {
     "2.0.1": {
-     "checked": 83,
+     "checked": 91,
      "fits": [
       [
-       0,
-       23
+       82,
+       92
       ]
      ],
-     "recommended": "26397875",
-     "scanned": "26397875",
+     "recommended": "3216566233997773956",
+     "scanned": "3216566233997773956",
      "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/deed6ce7-db0f-4e64-99f1-07ba203ac7a7"
     },
     "2.0.2": {
-     "checked": 83,
+     "checked": 91,
      "fits": [
       [
-       0,
-       23
+       82,
+       92
       ]
      ],
-     "recommended": "26397875",
-     "scanned": "26397875",
+     "recommended": "3216566233997773956",
+     "scanned": "3216566233997773956",
      "unchecked": 0,
      "url": "https://api.tuforums.com/cdn/deed6ce7-db0f-4e64-99f1-07ba203ac7a7"
     }
@@ -3020,8 +4087,8 @@
      "checked": 39,
      "fits": [
       [
-       0,
-       23
+       83,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -3037,8 +4104,8 @@
      "checked": 1314,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -3050,8 +4117,8 @@
      "checked": 1314,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -3067,8 +4134,8 @@
      "checked": 363,
      "fits": [
       [
-       2,
-       23
+       113,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -3084,8 +4151,8 @@
      "checked": 949,
      "fits": [
       [
-       18,
-       23
+       132,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -3101,8 +4168,8 @@
      "checked": 61,
      "fits": [
       [
-       0,
-       23
+       82,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -3115,19 +4182,29 @@
   "unlimited": {
    "default": {
     "0.1": {
-     "checked": 39,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 3,
+     "checked": 40,
+     "fits": [
+      [
+       51,
+       81
+      ]
+     ],
+     "recommended": "2572509112706117211",
+     "scanned": "2572509112706117211",
+     "unchecked": 2,
      "url": "https://api.tuforums.com/cdn/b3d8c90d-54ed-4a71-94e9-1600a8507109"
     },
     "unspecified": {
-     "checked": 39,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
-     "unchecked": 3,
+     "checked": 40,
+     "fits": [
+      [
+       51,
+       81
+      ]
+     ],
+     "recommended": "2572509112706117211",
+     "scanned": "2572509112706117211",
+     "unchecked": 2,
      "url": "https://api.tuforums.com/cdn/b3d8c90d-54ed-4a71-94e9-1600a8507109"
     }
    }
@@ -3138,8 +4215,8 @@
      "checked": 267,
      "fits": [
       [
-       0,
-       23
+       105,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -3155,8 +4232,8 @@
      "checked": 500,
      "fits": [
       [
-       0,
-       1
+       91,
+       112
       ]
      ],
      "recommended": "21638462",
@@ -3172,8 +4249,8 @@
      "checked": 8,
      "fits": [
       [
-       0,
-       23
+       70,
+       137
       ]
      ],
      "recommended": "26397875",
@@ -3187,9 +4264,14 @@
    "default": {
     "1.0.0": {
      "checked": 322,
-     "fits": [],
-     "recommended": null,
-     "scanned": null,
+     "fits": [
+      [
+       83,
+       103
+      ]
+     ],
+     "recommended": "3784956569442558359",
+     "scanned": "3784956569442558359",
      "unchecked": 1,
      "url": "https://api.tuforums.com/cdn/831bd0e6-018d-4eb7-a5d2-8a6f2690c773"
     }
@@ -3201,8 +4283,8 @@
      "checked": 336,
      "fits": [
       [
-       9,
-       23
+       120,
+       137
       ]
      ],
      "recommended": "26397875",
