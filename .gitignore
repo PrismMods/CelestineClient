@@ -2,3 +2,4 @@
 build/
 # The game index stays off GitHub, encrypted or not (compat/README.md).
 compat/game-api.json.gz*
+__pycache__/
