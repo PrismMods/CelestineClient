@@ -443,9 +443,19 @@ void main() {
       list = File('${UmmLink.dir(game)}/mods-off.json');
     });
 
+    test('helper upgrade preserves switches and replaces the old entry point', () {
+      final old = File('${UmmLink.dir(game)}/CelestineClientLink.dll')..writeAsStringSync('old');
+      final info = File('${UmmLink.dir(game)}/Info.json')..writeAsStringSync('{}');
+      list.writeAsStringSync('["CourseMod"]');
+      UmmLink.ensure(game, LoaderKind.umm);
+      expect(old.existsSync(), isFalse);
+      expect(jsonDecode(info.readAsStringSync())['Id'], 'CelestineHelper');
+      expect(list.readAsStringSync(), '["CourseMod"]');
+    });
+
     test('the link is there under UMM only; Installed never lists it', () async {
-      expect(File('${UmmLink.dir(game)}/CelestineClientLink.dll').readAsBytesSync().take(2), 'MZ'.codeUnits, reason: 'a .NET DLL');
-      expect(jsonDecode(File('${UmmLink.dir(game)}/Info.json').readAsStringSync())['EntryMethod'], 'CelestineClientLink.Main.Load');
+      expect(File('${UmmLink.dir(game)}/CelestineHelper.dll').readAsBytesSync().take(2), 'MZ'.codeUnits, reason: 'a .NET DLL');
+      expect(jsonDecode(File('${UmmLink.dir(game)}/Info.json').readAsStringSync())['EntryMethod'], 'CelestineHelper.Main.Load');
       final rows = (await run('installed', {}, catalog: Catalog([])))[1]['data']['on'] as List;
       expect(rows.map((m) => m['ref']), ['Mods/Course']);
       UmmLink.ensure(game, LoaderKind.celestine);

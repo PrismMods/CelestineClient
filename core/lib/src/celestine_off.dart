@@ -107,12 +107,12 @@ class UmmLink {
   static String dir(String game) => p.join(game, 'Mods', '.celestine-client-link');
 
   static const _info = {
-    'Id': 'CelestineClientLink',
-    'DisplayName': 'Celestine Client Link',
+    'Id': 'CelestineHelper',
+    'DisplayName': 'CelestineHelper',
     'Author': 'Celestine Client',
     'Version': '1.0.0',
-    'AssemblyName': 'CelestineClientLink.dll',
-    'EntryMethod': 'CelestineClientLink.Main.Load',
+    'AssemblyName': 'CelestineHelper.dll',
+    'EntryMethod': 'CelestineHelper.Main.Load',
   };
 
   /// Puts the link in place under Unity Mod Manager, as this version ships
@@ -126,11 +126,18 @@ class UmmLink {
         return;
       }
       final dll = File(p.join(d.path, _info['AssemblyName']!));
-      final bytes = base64Decode(ummLinkDll);
-      if (dll.existsSync() && base64Encode(dll.readAsBytesSync()) == ummLinkDll) return;
+      final info = File(p.join(d.path, 'Info.json'));
+      final manifest = const JsonEncoder.withIndent('  ').convert(_info);
       d.createSync(recursive: true);
-      File(p.join(d.path, 'Info.json')).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(_info));
-      dll.writeAsBytesSync(bytes);
+      if (!dll.existsSync() || base64Encode(dll.readAsBytesSync()) != ummLinkDll) {
+        dll.writeAsBytesSync(base64Decode(ummLinkDll));
+      }
+      if (!info.existsSync() || info.readAsStringSync() != manifest) {
+        info.writeAsStringSync(manifest);
+      }
+      // Keep the existing directory and switch files across the rename.
+      final old = File(p.join(d.path, 'CelestineClientLink.dll'));
+      if (old.existsSync()) old.deleteSync();
     } catch (_) {}
   }
 }

@@ -6,7 +6,7 @@ using Newtonsoft.Json;
 using UnityEngine;
 using UnityModManagerNet;
 
-namespace CelestineClientLink;
+namespace CelestineHelper;
 
 /// <summary>
 /// Celestine Client's link into Unity Mod Manager: what Celestine does for the client, in this mod's folder.
@@ -22,6 +22,7 @@ static class Main
     static DateTime? _offSeen; // mods-off.json's write time when last read or written here
     static string? _off, _switches; // what each file holds
     static float _next;
+    static readonly List<(string Id, bool On, bool Live)> Snapshot = new();
 
     static bool Load(UnityModManager.ModEntry entry)
     {
@@ -32,7 +33,7 @@ static class Main
         _switchesPath = Path.Combine(entry.Path, "switches.json");
         File.Delete(_switchesPath); // left by a run that crashed
         Application.quitting += () => File.Delete(_switchesPath);
-        var host = new GameObject("CelestineClientLink") { hideFlags = HideFlags.HideInHierarchy };
+        var host = new GameObject("CelestineHelper") { hideFlags = HideFlags.HideInHierarchy };
         UnityEngine.Object.DontDestroyOnLoad(host);
         host.AddComponent<Ticker>();
         return true;
@@ -41,12 +42,12 @@ static class Main
     // UMM calls a mod's OnUpdate only while it lists the mod, so this follows the client from its own Update.
     sealed class Ticker : MonoBehaviour
     {
+        void Start() => UnityModManager.modEntries.Remove(_self);
+
         void Update()
         {
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 1;
-            // Not while UMM loads mods: its loop goes through the list. Frames start once every mod has loaded.
-            UnityModManager.modEntries.Remove(_self);
             try { Tick(); }
             catch (Exception e) { _self.Logger.LogException("following Celestine Client; stopped", e); enabled = false; }
         }
@@ -55,11 +56,25 @@ static class Main
     // Once a second, from the first frame after every mod has loaded.
     static void Tick()
     {
-        var mods = UnityModManager.modEntries.Where(m => m != _self).ToList();
+        var entries = UnityModManager.modEntries;
         var t = File.Exists(_offPath) ? File.GetLastWriteTimeUtc(_offPath) : (DateTime?)null;
+        // The common poll does no serialization, sorting or list construction.
+        if (t == _offSeen && _switches != null && File.Exists(_switchesPath) && Snapshot.Count == entries.Count)
+        {
+            int i = 0;
+            for (; i < entries.Count; i++)
+            {
+                var m = entries[i];
+                if (Snapshot[i] != (m.Info.Id, m.Enabled, Live(m))) break;
+            }
+            if (i == entries.Count) return;
+        }
+        var mods = entries.Where(m => m != _self).ToList();
         if (t != null && t != _offSeen && Read() is { } off)
             foreach (var m in mods)
                 if (off.Contains(m.Info.Id) == m.Enabled && Live(m)) Switch(m, !m.Enabled);
+        Snapshot.Clear();
+        foreach (var m in mods) Snapshot.Add((m.Info.Id, m.Enabled, Live(m)));
         _off = Write(_offPath, _off, JsonConvert.SerializeObject(mods.Where(m => !m.Enabled).Select(m => m.Info.Id).OrderBy(i => i, StringComparer.Ordinal), Formatting.Indented));
         _offSeen = File.GetLastWriteTimeUtc(_offPath);
         _switches = Write(_switchesPath, _switches, JsonConvert.SerializeObject(new
