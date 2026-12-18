@@ -54,7 +54,7 @@ cmd_deploy() {
     mkdir -p "$out"
     echo "== building"
     (cd "$root/cli" && dart pub get >/dev/null && dart compile exe -DCMM_LOCAL_COMPAT=true bin/cmm.dart -o "$out/cmm-arm64" >/dev/null)
-    "$root/app/macos/build.sh" --amm-arm64 "$out/cmm-arm64" | tail -1
+    "$root/app/macos/build.sh" --cmm-arm64 "$out/cmm-arm64" | tail -1
     cp "$root/compat/mod-compat.json" "$app/Contents/Resources/mod-compat.json"
     /usr/libexec/PlistBuddy -c 'Add :LSEnvironment dict' -c 'Add :LSEnvironment:CMM_NO_AUTO_UPDATE string 1' \
         "$app/Contents/Info.plist"

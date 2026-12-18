@@ -71,7 +71,7 @@ Checked in December 2026 against each project's code, releases and documentation
 
 https://github.com/PrismMods/CelestineClient/releases/latest
 
-- **macOS:** `Installer-macos.zip` (`Celestine Client.app`)
+- **macOS:** `Installer-macos-apple-silicon.zip` for a Mac with Apple Silicon (M1 or later), `Installer-macos-intel.zip` for one with an Intel processor. **Apple menu > About This Mac** shows which: **Chip** means Apple Silicon, **Processor** means Intel. Each holds `Celestine Client.app`.
 - **Linux (x64):** `Installer-linux.tar.gz`. Extract it to any folder and run `adofai-mod-installer/adofai_mod_installer`. The first launch adds the app to your application menu. GTK 3 and WebKitGTK 4.1 are required (see [Requirements](#requirements)).
 
 ## Command line

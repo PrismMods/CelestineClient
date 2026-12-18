@@ -29,7 +29,7 @@ The scripts auto-detect the game across all Steam libraries (via the registry + 
 
 ```bash
 # macOS: build/Celestine Client.app (universal when both backends are given)
-app/macos/build.sh --amm-arm64 <path> [--amm-x64 <path>]
+app/macos/build.sh [--cmm-arm64 <path>] [--cmm-x64 <path>]
 
 # Linux x64: build/Installer-linux.tar.gz (needs libgtk-3-dev libwebkit2gtk-4.1-dev)
 app/linux/build.sh --amm <path>

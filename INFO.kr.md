@@ -29,7 +29,7 @@ MelonLoader와 UMMBridge 플러그인을 설치합니다 (UMM 모드는 UMMBridg
 
 ```bash
 # macOS: build/Celestine Client.app (두 백엔드를 모두 지정하면 유니버설)
-app/macos/build.sh --amm-arm64 <path> [--amm-x64 <path>]
+app/macos/build.sh [--cmm-arm64 <path>] [--cmm-x64 <path>]
 
 # Linux x64: build/Installer-linux.tar.gz (libgtk-3-dev libwebkit2gtk-4.1-dev 필요)
 app/linux/build.sh --amm <path>

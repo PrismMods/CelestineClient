@@ -22,6 +22,9 @@ final noGui = Platform.isMacOS || Abi.current() == Abi.linuxX64
     ? false
     : 'no GUI build for this machine';
 
+// This Mac's app download (GithubRelease.guiAsset).
+final macZip = GamePaths.isAppleSilicon() ? 'Installer-macos-apple-silicon.zip' : 'Installer-macos-intel.zip';
+
 void main() {
   moveThenUpdate();
   late TestEnv env;
@@ -180,7 +183,7 @@ void main() {
       Process.runSync('ditto', ['-c', '-k', '--keepParent', src, zip]);
       release('v99.0.0', {
         cmmAsset()!: utf8.encode(runs),
-        'Installer-macos.zip': File(zip).readAsBytesSync(),
+        macZip: File(zip).readAsBytesSync(),
       });
 
       expect(await update(env.ctx()), 0);
@@ -279,7 +282,7 @@ void main() {
     plist(mine, id, '1.0.0');
     release('v99.0.0', {
       cmmAsset()!: utf8.encode(runs),
-      'Installer-macos.zip': utf8.encode('not a zip'),
+      macZip: utf8.encode('not a zip'),
     });
     expect(await update(env.ctx()), 1);
     expect(version(mine), '1.0.0');
@@ -293,7 +296,7 @@ void main() {
       final fetched = <String>[];
       release('v99.0.0', {
         cmmAsset()!: utf8.encode(runs),
-        'Installer-macos.zip': [0],
+        macZip: [0],
         'Installer-linux.tar.gz': [0],
       });
       final serve = httpClient;
@@ -376,7 +379,7 @@ void main() {
     plist(src, id, '99.0.0');
     final zip = '${env.tmp.path}/gui.zip';
     Process.runSync('ditto', ['-c', '-k', '--keepParent', src, zip]);
-    release('v99.0.0', {'Installer-macos.zip': File(zip).readAsBytesSync()});
+    release('v99.0.0', {macZip: File(zip).readAsBytesSync()});
     final old = spawn;
     addTearDown(() => spawn = old);
     final started = <List<String>>[];
@@ -417,9 +420,7 @@ void main() {
     Platform.isMacOS ? '$app/Contents/MacOS/$marker' : '$app/data/$marker',
   ).existsSync();
 
-  final guiName = Platform.isMacOS
-      ? 'Installer-macos.zip'
-      : 'Installer-linux.tar.gz';
+  final guiName = Platform.isMacOS ? macZip : 'Installer-linux.tar.gz';
 
   /// This platform's GUI asset: a v99.0.0 GUI holding a `new` marker.
   List<int> guiAsset() {

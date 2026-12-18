@@ -71,7 +71,7 @@ macOS와 Linux에서 게임 v3.x 이상의 기본 로더는 Celestine입니다.
 
 https://github.com/PrismMods/CelestineClient/releases/latest
 
-- **macOS:** `Installer-macos.zip` (`Celestine Client.app`)
+- **macOS:** Apple Silicon(M1 이후) Mac은 `Installer-macos-apple-silicon.zip`, Intel 프로세서 Mac은 `Installer-macos-intel.zip`을 받으세요. **Apple 메뉴 > 이 Mac에 관하여**에 **칩**이 보이면 Apple Silicon, **프로세서**가 보이면 Intel입니다. 둘 다 `Celestine Client.app`이 들어 있습니다.
 - **Linux (x64):** `Installer-linux.tar.gz`. 원하는 폴더에 압축을 풀고 `adofai-mod-installer/adofai_mod_installer`를 실행하세요. 처음 실행하면 앱 메뉴에 추가됩니다. GTK 3과 WebKitGTK 4.1이 필요합니다([요구 사항](#요구-사항) 참고).
 
 ## 커맨드 라인

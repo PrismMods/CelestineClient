@@ -1,21 +1,21 @@
 #!/bin/bash
 # Builds "build/Celestine Client.app".
-#   build.sh --amm-arm64 <cmm binary> [--amm-x64 <cmm binary>]
+#   build.sh [--cmm-arm64 <cmm binary>] [--cmm-x64 <cmm binary>]
 # The backends ship as thin Helpers/cmm-arm64 and Helpers/cmm-x86_64 (never lipo a Dart exe:
-# it breaks the appended snapshot). Without --amm-x64 only the arm64 one ships (local development;
-# CI passes both).
+# it breaks the appended snapshot). The window is built for the same Macs as the backends given:
+# releases build one app for Apple Silicon and one for Intel, as both backends would pass 18 MB.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 arm= x64=
 while [ $# -gt 0 ]; do
   case $1 in
-    --amm-arm64) arm=$2; shift 2 ;;
-    --amm-x64) x64=$2; shift 2 ;;
+    --cmm-arm64) arm=$2; shift 2 ;;
+    --cmm-x64) x64=$2; shift 2 ;;
     *) echo "unknown flag: $1" >&2; exit 2 ;;
   esac
 done
-[ -n "$arm" ] || { echo "usage: build.sh --amm-arm64 <path> [--amm-x64 <path>]" >&2; exit 2; }
+[ -n "$arm$x64" ] || { echo "usage: build.sh [--cmm-arm64 <path>] [--cmm-x64 <path>]" >&2; exit 2; }
 
 version=$(sed -n "s/^const appVersion = '\(.*\)';/\1/p" "$root/core/lib/src/version.dart")
 app="$root/build/Celestine Client.app"
@@ -23,13 +23,15 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 
-for a in arm64 x86_64; do
+# An Intel-only window on Apple Silicon runs under Rosetta and finds its Intel backend.
+archs=(${arm:+arm64} ${x64:+x86_64})
+for a in "${archs[@]}"; do
   swiftc -O -swift-version 5 -target "$a-apple-macos12" -o "$tmp/CelestineClient-$a" "$here/CelestineClient.swift"
 done
-lipo -create "$tmp/CelestineClient-arm64" "$tmp/CelestineClient-x86_64" -output "$app/Contents/MacOS/CelestineClient"
+lipo -create "${archs[@]/#/$tmp/CelestineClient-}" -output "$app/Contents/MacOS/CelestineClient"
 
 # Helpers/, not MacOS/: the backends aren't the app's executable.
-cp "$arm" "$app/Contents/Helpers/cmm-arm64"
+[ -z "$arm" ] || cp "$arm" "$app/Contents/Helpers/cmm-arm64"
 [ -z "$x64" ] || cp "$x64" "$app/Contents/Helpers/cmm-x86_64"
 chmod +x "$app"/Contents/Helpers/cmm-*
 

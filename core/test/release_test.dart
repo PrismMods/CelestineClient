@@ -140,24 +140,35 @@ void main() {
     expect(r.assets, {'A.zip': 'https://d/a.zip'});
   });
 
+  // This Mac's own download: the other kind of Mac's never.
+  final mac = GamePaths.isAppleSilicon() ? 'arm' : 'intel';
+
   test('guiAsset picks this platform\'s GUI download', () {
     const r = GithubRelease('v1', {
       'amm-linux-x64': 'cli',
-      'Gui-macos.zip': 'mac',
+      'Gui-macos-apple-silicon.zip': 'arm',
+      'Gui-macos-intel.zip': 'intel',
       'Gui-linux.tar.gz': 'linux',
     });
     expect(
       r.guiAsset,
-      Platform.isMacOS ? 'mac' : (Abi.current() == Abi.linuxX64 ? 'linux' : null),
+      Platform.isMacOS ? mac : (Abi.current() == Abi.linuxX64 ? 'linux' : null),
     );
+    // A release from before the split has one app for both: never handed to a Mac that may not run it.
+    expect(const GithubRelease('v1', {'Gui-macos.zip': 'both', 'Gui-linux.tar.gz': 'linux'}).guiAsset,
+        Platform.isMacOS ? isNull : (Abi.current() == Abi.linuxX64 ? 'linux' : null));
     expect(const GithubRelease('v1', {'amm-linux-x64': 'cli'}).guiAsset, isNull);
   }, testOn: 'mac-os || linux');
 
   test('guiAsset ignores case in the file name', () {
-    const r = GithubRelease('v1', {'Installer-macOS.zip': 'mac', 'Installer-Linux.tar.gz': 'linux'});
+    const r = GithubRelease('v1', {
+      'Installer-macOS-Apple-Silicon.zip': 'arm',
+      'Installer-macOS-Intel.zip': 'intel',
+      'Installer-Linux.tar.gz': 'linux',
+    });
     expect(
       r.guiAsset,
-      Platform.isMacOS ? 'mac' : (Abi.current() == Abi.linuxX64 ? 'linux' : null),
+      Platform.isMacOS ? mac : (Abi.current() == Abi.linuxX64 ? 'linux' : null),
     );
   }, testOn: 'mac-os || linux');
 

@@ -3,6 +3,7 @@ import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'net.dart';
+import 'platform/game_paths.dart';
 import 'version.dart';
 
 /// The newest GitHub release: its tag and asset download URLs by file name.
@@ -104,11 +105,13 @@ class GithubRelease {
     throw FormatException('Not a GitHub release', uri);
   }
 
-  /// This platform's GUI download (the macOS .zip or the Linux .tar.gz), or
-  /// null when the release has none for this machine.
+  /// This platform's GUI download (the macOS .zip for this kind of Mac, or the
+  /// Linux .tar.gz), or null when the release has none for this machine. A Mac
+  /// is asked what it is, so a copy run under Rosetta still gets the Apple
+  /// Silicon app.
   String? get guiAsset {
     final suffix = switch (Platform.operatingSystem) {
-      'macos' => '-macos.zip',
+      'macos' => GamePaths.isAppleSilicon() ? '-macos-apple-silicon.zip' : '-macos-intel.zip',
       // Only an x64 Linux build ships.
       'linux' => Abi.current() == Abi.linuxX64 ? '-linux.tar.gz' : null,
       _ => '-windows.zip',

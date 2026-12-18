@@ -25,7 +25,7 @@ BRANCH=main
 WORKFLOW=release-gui.yml
 VERSION_FILE=core/lib/src/version.dart
 # What the workflow uploads; the updaters look for these names.
-ASSETS=(Installer-macos.zip Installer-linux.tar.gz cmm-darwin-arm64 cmm-darwin-x64 cmm-linux-x64 amm-darwin-arm64 amm-darwin-x64 amm-linux-x64)
+ASSETS=(Installer-macos-apple-silicon.zip Installer-macos-intel.zip Installer-linux.tar.gz cmm-darwin-arm64 cmm-darwin-x64 cmm-linux-x64 amm-darwin-arm64 amm-darwin-x64 amm-linux-x64)
 
 DRY=false
 WAIT=true
@@ -91,12 +91,13 @@ ${CHANGES:-- (no commits)}
 ### Installation | 설치 방법
 [![Downloads](https://img.shields.io/github/downloads/PrismMods/CelestineClient/total?style=flat-square&logo=github&label=Downloads&color=2ea44f)]()
 
-- macOS: \`Installer-macos.zip\`
+- macOS with Apple Silicon (M1 or later): \`Installer-macos-apple-silicon.zip\`
+- macOS with an Intel processor: \`Installer-macos-intel.zip\`
 - Linux (x64): \`Installer-linux.tar.gz\`
 - Command line: \`curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/install.sh | bash\`, or \`cmm update\`
 
-Unzip Installer-macos.zip, then open the resulting app
-Installer-macos.zip을 압축 해제 후 설치기 앱을 실행해주세요
+Unzip the file for your Mac (Apple menu > About This Mac shows Chip or Processor), then open the resulting app
+내 Mac에 맞는 파일(Apple 메뉴 > 이 Mac에 관하여의 칩 또는 프로세서)의 압축을 해제한 후 앱을 실행해주세요
 
 > [!Important]
 > When opening the .app, open via \`Right Click > Open\`
