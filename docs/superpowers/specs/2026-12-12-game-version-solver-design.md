@@ -12,8 +12,8 @@ wait for the mod.
 The owner's idea: scrape the list of the game's methods (and other members) for every game version, then compare each
 mod against those lists. The newest game version where everything the mod uses exists is the recommended one.
 
-This also builds the update dots planned in `Celestine/docs/superpowers/specs/2026-12-11-update-dot-final-link.md`,
-because they ride on the same link from FINAL to Celestine.
+This also builds the update dots planned in `Celestine/docs/superpowers/specs/2026-12-11-update-dot-client-link.md`,
+because they ride on the same link from Celestine Client to Celestine.
 
 ## Goals
 
@@ -22,7 +22,7 @@ because they ride on the same link from FINAL to Celestine.
   version ships.
 - **A compatibility check per mod release.** It lists the game members the mod uses and reports the game versions where
   all of them exist, plus a recommended version.
-- **FINAL shows it.** "Recommended game: X" on each mod in mods.json, and a warning when the installed game is outside
+- **Celestine Client shows it.** "Recommended game: X" on each mod in mods.json, and a warning when the installed game is outside
   the mod's range.
 - **Celestine shows it.** Celestine's game-version problem row names the recommended version. Mods with an update get
   the blue dot. Celestine stays offline.
@@ -47,16 +47,16 @@ because they ride on the same link from FINAL to Celestine.
 
 1. **Download past versions once, then keep up (chosen by the owner).** A tool on the owner's Mac uses DepotDownloader,
    with the owner's Steam login typed by the owner, to fetch only the game's code files for each manifest of the game's
-   depot (listed on SteamDB). From those it builds the index, which is committed to the FINAL repo. New game versions
+   depot (listed on SteamDB). From those it builds the index, which is committed to the Celestine Client repo. New game versions
    are added by running it again. This gives full history and small downloads. It needs the owner's login, and it
    depends on Steam still serving old manifests, which is unverified (see Risks).
-2. **Record from now on.** FINAL snapshots the installed game's members whenever its version changes. This needs no
+2. **Record from now on.** Celestine Client snapshots the installed game's members whenever its version changes. This needs no
    login, but there is no history, so it can't help Course Mod-style mods made for earlier versions.
 3. **Infer from dates.** Compare mod release dates against game update dates. Dropped as unreliable.
 
 ## How it works
 
-### 1. Game API index (FINAL repo, owner-run tool)
+### 1. Game API index (Celestine Client repo, owner-run tool)
 
 - Input: one directory per game version, holding the game's managed DLLs. Each version is labelled with its game version
   string (what `Application.version` reports) and its Steam branch (public, beta, alpha).
@@ -67,7 +67,7 @@ because they ride on the same link from FINAL to Celestine.
   mods break on Unity API differences too.
 - What counts as a member: types, methods (with parameter types, so overloads differ), fields, properties (via their
   accessors) and events, public or not. Mods patch and reflect into private members.
-- Output: `game-api.json.gz` in the FINAL repo, with:
+- Output: `game-api.json.gz` in the Celestine Client repo, with:
   - the ordered list of indexed versions (label, branch, depot manifest id, date);
   - for each member signature, the version ranges it exists in.
 
@@ -75,7 +75,7 @@ because they ride on the same link from FINAL to Celestine.
 - Mapping a depot manifest to a game version string: the builder works out how (for example the version in
   `globalgamemanagers`, or SteamDB patch notes), and the tool records it.
 
-### 2. Mod check (FINAL CI, in the job that bumps mods.json)
+### 2. Mod check (Celestine Client CI, in the job that bumps mods.json)
 
 - When the daily bump adds or changes a mod release, CI downloads the release asset (it already resolves the URL) and
   scans every DLL in it.
@@ -108,12 +108,12 @@ records each branch's current build (the tool refreshes it when run, and CI keep
 - No current build of any branch fits: "Made for 3.3.2 r140. Wait for a mod update." Never a switch the player can't
   make.
 
-### 4. FINAL app
+### 4. Celestine Client app
 
 - The mod card or details shows the mod's recommended build, for example "Recommended game: 3.3.2 r140 (public)".
 - When the installed build isn't in the range, the card warns with the pointer from section 3, for example "Doesn't
   fit your game (3.4.0 r150, alpha). Switch the game to the public branch."
-- After each catalog check, FINAL writes `<game>/celestine/updates.json` (the file from the update-dot plan, extended):
+- After each catalog check, Celestine Client writes `<game>/celestine/updates.json` (the file from the update-dot plan, extended):
 
   ```json
   { "checked": "2026-12-12T21:00:00Z",
@@ -128,14 +128,14 @@ records each branch's current build (the tool refreshes it when run, and CI keep
 
 - `UpdateFile.Read(path)` tolerates a missing or bad file. It is read when the menu first opens and again on mod
   reload, never per frame.
-- Blue dot when `update` is set. Hover text: "Update 3.1.0 available in FINAL". Red and yellow still win over blue.
+- Blue dot when `update` is set. Hover text: "Update 3.1.0 available in Celestine Client". Red and yellow still win over blue.
 - The game-version problem row and its hint use `game` when present: "Made for game 3.3.2 r140" with the hint "Switch
   the game to the public branch" (when `switch`) or "Wait for a mod update". EN/KO/ZH like the rest of the menu.
 - Celestine never writes the file.
 
 ## Constraints
 
-- FINAL's catalog job is Python on ubuntu-latest. The scanner needs a .NET metadata reader (Mono.Cecil or
+- Celestine Client's catalog job is Python on ubuntu-latest. The scanner needs a .NET metadata reader (Mono.Cecil or
   System.Reflection.Metadata), so CI installs .NET or uses the preinstalled one. Builder's call.
 - The index tool runs on macOS (owner's Mac). DepotDownloader is a separate download the owner installs. The tool
   never stores the Steam login.
@@ -154,7 +154,7 @@ records each branch's current build (the tool refreshes it when run, and CI keep
 ## Left to the builder
 
 The index file layout, member-signature format, manifest-to-version mapping, scanner library, where the scanner code
-lives (FINAL repo vs a shared tool in Celestine's `tools/`), and the exact UI copy within the lines above.
+lives (Celestine Client repo vs a shared tool in Celestine's `tools/`), and the exact UI copy within the lines above.
 
 ## Calls made after the builder check (Claude's, for the owner to check)
 
@@ -163,10 +163,10 @@ lives (FINAL repo vs a shared tool in Celestine's `tools/`), and the exact UI co
   number (`Releases.releaseNumber`, as Celestine's menu shows it) and the branch. Results name a build, for example
   "3.4.0 r150 (alpha)".
 - **The installed build and branch come from Steam's `appmanifest_977950.acf`** (build id, and the beta key under
-  UserConfig). It is read the same way on macOS, Windows and Linux, so FINAL's macOS-only `detectGameVersion` isn't
+  UserConfig). It is read the same way on macOS, Windows and Linux, so Celestine Client's macOS-only `detectGameVersion` isn't
   needed for this.
 - **Results are kept per mod release, not only the current one.** CI writes them to a side file next to mods.json
   (`mod-compat.json`, keyed by mod id, build variant and mod version). It scans on each bump, plus a one-time backfill of
-  the releases already in mods.json, including untracked entries. FINAL and `updates.json` use a result only when the
+  the releases already in mods.json, including untracked entries. Celestine Client and `updates.json` use a result only when the
   installed mod version matches a scanned one; otherwise they say nothing, and Celestine's own "made for a different
   game version" check still applies.

@@ -21,15 +21,15 @@ One mod loader for ADOFAI that:
 
 ## Goals
 
-- Every mod in FINAL's catalog (mods.json, modlist.org, installable TUF entries) that loads under UMM or ML today loads under the loader, on every OS that mod supports today. Where the platform allows it, it also loads on OSes it doesn't support today.
+- Every mod in Celestine Client's catalog (mods.json, modlist.org, installable TUF entries) that loads under UMM or ML today loads under the loader, on every OS that mod supports today. Where the platform allows it, it also loads on OSes it doesn't support today.
 - One patching runtime for every mod. No "two detours on one prologue" cases between mods.
 - No per-frame cost from the loader itself. Mods' own callbacks are the only per-frame work.
 - Startup no slower than ML + UMMBridge today, measured on the same machine with the same mods.
-- FINAL installs, removes and reports on the loader the way it handles ML and UMM today.
+- Celestine Client installs, removes and reports on the loader the way it handles ML and UMM today.
 
 ## Non-goals
 
-- What JALib does: auto-update, translations, networking, feature toggles. FINAL already handles updates.
+- What JALib does: auto-update, translations, networking, feature toggles. Celestine Client already handles updates.
 - IL2CPP games, or games other than ADOFAI.
 - A mod store or downloader inside the game.
 - Running ML or UMM themselves underneath.
@@ -76,7 +76,7 @@ One mod loader for ADOFAI that:
 ### 1. Injection and bootstrap
 - Doorstop starts the loader's entry assembly before the game's code runs:
   - Windows: Doorstop's `winhttp.dll` proxy, no launch option.
-  - macOS and Linux: Doorstop's run script (`DYLD_INSERT_LIBRARIES` / `LD_PRELOAD`), set as the Steam launch option the way FINAL sets ML's today.
+  - macOS and Linux: Doorstop's run script (`DYLD_INSERT_LIBRARIES` / `LD_PRELOAD`), set as the Steam launch option the way Celestine Client sets ML's today.
 - Everything lives in one folder in the game root, `<name>/`:
   - core DLLs
   - `Cache/`
@@ -106,7 +106,7 @@ One `Mods/` folder in the game root. The shape of an entry decides its kind:
 | Folder with `Info.json` | UMM |
 | `.dll` at `Mods/` top level with a `MelonInfo` attribute | ML |
 
-`UserLibs/` holds shared libraries (ML's convention). Turning a mod off for good is FINAL's job, as today: it's moved out to FINAL's archive, so the loader keeps no "disabled" flag. When FINAL switches someone from UMM, mods UMM had disabled go straight to that archive. *(Builder-check call.)*
+`UserLibs/` holds shared libraries (ML's convention). Turning a mod off for good is Celestine Client's job, as today: it's moved out to Celestine Client's archive, so the loader keeps no "disabled" flag. When Celestine Client switches someone from UMM, mods UMM had disabled go straight to that archive. *(Builder-check call.)*
 
 ### 4. Load order and the load report
 - Dependencies and load-after come from each manifest kind:
@@ -117,7 +117,7 @@ One `Mods/` folder in the game root. The shape of an entry decides its kind:
 - A missing dependency, a cycle or an exception in a mod's load means:
   - that mod (and the mods that need it) don't load;
   - every other mod still loads.
-- After loading, the loader writes `load-report.json`: each mod's id, kind, version, state, and error (if any). FINAL's failed-mods alert reads this file instead of parsing ML's log.
+- After loading, the loader writes `load-report.json`: each mod's id, kind, version, state, and error (if any). Celestine Client's failed-mods alert reads this file instead of parsing ML's log.
 
 ### 5. Native mod API
 - **Manifest `mod.json`:**
@@ -150,16 +150,16 @@ One `Mods/` folder in the game root. The shape of an entry decides its kind:
   - It saves `Settings/<id>.json` on change and calls the mod's change callback.
   - Each mod also gets one **custom section**, an IMGUI callback for anything the attributes can't express.
 - **Menu:** one in-game menu lists every mod (native, UMM and ML) with its settings.
-- **In-game on/off** is for this session only and appears only for mods that can switch live: native mods with `OnEnable`/`OnDisable`, UMM mods with `OnToggle`. It resets on the next launch; turning a mod off for good happens in FINAL. ML mods and UMM mods without `OnToggle` show no switch. *(Builder-check call.)*
+- **In-game on/off** is for this session only and appears only for mods that can switch live: native mods with `OnEnable`/`OnDisable`, UMM mods with `OnToggle`. It resets on the next launch; turning a mod off for good happens in Celestine Client. ML mods and UMM mods without `OnToggle` show no switch. *(Builder-check call.)*
   - Hotkey: Ctrl+F10 by default (same as UMM), configurable.
-  - Look: flat and dark, matching FINAL. No rounded corners, shadows or animation.
+  - Look: flat and dark, matching Celestine Client. No rounded corners, shadows or animation.
 - **UMM mods:**
   - Their `OnGUI`/`OnSaveGUI` render in their custom section.
   - Their `ModSettings` keep saving where UMM saves them, so existing settings carry over.
 - **ML mods:**
   - Their `MelonPreferences` entries become generated controls.
   - Values are stored where ML stores them today, so existing settings carry over.
-- **Outside the game:** settings are plain JSON, so FINAL can later show and edit them outside the game (not in scope now).
+- **Outside the game:** settings are plain JSON, so Celestine Client can later show and edit them outside the game (not in scope now).
 
 ### 7. UMM compatibility layer
 - A `UnityModManager.dll` facade (namespace `UnityModManagerNet`) reimplements the public API that UMM mods actually call:
@@ -184,12 +184,12 @@ One `Mods/` folder in the game root. The shape of an entry decides its kind:
   - `MelonUtils` paths
 - ML mods get HarmonyX, which is what they were built against.
 
-### 9. FINAL integration
+### 9. Celestine Client integration
 - A third loader kind next to ML and UMM:
   - install and uninstall
   - set the launch option
   - switch from ML or UMM, which moves `UMMMods/` and ML's `Mods/` into the one `Mods/` layout
-- FINAL reads `load-report.json` for the failed-mods alert.
+- Celestine Client reads `load-report.json` for the failed-mods alert.
 - `neededLoader` treats this loader as satisfying both "needs UMM" and "needs MelonLoader".
 
 ## Phases (each gets its own plan)
@@ -208,7 +208,7 @@ One `Mods/` folder in the game root. The shape of an entry decides its kind:
      Both exist under ML + UMMBridge today, so nothing regresses. Closing them later means routing HarmonyX patches into 0Harmony_UMM's table when it owns a method; that's possible because no ML sits underneath. It's a later phase, not phase 2.
    - JALib mods in the catalog today: JipperResourcePack, PACL2, BetterCalibration.
 3. **ML layer:** the `MelonLoader.dll` facade. Exit when every ML catalog mod loads.
-4. **FINAL integration.**
+4. **Celestine Client integration.**
 
 ## Testing
 

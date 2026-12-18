@@ -16,7 +16,7 @@
 - Unity Doorstop 4.6.0
 - NUnitLite test exe
 
-**Spec:** `docs/superpowers/specs/2026-12-10-custom-loader-design.md` in the FINAL repo (final-app branch).
+**Spec:** `docs/superpowers/specs/2026-12-10-custom-loader-design.md` in the Celestine Client repo.
 
 ## Global Constraints
 
@@ -44,7 +44,7 @@
 2. **A mod that throws in its constructor or `OnLoad`.** Expect that mod to be `failed`, with the exception's message in the report, and every other mod to still load. Tested in Task 5.
 3. **A corrupt or half-written settings file.** Expect defaults, a warning in the log, and the bad file kept as `<id>.json.bad`. Never a crash. Tested in Task 6.
 4. **Two mods with the same id.** Expect neither to load, both reported `failed` with "duplicate id", and everything else to still load. Tested in Task 3.
-5. **The game crashes while the report is being written.** Expect FINAL never to read half a file: the report is written atomically, and the previous report survives. Tested in Task 4.
+5. **The game crashes while the report is being written.** Expect Celestine Client never to read half a file: the report is written atomically, and the previous report survives. Tested in Task 4.
 
 ---
 

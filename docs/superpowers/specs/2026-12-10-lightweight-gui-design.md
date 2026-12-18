@@ -1,4 +1,4 @@
-# FINAL: lightweight GUI
+# Celestine Client: lightweight GUI
 
 Date: 2026-12-10 · Status: draft, waiting for approval
 
@@ -20,7 +20,7 @@ them and ships fixes.
   Never more than 18MB, against 42MB today.
 - The approved look: late-2010s flat, mockup C in dark mode (details below).
 - A Report button that sends logs and setup details to a private Discord channel.
-- Rename the app to **FINAL** ("FINAL Is Not A mod Loader"), the owner's
+- Rename the app to **Celestine Client** ("Celestine Client Is Not A mod Loader"), the owner's
   choice. "ADOFAI Mod Manager" was dropped because KGH1113's competing app
   already uses it.
 - Remove the legacy Swift app.
@@ -127,7 +127,7 @@ Mockup: `.superpowers/brainstorm/59491-1796863352/content/visual-style-v3.html`
 
 - **Type:** the system UI font (`-apple-system` on macOS, `system-ui` on
   Linux). Body 12px.
-  - The title reads "FINAL" at 20px, weight 300, followed by "for ADOFAI" in
+  - The title reads "Celestine Client" at 20px, weight 300, followed by "for ADOFAI" in
     dim text (my call; the mockups showed the old name).
   - Tab rail: 13px, sentence case, weight 400. The active tab is weight 500
     with a 2px accent underline.
@@ -317,7 +317,7 @@ hasn't reviewed.
   - Minimum 800×600, as today.
   - The app quits when its window closes.
   - On Linux, the `.desktop` entry is rewritten on every launch (today
-    `writeDesktopEntry`), now with `Name=FINAL` and
+    `writeDesktopEntry`), now with `Name=Celestine Client` and
     `Comment=ADOFAI mod manager`.
 - **Known gap, not in scope:** on Linux the game version is never detected, so
   Browse isn't filtered by game build (`detectGameVersion` is macOS-only;
@@ -368,8 +368,8 @@ hasn't reviewed.
 
 ## Rename
 
-- The **display name** becomes FINAL everywhere a person sees it. The
-  `.app` in the zip is `FINAL.app`, and README/INFO explain the name once.
+- The **display name** becomes Celestine Client everywhere a person sees it. The
+  `.app` in the zip is `Celestine Client.app`, and README/INFO explain the name once.
   This covers:
   - window title
   - `CFBundleName`
@@ -385,19 +385,19 @@ hasn't reviewed.
 
   Renaming them is possible later behind a transition release; nothing gains
   from it now.
-- **The command is `final`** (owner's request, 2026-12-10). It replaces `amm`.
-  - `final`: the CLI. Every usage line, message, script and doc says
-    `final`.
-  - `finaltui`: the terminal UI, a symlink to `final`. It was `ammtui`.
-  - `finalgui`: opens the FINAL app, also a symlink to `final`. On macOS it
+- **The command is `cmm`** (owner's request, 2026-12-10). It replaces `amm`.
+  - `cmm`: the CLI. Every usage line, message, script and doc says
+    `cmm`.
+  - `cmmtui`: the terminal UI, a symlink to `cmm`. It was `ammtui`.
+  - `cmmgui`: opens the Celestine Client app, also a symlink to `cmm`. On macOS it
     runs `open -b com.sbrothers.adofaiModInstaller`. On Linux it runs the
     launcher found through the menu entry's `Path=`. If the app isn't
     installed, it prints where to download it.
   - **Old installs move over once.** When the binary runs as a file named
     `amm`, it:
-    - renames itself to `final`
-    - replaces `ammtui` with `finaltui` and `finalgui`
-    - prints one line saying `amm` is now `final`
+    - renames itself to `cmm`
+    - replaces `ammtui` with `cmmtui` and `cmmgui`
+    - prints one line saying `amm` is now `cmm`
 
     No `amm` alias is kept. 2.1.x copies update themselves by writing the
     new binary over `amm`, so the next run completes the move.
@@ -408,18 +408,18 @@ hasn't reviewed.
     - the settings folder `~/.config/amm`
     - the `.amm/` state folder in the game
     - the package name `amm_core`
-  - `FINAL_NO_AUTO_UPDATE=1` turns off auto-update. The old
+  - `CMM_NO_AUTO_UPDATE=1` turns off auto-update. The old
     `AMM_NO_AUTO_UPDATE` still works.
-  - **The bundled backend is `final` too.** On macOS it lives at
-    `FINAL.app/Contents/Helpers/final-arm64` and `final-x86_64` (two thin
+  - **The bundled backend is `cmm` too.** On macOS it lives at
+    `Celestine Client.app/Contents/Helpers/cmm-arm64` and `cmm-x86_64` (two thin
     binaries; `lipo` breaks a Dart exe's appended snapshot), not in
-    `Contents/MacOS`: APFS is case-insensitive by default, so `final` would
-    collide with the shell binary `Contents/MacOS/FINAL`. The shell picks
+    `Contents/MacOS`: APFS is case-insensitive by default, so `cmm` would
+    collide with the shell binary `Contents/MacOS/Celestine Client`. The shell picks
     one per slice at compile time.
 
 ## Repository rename (done 2026-12-10)
 
-- The GitHub repo is now **`sbrothers7/FINAL`** (it was `sbrothers7/UMMInstall`),
+- The GitHub repo is now **`PrismMods/CelestineClient`** (it was `sbrothers7/UMMInstall`),
   renamed at the owner's request. The local `origin` points at the new URL.
 - Old URLs still work. Checked after the rename:
   - `raw.githubusercontent.com/sbrothers7/UMMInstall/...` returns 200.
@@ -430,7 +430,7 @@ hasn't reviewed.
   So 2.1.x installs keep downloading scripts, `mods.json` and updates.
 - **Never create a new repo named `UMMInstall`** on this account: that breaks
   every redirect.
-- The build switches hard-coded `sbrothers7/UMMInstall` to `sbrothers7/FINAL`
+- The build switches hard-coded `sbrothers7/UMMInstall` to `PrismMods/CelestineClient`
   in:
   - `core/lib/src/install/install_scripts.dart`, `mod_registry.dart`,
     `release.dart`, and their tests
@@ -439,11 +439,11 @@ hasn't reviewed.
   - `README.md`, `README.kr.md`
 
   Leave the old docs under `docs/superpowers/` alone. The README title becomes
-  FINAL.
+  Celestine Client.
 
 ## Branches and history (done 2026-12-10)
 
-- **v3** is GitHub's default branch, created from v2. FINAL is version 3.0.0,
+- **v3** is GitHub's default branch, created from v2. Celestine Client is version 3.0.0,
   developed toward v3, with releases tagged `v3.*`.
 - **v2 and main stay**, because installed copies read from them by name:
   - 2.1.x reads install scripts and `mods.json` from `/v2/`.
@@ -457,7 +457,7 @@ hasn't reviewed.
   trailer, then force-pushed, at the owner's request.
   - 53 commits changed. Files, authors and dates are unchanged.
   - A backup bundle of the old history is at
-    `~/Coding/FINAL-v2-before-rewrite.bundle`.
+    `~/Coding/Celestine Client-v2-before-rewrite.bundle`.
   - Tags still point at the old commits; they were not rewritten.
   - No future commit carries Claude attribution.
 

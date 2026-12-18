@@ -5,15 +5,15 @@
 **Goal:** For each catalog mod, work out which game builds it fits. Tell the player when theirs doesn't fit and what to do (switch branch, or wait). Show update dots in Celestine.
 
 **Architecture:**
-- An owner-run .NET tool indexes every game member per Steam build into `game-api.json.gz` (FINAL repo).
-- FINAL's catalog CI scans each mod release against that index and writes `mod-compat.json`.
-- The FINAL app reads `mod-compat.json` and the installed build from Steam's appmanifest, shows the advice, and writes `<game>/celestine/updates.json`.
+- An owner-run .NET tool indexes every game member per Steam build into `game-api.json.gz` (Celestine Client repo).
+- Celestine Client's catalog CI scans each mod release against that index and writes `mod-compat.json`.
+- The Celestine Client app reads `mod-compat.json` and the installed build from Steam's appmanifest, shows the advice, and writes `<game>/celestine/updates.json`.
 - Celestine reads that file offline for blue dots and a game-version hint.
 
 **Tech Stack:**
 - C# net8.0 console with Mono.Cecil 0.11.4 (index + scan).
 - Python 3 (`update_mods.py`, CI on ubuntu-latest).
-- Dart (FINAL core/cli backend, `dart test`) and JS (`app/web`).
+- Dart (Celestine Client core/cli backend, `dart test`) and JS (`app/web`).
 - C# netstandard (Celestine.Core, NUnit via `./build.sh`).
 
 **Spec:** `/Users/preluminance/Coding/UMMInstall/docs/superpowers/specs/2026-12-12-game-version-solver-design.md`
@@ -22,8 +22,8 @@
 
 | Tasks | Repo / branch | Worktree |
 |---|---|---|
-| 1–5 (tool, index, CI) | FINAL, new branch `game-compat` from `v2` | `/Users/preluminance/Coding/UMMInstall/.claude/worktrees/game-compat` |
-| 6–7 (app) | FINAL, branch `final-app` | `/Users/preluminance/Coding/UMMInstall/.claude/worktrees/final-app` |
+| 1–5 (tool, index, CI) | Celestine Client, new branch `game-compat` from `v2` | `/Users/preluminance/Coding/UMMInstall/.claude/worktrees/game-compat` |
+| 6–7 (app) | Celestine Client, branch `main` | `/Users/preluminance/Coding/UMMInstall/.claude/worktrees/main` |
 | 8 (Celestine) | Celestine, new branch `update-dots` from `main` | Celestine checkout |
 
 Task 6 consumes the `mod-compat.json` format from Task 3 and needs only its fixture, not the merged branch. Task 8 consumes only the `updates.json` format pinned below.
@@ -56,7 +56,7 @@ Task 6 consumes the `mod-compat.json` format from Task 3 and needs only its fixt
 - field `F:{DeclaringType.FullName}::{Name}`
 - Properties and events appear through their accessor methods. Nested types keep Cecil's `/`.
 
-**`game-api.json.gz`** (gzip JSON, FINAL repo root `compat/`):
+**`game-api.json.gz`** (gzip JSON, Celestine Client repo root `compat/`):
 
 ```json
 { "builds": [ { "id": "16010530", "manifest": "123…", "version": "3.4.0", "release": 150, "branch": "alpha", "date": "2026-11-30" } ],
@@ -68,7 +68,7 @@ Task 6 consumes the `mod-compat.json` format from Task 3 and needs only its fixt
 - Ranges are inclusive index pairs into `builds`.
 - `branches` maps each branch to its current build id.
 
-**`mod-compat.json`** (FINAL repo `compat/`, small, fetched by the app):
+**`mod-compat.json`** (Celestine Client repo `compat/`, small, fetched by the app):
 
 ```json
 { "builds": [ …same entries as game-api.json.gz… ], "branches": { … },
@@ -80,7 +80,7 @@ Task 6 consumes the `mod-compat.json` format from Task 3 and needs only its fixt
 - `recommended` is null when nothing fits.
 - `missing` lists the members absent from the newest build, only when nothing fits; at most 20.
 
-**`<game>/celestine/updates.json`** (written by FINAL, read by Celestine):
+**`<game>/celestine/updates.json`** (written by Celestine Client, read by Celestine):
 
 ```json
 { "checked": "2026-12-12T21:00:00Z",
@@ -92,7 +92,7 @@ Task 6 consumes the `mod-compat.json` format from Task 3 and needs only its fixt
 - `update` is present only when a newer release fits this game and loader.
 - `game` is present only when the installed build is outside the mod's fit.
 - `switch` is true when `branch`'s current build fits.
-- FINAL deletes the file when it would be empty.
+- Celestine Client deletes the file when it would be empty.
 
 ## Review Focus
 
@@ -257,9 +257,9 @@ Fixtures: V1 has `scrMarginTracker.AddHit(float)`, `AddHit(float,bool)` and `scr
 - [ ] **Step 5: Backfill locally:** `python3 .github/scripts/update_mods.py backfill mods.json compat/game-api.json.gz compat/mod-compat.json`. Expected: every mods.json entry and variant with a version has a result. Spot-check that AdofaiTweaks gets a non-null `recommended`.
 - [ ] **Step 6: Commit** the script, workflow and `compat/mod-compat.json`: "mods.json CI: scan each release for the game builds it fits".
 
-### Task 6: FINAL core — installed build, advice, `updates.json`
+### Task 6: Celestine Client core — installed build, advice, `updates.json`
 
-**Files (on `final-app`):**
+**Files:**
 - Create: `core/lib/src/compat.dart`, `core/lib/src/platform/app_manifest.dart`, `core/lib/src/updates_file.dart`
 - Modify: `core/lib/src/mod_registry.dart` (fetch `compat/mod-compat.json` next to mods.json, same base URL and cache rules); `cli/lib/src/backend/queries.dart` (the `catalog` and Installed queries carry each mod's advice; write `updates.json` after the Installed query computes upgrades)
 - Test: `core/test/compat_test.dart`, `core/test/app_manifest_test.dart`, `core/test/updates_file_test.dart`; copy `compat/fixtures/mod-compat.sample.json` from `game-compat` into `core/test/fixtures/`
@@ -289,11 +289,11 @@ Fixtures: V1 has `scrMarginTracker.AddHit(float)`, `AddHit(float,bool)` and `scr
 - [ ] **Step 2: Run** `cd core && dart test`. Expected: the new tests FAIL.
 - [ ] **Step 3: Implement** the three files and wire `mod_registry.dart` and `queries.dart`. A missing or unreachable `mod-compat.json` means `NoAdvice` everywhere, never an error.
 - [ ] **Step 4: Run** `cd core && dart test` and `cd cli && dart test`. Expected: all pass.
-- [ ] **Step 5: Commit** "FINAL: game-build advice per mod from mod-compat.json; write celestine/updates.json".
+- [ ] **Step 5: Commit** "Celestine Client: game-build advice per mod from mod-compat.json; write celestine/updates.json".
 
-### Task 7: FINAL app — show the advice
+### Task 7: Celestine Client app — show the advice
 
-**Files (on `final-app`):**
+**Files:**
 - Modify: `app/web/app.js` (mod card/details and Installed row), `app/web/strings.js` (en and ko), `app/web/mock.js` (mock data for each advice kind)
 - Test: the existing Dart test that reads `strings.js` keys, plus a backend protocol test in `cli/test` that asserts the `catalog` query carries `advice: {kind, branch?, build?}`
 
@@ -322,7 +322,7 @@ Copy, with `{build}` from `buildLabel`:
   - `none` shows nothing.
   - Use the existing card warning style.
 - [ ] **Step 4: Run** `cd cli && dart test`, then open the app with `app/macos/dev.sh` using mock data, and look at all three kinds. Expected: tests pass, and the copy matches the above.
-- [ ] **Step 5: Commit** "FINAL app: recommended game build and switch/wait advice on mod cards".
+- [ ] **Step 5: Commit** "Celestine Client app: recommended game build and switch/wait advice on mod cards".
 
 ### Task 8: Celestine — update dots and the game-version hint
 
@@ -348,7 +348,7 @@ Copy (`MenuText.T` keys, EN as key):
 
 | EN | KO | ZH |
 |---|---|---|
-| "Update {0} available in FINAL" | "FINAL에서 {0} 업데이트 가능" | "可在 FINAL 中更新到 {0}" |
+| "Update {0} available in Celestine Client" | "Celestine Client에서 {0} 업데이트 가능" | "可在 Celestine Client 中更新到 {0}" |
 | "Made for game {0}" | "게임 {0}용으로 만들어졌습니다" | "为游戏 {0} 制作" |
 | "Switch the game to the {0} branch" | "게임을 {0} 브랜치로 바꾸세요" | "请将游戏切换到 {0} 分支" |
 | "Wait for a mod update" | "모드 업데이트를 기다리세요" | "请等待模组更新" |
@@ -364,21 +364,21 @@ Copy (`MenuText.T` keys, EN as key):
 - [ ] **Step 2: Run** `/Users/preluminance/Coding/PrismMods/.claude/skills/quiet-build/quiet.sh ./build.sh`. Expected: the new tests fail (newest `$TMPDIR/quiet.*` shows them).
 - [ ] **Step 3: Implement.**
   - Read the file only when the menu first opens and on reload, never per frame.
-  - A row's dot is blue when its hint has `Update` different from `row.Version`. Hover text: "Update {0} available in FINAL".
+  - A row's dot is blue when its hint has `Update` different from `row.Version`. Hover text: "Update {0} available in Celestine Client".
   - The GameVersion problem line shows "Made for game {Game}" and the switch or wait advice when a hint has `Game`.
 - [ ] **Step 4: Run** the build again. Expected: all tests pass, 0 compiler warnings.
-- [ ] **Step 5: Commit** "Menu: update dots and game-build advice from FINAL's updates.json".
+- [ ] **Step 5: Commit** "Menu: update dots and game-build advice from Celestine Client's updates.json".
 
 ### Task 9: End to end (owner checks in game)
 
 - [ ] **Step 1:**
-  - Build FINAL from `final-app`.
+  - Build Celestine Client from `main`.
   - Run it against the installed game, so it writes `celestine/updates.json`.
   - Deploy Celestine `update-dots` with `tools/ingame.sh quit; tools/ingame.sh deploy; tools/ingame.sh launch arm64`.
 - [ ] **Step 2: Read `celestine/updates.json` and `latest.log` yourself.** Expected: the file matches the pinned shape, and there are no new warnings.
 - [ ] **Step 3: Ask the owner to check:**
   - blue dots on mods with updates, and their hover text;
   - a game-version row naming a build and saying switch or wait;
-  - FINAL's cards showing the same advice.
+  - Celestine Client's cards showing the same advice.
   
   Don't drive the game.
