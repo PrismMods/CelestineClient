@@ -6,7 +6,7 @@ import { handle, releases } from './worker.js';
 const ok = { limit: async () => ({ success: true }) };
 const env = (o = {}) => ({ LIMITER: ok, DISCORD_WEBHOOKS: 'https://discord.test/hook', ...o });
 const goodBody = {
-  meta: { final: '1.0', os: 'macos', osVersion: '14', game: { version: '2.9' }, loader: 'bepinex',
+  meta: { gui: '1.0', os: 'macos', osVersion: '14', game: { version: '2.9' }, loader: 'bepinex',
     mods: [1, 2, 3], note: 'hi @everyone', discord: 'bob' },
   logs: { 'Player.log': 'x' },
 };
@@ -42,10 +42,10 @@ test('429 when limited, keyed by CF-Connecting-IP', async () => {
 test('400 on bad shape', async () => {
   const bad = [
     { meta: { os: 'x' }, logs: {} },
-    { meta: { final: '1' }, logs: {} },
-    { meta: { final: '1', os: 'x' }, logs: [] },
+    { meta: { gui: '1' }, logs: {} },
+    { meta: { gui: '1', os: 'x' }, logs: [] },
     { meta: 'no', logs: {} },
-    { meta: { final: '1', os: 'x' } },
+    { meta: { gui: '1', os: 'x' } },
   ];
   for (const b of bad) assert.equal((await handle(post(gz(b)), env())).status, 400);
 });
@@ -86,7 +86,7 @@ test('never pings: allowed_mentions parse is empty', async () => {
 
 test('missing fields become a dash and long values are truncated', async () => {
   const { f, calls } = hook();
-  const b = { meta: { final: '1', os: 'linux', note: 'n'.repeat(5000) }, logs: {} };
+  const b = { meta: { gui: '1', os: 'linux', note: 'n'.repeat(5000) }, logs: {} };
   await handle(post(gz(b)), env(), f);
   const p = JSON.parse(calls[0].init.body.get('payload_json'));
   const v = Object.fromEntries(p.embeds[0].fields.map((x) => [x.name, x.value]));

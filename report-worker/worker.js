@@ -69,8 +69,8 @@ export async function handle(request, env, fetchImpl = fetch, limits = {}) {
   }
   if (!isObj(data)) return reply(400);
   const { meta, logs } = data;
-  // From the app (meta.final, its version) or from a mod's own menu (meta.mod, "Topaz 1.4.0").
-  if (!isObj(meta) || !(str(meta.final) || str(meta.mod)) || !str(meta.os) || !isObj(logs)) return reply(400);
+  // From the app (meta.gui, its version) or from a mod's own menu (meta.mod, "Topaz 1.4.0").
+  if (!isObj(meta) || !(str(meta.gui) || str(meta.mod)) || !str(meta.os) || !isObj(logs)) return reply(400);
 
   const id = newId();
   const os = [meta.os, meta.osVersion].filter(str).join(' ');

@@ -4,7 +4,7 @@ One Cloudflare Worker for Celestine Client:
 
 - `POST /report`: the app's "Report a problem" upload (a gzip of
   `{meta, logs}`), and the same from a Prism mod's menu, which sends `meta.mod`
-  ("Topaz 1.4.0") in place of the app's `meta.final`; a mod menu's Suggest adds
+  ("Topaz 1.4.0") in place of the app's `meta.gui`; a mod menu's Suggest adds
   `meta.kind: "suggestion"` (titled "Suggestion" instead of "Report", no logs). Checked, then posted as an embed plus the JSON file to every
   Discord webhook in `DISCORD_WEBHOOKS` (URLs separated by spaces or commas). Replies
   `{"id": "<8 chars>"}` once any channel takes it. Nothing is stored here, and
