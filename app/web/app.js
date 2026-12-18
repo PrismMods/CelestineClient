@@ -578,6 +578,25 @@ function become(o, n) {
   if (o.nodeName === 'SELECT') o.selectedIndex = n.selectedIndex; // a choice made in it outlives its options' attributes
 }
 const dim = (text, cls = '') => h('div', { class: `dim ${cls}` }, text);
+
+// Hover help: text that only repeats what is on screen sits in [data-tip] and shows in one bubble under its element
+// (#tip in app.css) while the pointer is on it.
+function tips() {
+  const tip = h('div', { id: 'tip', role: 'tooltip', hidden: true });
+  document.body.append(tip);
+  const hide = () => { tip.hidden = true; };
+  document.addEventListener('pointerover', (e) => {
+    const el = e.target.closest?.('[data-tip]');
+    if (!el) return hide();
+    tip.textContent = el.dataset.tip;
+    tip.hidden = false;
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, ht = tip.offsetHeight;
+    tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+    tip.style.top = `${r.bottom + 6 + ht > innerHeight ? r.top - 6 - ht : r.bottom + 6}px`; // above, near the bottom
+  });
+  document.addEventListener('pointerout', (e) => { if (!e.relatedTarget) hide(); });
+  document.addEventListener('scroll', hide, true);
+}
 const label = (text) => h('h2', { class: 'label' }, text);
 
 // A foldout that stays open or shut across redraws, by [id].
@@ -1154,7 +1173,7 @@ function playState() {
   if (!s) return { text: t('play'), off: true, status: S.stateError ?? t('loading') };
   if (!s.found) return { text: t('play'), off: true, status: t('playNotFound') }; // the row below says why
   const starting = t(S.direct ? 'playStartingDirect' : 'playStarting');
-  if (s.gameRunning) return { text: t('playing'), off: true, status: t('playRunning') };
+  if (s.gameRunning) return { text: t('playing'), off: true, status: '', tip: t('playRunning') }; // Playing says it
   if (busy() && S.job.key === 'play') {
     return { text: t('starting'), off: true, status: n > 0 ? tn('playApplying', n) : starting };
   }
@@ -1445,6 +1464,7 @@ function drawHome() {
     h('button', { class: 'btn link', onclick: () => openTab(count ? 'installed' : 'browse') }, count ? nInstalled() : t('browseMods'))] : []);
   setText($('#play-text'), p.text);
   $('#play').setAttribute('aria-disabled', String(p.off));
+  if (p.tip) $('#play').dataset.tip = p.tip; else delete $('#play').dataset.tip;
   setText($('#play-status'), p.status);
 
   const row = (text, ...actions) => h('div', { class: 'box row' }, h('span', { class: 'grow' }, text), actions);
@@ -1550,9 +1570,13 @@ const adviceClass = (a) => (a?.kind === 'misfit' || (a?.kind === 'update' && a.b
 const olderButton = (a) => (a?.older || a?.kind === 'switch') && h('div', { class: 'row' }, a.older
   ? btn(t('compatOlderGo', { older: a.older.build }), () => { pickVersion('release:' + a.older.id); openTab('adofai'); })
   : btn(t('compatSwitchGo', { branch: a.branch }), () => { pickVersion('branch:' + a.branch); openTab('adofai'); }));
-// Checked against the installed game build and fits: says so after the name and version. Unchecked says nothing.
-const checkMark = (a) => a?.kind === 'fits' && h('span', { class: 'fits small' },
-  S.state?.version ? t('worksWith', { v: S.state.version }) : t('compatFits'));
+// Checked against the installed game build and fits: a tick after the name and version, which says so on hover, with
+// the build it was made for. Unchecked says nothing.
+const checkMark = (a) => {
+  if (a?.kind !== 'fits') return null;
+  const says = [S.state?.version ? t('worksWith', { v: S.state.version }) : t('compatFits'), adviceText(a)].filter(Boolean).join('\n');
+  return h('span', { class: 'fits', role: 'img', 'aria-label': says, 'data-tip': says }, '✓');
+};
 
 // Name, version and one line of details; the rest is on the mod's card,
 // which a click on the row (not its buttons), Enter or Space opens.
@@ -1701,7 +1725,7 @@ function about(e) {
       kv(t('cardNeeds'), e.needs.join(', ')),
       // mods.json is where the client keeps its own list: a site name only means something to players.
       kv(t('cardSources'), e.sources.filter((s) => s !== 'mods.json').join(' · '))),
-    e.advice?.kind !== 'unchecked' && adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? adviceClass(e.advice) : '' }, adviceText(e.advice)),
+    !['unchecked', 'fits'].includes(e.advice?.kind) && adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? adviceClass(e.advice) : '' }, adviceText(e.advice)),
     olderButton(e.advice),
     e.advice?.checked > 0 && fold('compat:' + e.slug, t('details'),
       dim(t('compatChecked', { checked: e.advice.checked, unchecked: e.advice.unchecked }), 'small')),
@@ -3072,6 +3096,7 @@ function drawSettings() {
 // ---- Start ----
 
 function start() {
+  tips();
   for (const b of document.querySelectorAll('[data-tab]')) {
     b.onclick = () => openTab(b.dataset.tab);
   }
