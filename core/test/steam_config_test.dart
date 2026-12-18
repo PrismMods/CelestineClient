@@ -302,10 +302,14 @@ void main() {
       ..createSync(recursive: true)
       ..writeAsStringSync(jsonEncode({'build': '1', 'label': '3.4.0 r150', 'steamBuild': '2', 'files': [], 'had': [], 'branch': branch}));
 
-    // What the hub exports, from the shell itself: macOS drops DYLD_* before any system binary that could print them.
-    String exported() {
-      final text = File(SteamConfig.hubPath).readAsStringSync().replaceFirst(RegExp(r'^exec .*$', multiLine: true), 'export -p');
-      final r = Process.runSync('/bin/sh', ['-c', text],
+    // What the hub sets, printed by the shell itself: macOS drops DYLD_* before any system binary that could print them.
+    // Builtins only, as NAME="value" for each one that is set: `export -p` prints a different format in each /bin/sh
+    // (bash, macOS's sh, dash on Debian and Ubuntu).
+    const printSet = r"""for v in CELESTINE_STEAM_BRANCH STEAM_DYLD_INSERT_LIBRARIES DYLD_INSERT_LIBRARIES; do """
+        r"""eval "[ -z \"\${$v+x}\" ] || printf '%s=\"%s\"\n' $v \"\$$v\""; done""";
+    String exported({String shell = '/bin/sh'}) {
+      final text = File(SteamConfig.hubPath).readAsStringSync().replaceFirst(RegExp(r'^exec .*$', multiLine: true), printSet);
+      final r = Process.runSync(shell, ['-c', text],
           environment: {'STEAM_DYLD_INSERT_LIBRARIES': '/o.dylib', 'PATH': '/usr/bin:/bin'}, includeParentEnvironment: false);
       return '${r.stdout}';
     }
@@ -321,6 +325,14 @@ void main() {
       expect(env, contains('DYLD_INSERT_LIBRARIES="${shim()}:/o.dylib"'));
       expect(File(shim()).readAsStringSync(), 'shim');
     });
+
+    // Debian and Ubuntu run the hub with dash, macOS and Arch with bash.
+    test('the hub sets the same under dash as under bash', () {
+      swapped('awc2027');
+      SteamConfig.writeHub('$game/run.sh');
+      expect(exported(shell: '/usr/bin/dash'), exported(shell: '/bin/bash'));
+      expect(exported(shell: '/usr/bin/dash'), contains('CELESTINE_STEAM_BRANCH="awc2027"'));
+    }, skip: File('/usr/bin/dash').existsSync() ? false : 'no dash here');
 
     test("once Steam replaces the downloaded build, the hub stops answering for it", () {
       swapped('public');
