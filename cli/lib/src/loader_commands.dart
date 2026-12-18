@@ -1,4 +1,4 @@
-import 'dart:io' show File;
+import 'dart:io' show File, Platform;
 
 import 'package:cmm_core/cmm_core.dart';
 import 'package:path/path.dart' as p;
@@ -104,8 +104,15 @@ Future<int> install(Ctx c, {Method? method, bool dryRun = false}) async {
     }
     return 0;
   }
+  if (await Awc.active(f.gamePath)) {
+    if (method != null && method != Method.native) {
+      c.out.log(LogLevel.error,'AWC requires native Unity Mod Manager.');
+      return 1;
+    }
+    method = Method.native;
+  }
   var fallback = c.config.defaultMethod;
-  if (method == null && !f.isV2 && fallback == Method.celestine) {
+  if (method == null && f.major != 1 && !f.isV2 && fallback == Method.celestine) {
     fallback = await _celestineOr(c, f, Method.ml);
   }
   final d = resolveInstall(f, requested: method, fallback: fallback);
@@ -147,6 +154,10 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
   }
   final current = currentMethod(f);
   final target = method ?? current;
+  if (target != Method.native && await Awc.active(f.gamePath)) {
+    c.out.log(LogLevel.error,'AWC requires native Unity Mod Manager.');
+    return 1;
+  }
   if (target == current) {
     if (await _showPlan(c, f, current, current, dryRun) case final code?) return code;
     if (!c.out.confirm(
@@ -163,6 +174,10 @@ Future<int> reinstall(Ctx c, {Method? method, bool dryRun = false}) async {
       !f.isV2 &&
       f.appleSilicon &&
       !f.hasArm64Slice) {
+    if (VersionSwap.hasState(f.gamePath) || f.major == 1) {
+      c.out.log(LogLevel.error, 'This binary has no arm64 support. Check the saved build in the Loader tab.');
+      return 1;
+    }
     if (dryRun) {
       c.out.line(
         'Would uninstall ${current.name}; you then verify game files in Steam '
@@ -417,6 +432,10 @@ Future<int> _installCelestine(Ctx c, GameFacts f, Method? from) async {
     }
     c.out.log(LogLevel.info, '$reason; using the copy in the game folder.');
   }
+  if (f.os == 'macos' && f.major == 1 && !CelestineLoader.supportsLegacy(f.gamePath, zip)) {
+    c.out.log(LogLevel.error, 'This Celestine package lacks the compatibility libraries for ADOFAI 1.16.0.');
+    return 1;
+  }
   if (from != null && from != m) {
     final code = await _uninstallCurrent(c, f, from, next: m);
     if (code != 0) return code;
@@ -617,16 +636,40 @@ Future<SteamLaunchOptionsOutcome?> _editLaunchOptions(
       return null;
     }
   }
-  final o = edit();
-  if (running) {
-    await SteamConfig.openSteam();
-    c.out.log(LogLevel.info, 'Reopened Steam.');
+  try {
+    return edit();
+  } finally {
+    if (running) {
+      if (Platform.isMacOS) c.out.steamRestart();
+      await SteamConfig.openSteam();
+      c.out.log(LogLevel.info, 'Reopened Steam.');
+    }
   }
-  return o;
 }
 
-/// Takes the loader's script out of Steam's launch options.
+/// Even without a loader the launch script records the selected build's branch.
+/// Leave unrelated Steam options alone on a clean Steam installation.
+Future<void> refreshUnmoddedLaunch(Ctx c) async {
+  if (SteamConfig.startsHub() ||
+      VersionSwap.read(GamePaths.gamePath) != null ||
+      SteamConfig.launchLoader() != null) {
+    await clearLaunchOptions(c);
+  }
+}
+
+/// Takes the loader's script out of Steam's launch options, or out of the hub when Steam starts that.
 Future<void> clearLaunchOptions(Ctx c) async {
+  if (GamePaths.editor != null) return;
+  // Steam starts the hub: it starts the game alone from now on, and Steam stays open.
+  if (SteamConfig.startsHub()) {
+    SteamConfig.writeHub(null);
+    return;
+  }
+  // A downloaded build in place still starts through the hub, which tells the game the branch it came from.
+  if (VersionSwap.read(GamePaths.gamePath) != null) {
+    SteamConfig.writeHub(null);
+    return _startHub(c);
+  }
   final o = await _editLaunchOptions(c, SteamConfig.clearLaunchOptions);
   if (o == null) {
     c.out.log(
@@ -645,20 +688,23 @@ Future<void> clearLaunchOptions(Ctx c) async {
 /// Points Steam's launch options at [m]'s script, through CamDisplay's launcher
 /// while that mod is in use; nothing to do without either.
 Future<void> applyLaunchOptions(Ctx c, GameFacts f, Method m) async {
+  if (GamePaths.editor != null) return;
   final helper = MigrationPlan.installedScript(f.gamePath, m);
   final launcher = CamDisplay.wantsLauncher ? CamDisplay.launcherPath : null;
   if (helper == null && launcher == null) return;
-  if (SteamConfig.launchOptionsReady(helper, launcher: launcher)) return;
-  final o = await _editLaunchOptions(
-    c,
-    () => SteamConfig.setLaunchOptions(helper, launcher: launcher),
-  );
+  // Steam's launch options start the hub, so the next switch of loader or instance only rewrites the hub.
+  SteamConfig.writeHub(helper, launcher: launcher);
+  await _startHub(c);
+}
+
+/// Points Steam's launch options at the hub, once.
+Future<void> _startHub(Ctx c) async {
+  final hub = SteamConfig.hubPath;
+  if (SteamConfig.launchOptionsReady(hub)) return;
+  final o = await _editLaunchOptions(c, () => SteamConfig.setLaunchOptions(hub));
   if (o == null || o.noConfig) {
     c.out.say(LogLevel.info, Msg.launchOptionsManual);
-    c.out.log(
-      LogLevel.detail,
-      SteamConfig.withHelper('', helper, launcher: launcher),
-    );
+    c.out.log(LogLevel.detail, SteamConfig.withHelper('', hub));
   } else if (o.error != null) {
     c.out.say(LogLevel.error, Msg.launchOptionsFailed);
     c.out.log(LogLevel.detail, o.error!);

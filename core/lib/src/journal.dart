@@ -213,6 +213,13 @@ class Tx {
   /// undo moves it aside.
   void track(String abs) => _log(JournalEntry('add', _rel(abs)));
 
+  /// Cross-instance transfers can roll back during the operation, but the
+  /// destination snapshot may no longer exist after switching instances.
+  void finishTransfer() {
+    File(p.join(dir, 'journal.json')).deleteSync();
+    ModStore.delete(dir);
+  }
+
   void commit() {
     info.status = TxStatus.committed;
     _save();

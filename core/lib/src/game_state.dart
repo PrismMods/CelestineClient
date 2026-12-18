@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'game_versions.dart';
 import 'install/celestine_loader.dart';
 import 'install/neoumm_loader.dart';
 import 'mod_store.dart';
 import 'models.dart';
+import 'record.dart';
 import 'platform/game_paths.dart';
 import 'platform/steam_config.dart';
 import 'package:path/path.dart' as p;
@@ -65,16 +67,20 @@ class GameFacts {
   });
 
   bool get isV2 => major == 2;
+  bool get canTestCelestine => os == 'macos' &&
+      ((major == 1 && (version == '1.8.0' || version == '1.16.0')) || (isV2 && version == '2.9.8'));
 
   /// Runs game discovery, then reads the current state from [GamePaths].
   static Future<GameFacts> detect() async {
     await GamePaths.detect();
+    final version = await GamePaths.detectGameVersion();
+    final saved = GamePaths.editor == null ? null : AmmRecord.load(GamePaths.gamePath, readOnly: true).method;
     return GameFacts(
       os: Platform.operatingSystem,
       found: GamePaths.gameExists(),
       gamePath: GamePaths.gamePath,
-      version: await GamePaths.detectGameVersion(),
-      major: await GamePaths.detectGameMajor(),
+      version: version,
+      major: Platform.isMacOS ? int.tryParse(RegExp(r'^\d+').stringMatch(version ?? '') ?? '') : await GamePaths.detectGameMajor(),
       appleSilicon: GamePaths.isAppleSilicon(),
       hasArm64Slice: GamePaths.hasArm64Slice(),
       loader: pickLoader(
@@ -82,7 +88,7 @@ class GameFacts {
         melon: GamePaths.hasMelonLoader(),
         umm: GamePaths.isUMMInstalled(),
         neoumm: NeoUmmLoader.present(GamePaths.gamePath),
-        launch: SteamConfig.launchLoader(),
+        launch: GamePaths.editor == null ? SteamConfig.launchLoader() : saved == null ? null : loaderOf(saved),
       ),
     );
   }
@@ -128,7 +134,13 @@ Decision resolveInstall(
         const Refuse('On Linux use --ml (MelonLoader) or --umm (UMM).'),
     };
   }
-  if (f.isV2) {
+  if (f.major == 1 && m == Method.celestine) {
+    if (!f.canTestCelestine || requested != Method.celestine) {
+      return const Refuse('On ADOFAI 1.x, only 1.8.0 and 1.16.0 have an experimental Celestine option. Select it explicitly.');
+    }
+  }
+  // The 2.9.8 trial is opt-in. Keep the normal architecture checks below.
+  if (f.isV2 && !(f.canTestCelestine && requested == Method.celestine)) {
     if (requested != null && requested != Method.rosetta) {
       return const Refuse(
         'MelonLoader, native UMM, Celestine and NeoUMM are untested on game v2. '
@@ -140,9 +152,14 @@ Decision resolveInstall(
   if (m == Method.native && !f.appleSilicon) {
     return const Refuse('Native UMM needs an Apple Silicon Mac.');
   }
+  // Celestine starts an x64-only 1.x build (1.8.0) under Rosetta by itself.
   if (m != Method.rosetta &&
+      !(m == Method.celestine && f.major == 1) &&
       f.appleSilicon &&
       !f.hasArm64Slice) {
+    if (f.major == 1 || VersionSwap.hasState(f.gamePath)) {
+      return const Refuse('This binary has no arm64 support. Check the saved build in the Loader tab.');
+    }
     return const Refuse(
       'The game has lost its arm64 slice. Verify game files in Steam '
       '(steam://validate/977950), then try again.',
@@ -152,7 +169,9 @@ Decision resolveInstall(
     return Proceed(
       Method.rosetta,
       // An Intel Mac runs the x64 game as is: the same patch, no Rosetta.
-      confirm: f.appleSilicon
+      confirm: f.major == 1 ? 'Unity Mod Manager is untested on this game version. Continue?'
+          : VersionSwap.hasState(f.gamePath) ? 'This may change the game executable. Restore the saved build in the Loader tab to undo the change. Continue?' :
+          f.appleSilicon
           ? 'UMM under Rosetta is untested on game v3. It strips the arm64 '
                 'slice, so you must verify game files in Steam before --ml or '
                 '--native work again. Continue?'

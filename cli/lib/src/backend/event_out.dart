@@ -37,6 +37,9 @@ class EventOut extends Out {
   void clearProgress() {}
 
   @override
+  void steamRestart() => _emit(event('steamRestart', {'job': job}));
+
+  @override
   void subtitle(String s) => _emit(event('subtitle', {'job': job, 'text': s}));
 
   @override

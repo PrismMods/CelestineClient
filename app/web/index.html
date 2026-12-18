@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body class="arriving">
-<header class="bar">
+<header id="global" class="bar">
   <!-- data-tab: opens Home like the Home tab does. -->
   <button class="title" data-tab="home">
     <picture>
@@ -18,12 +18,25 @@
   </button>
   <nav class="tabs">
     <button data-tab="home" data-t="tabHome"></button>
-    <button data-tab="browse" data-t="tabBrowse"></button>
-    <button data-tab="installed" data-t="tabInstalled"></button>
-    <button data-tab="loader" data-t="tabLoader"></button>
+    <button data-tab="adofai" data-t="tabAdofai"></button>
     <button data-tab="settings" data-t="tabSettings"></button>
   </nav>
   <button class="btn" id="report-open" data-t="report"></button>
+</header>
+<header id="editor" class="bar" hidden>
+  <button id="back-instances" class="btn">
+    <svg aria-hidden="true" width="8" height="12" viewBox="0 0 8 12">
+      <path d="M6 2 2 6 6 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span data-t="tabAdofai"></span>
+  </button>
+  <select id="editing-build" class="build"></select>
+    <nav class="tabs">
+      <button data-tab="loader" data-t="tabLoader"></button>
+      <button data-tab="installed" data-t="tabInstalled"></button>
+      <button data-tab="browse" data-t="tabBrowse"></button>
+      <button data-tab="profiles" data-t="tabProfiles" hidden></button>
+    </nav>
 </header>
 
 <main>
@@ -45,6 +58,32 @@
     <div id="home-marks" aria-hidden="true"></div>
     <div id="home-rows"></div>
   </section>
+  <details id="awc-rules" hidden>
+      <summary id="awc-summary"></summary>
+      <div id="awc-list" class="dim"></div>
+  </details>
+  <section id="profiles" class="body" hidden>
+    <div class="label" data-t="tabProfiles"></div>
+    <div class="box">
+      <div class="row" id="profile-controls" hidden>
+        <label class="dim" for="profile" data-t="profile"></label>
+        <select id="profile" class="build grow"></select>
+        <button id="rename-profile" class="btn small" data-t="renameProfile"></button>
+        <button id="delete-profile" class="btn small" data-t="deleteProfile"></button>
+        <button id="duplicate" class="btn small" data-t="copyProfile"></button>
+        <button id="create-profile" class="btn pri small" data-t="newProfile"></button>
+      </div>
+      <form id="new-profile" hidden>
+        <div class="dim" id="profile-hint"></div>
+        <div class="row">
+          <input type="text" class="grow" id="profile-name" maxlength="64" required data-tp="profileName" aria-describedby="profile-hint">
+          <button type="submit" class="btn pri small" data-t="saveProfile"></button>
+          <button type="button" id="profile-cancel" class="btn small" data-t="cancel"></button>
+        </div>
+      </form>
+    </div>
+    <div id="profile-status" class="dim"></div>
+  </section>
   <section id="browse" hidden>
     <div class="row head">
       <input id="search" type="text" autocomplete="off" spellcheck="false" data-tp="searchMods">
@@ -60,6 +99,7 @@
     <div id="browse-list"></div>
   </section>
   <section id="installed" class="body" hidden></section>
+  <section id="adofai" class="body" hidden></section>
   <section id="loader" class="body" hidden></section>
   <!-- Static, so a redraw never takes the focus off a setting. -->
   <section id="settings" class="body" hidden>
@@ -96,6 +136,7 @@
 
 <footer class="foot">
   <span id="foot-left" class="grow ell row"></span>
+  <span id="editor-status" class="ell" hidden></span>
   <span id="foot-right" class="row"></span>
 </footer>
 

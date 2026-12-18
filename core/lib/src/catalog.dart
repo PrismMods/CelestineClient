@@ -102,14 +102,14 @@ class CatalogEntry {
     final t = theirs?.gameVersions ?? const [];
     final o = ours;
     if (t.isNotEmpty || o == null) return t;
-    return [if (o.v2) '2.x', if (o.v3) '3.x'];
+    return [if (o.v1Set == true) '1.x', if (o.v2) '2.x', if (o.v3) '3.x'];
   }
 
-  /// Whether the mod works on the given game build (null = unknown, show it).
-  bool visibleOn(bool? isV2) {
+  /// Whether the mod works on the game's major version (null = unknown, show it).
+  bool visibleOn(int? major) {
     final o = ours;
-    if (isV2 == null || o == null) return true;
-    return isV2 ? o.v2 : o.v3;
+    if (major == null || o == null) return true;
+    return switch (major) { 1 => o.v1, 2 => o.v2, _ => o.v3 };
   }
 }
 

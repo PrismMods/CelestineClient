@@ -251,7 +251,7 @@ void main() {
   });
 
   test('install ml sets Steam launch options when a config exists', () async {
-    final cfg = File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+    File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
       ..createSync(recursive: true)
       ..writeAsStringSync(
         '"UserLocalConfigStore" { "Software" { "Valve" '
@@ -259,24 +259,23 @@ void main() {
       );
     expect(await install(env.ctx(), method: Method.ml), 0);
     expect(env.sink.toString(), contains('The Steam launch options were set.'));
-    expect(cfg.readAsStringSync(), contains('setup_helper.sh'));
+    expect(SteamConfig.launchLoader(), LoaderKind.melonLoader);
   });
 
   test(
     'install ml closes a running Steam around the edit and reopens it',
     () async {
-      final cfg =
-          File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
-            ..createSync(recursive: true)
-            ..writeAsStringSync(
-              '"UserLocalConfigStore" { "Software" { "Valve" '
-              '{ "Steam" { "apps" { "977950" { } } } } } }',
-            );
+      File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          '"UserLocalConfigStore" { "Software" { "Valve" '
+          '{ "Steam" { "apps" { "977950" { } } } } } }',
+        );
       SteamConfig.overrideRunning(true);
       expect(await install(env.ctx(), method: Method.ml), 0);
       expect(env.sink.toString(), contains('Reopened Steam.'));
       expect(SteamConfig.isSteamRunning(), isTrue);
-      expect(cfg.readAsStringSync(), contains('setup_helper.sh'));
+      expect(SteamConfig.launchLoader(), LoaderKind.melonLoader);
     },
   );
 
@@ -307,7 +306,7 @@ void main() {
     SteamConfig.overrideRunning(true);
     expect(await install(env.ctx(yes: false), method: Method.ml), 0);
     expect(env.sink.toString(), contains('Set them manually'));
-    expect(cfg.readAsStringSync(), isNot(contains('setup_helper.sh')));
+    expect(cfg.readAsStringSync(), isNot(contains(SteamConfig.hubName)));
   });
 
   test('failed script exits 1 and records nothing', () async {
@@ -362,6 +361,72 @@ void main() {
     expect(env.sink.toString(), contains('Reopened Steam.'));
     env.sink.clear();
     expect(await reinstall(env.ctx(facts: f)), 0);
+    expect(env.sink.toString(), isNot(contains('Reopened Steam.')));
+  });
+
+  test('once Steam starts the hub, other loaders and none leave Steam open', () async {
+    final cfg = File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '"UserLocalConfigStore" { "Software" { "Valve" '
+        '{ "Steam" { "apps" { "977950" { } } } } } }',
+      );
+    SteamConfig.overrideRunning(true);
+    await applyLaunchOptions(env.ctx(), env.facts(loader: LoaderKind.melonLoader), Method.ml);
+    expect(env.sink.toString(), contains('Reopened Steam.'));
+    final steam = cfg.readAsStringSync();
+    env.sink.clear();
+    await applyLaunchOptions(env.ctx(), env.facts(loader: LoaderKind.celestine), Method.celestine);
+    expect(SteamConfig.launchLoader(), LoaderKind.celestine);
+    await clearLaunchOptions(env.ctx());
+    expect(SteamConfig.launchLoader(), isNull);
+    expect(cfg.readAsStringSync(), steam);
+    expect(env.sink.toString(), isNot(contains('Steam')));
+  });
+
+  test('a downloaded build with no loader still starts through the hub', () async {
+    final cfg = File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '"UserLocalConfigStore" { "Software" { "Valve" '
+        '{ "Steam" { "apps" { "977950" { "LaunchOptions" "-x" } } } } } }',
+      );
+    File('${GamePaths.gamePath}/.celestine-version/state.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"build":"1","label":"3.4.0 r150","steamBuild":"2","files":[],"had":[],"branch":"public"}');
+    SteamConfig.overrideRunning(false);
+    await clearLaunchOptions(env.ctx());
+    expect(SteamConfig.startsHub(), isTrue, reason: 'the hub inserts the branch library');
+    expect(SteamConfig.readLaunchOptions(cfg.readAsStringSync()), '"${SteamConfig.hubPath}" %command% -x');
+    expect(SteamConfig.launchLoader(), isNull);
+  });
+
+  test('switching unmodded instances refreshes the branch without restarting Steam', () async {
+    final cfg = File('${env.tmp.path}/steam/userdata/1/config/localconfig.vdf')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('"UserLocalConfigStore" { "Software" { "Valve" '
+          '{ "Steam" { "apps" { "977950" { "LaunchOptions" "-x" } } } } } }');
+    BranchShim.source = (File('${env.tmp.path}/branch.dylib')..writeAsStringSync('test')).path;
+    addTearDown(() => BranchShim.source = null);
+    SteamConfig.overrideRunning(false);
+    await refreshUnmoddedLaunch(env.ctx());
+    expect(SteamConfig.startsHub(), isFalse);
+    final state = File('${env.game.path}/.celestine-version/state.json')..createSync(recursive: true);
+    void setBranch(String branch) => state.writeAsStringSync(
+        '{"build":"1","label":"3.4.0 r150","steamBuild":"2","files":[],"had":[],"branch":"$branch"}');
+    final hub = File(SteamConfig.hubPath);
+    setBranch('public');
+    await refreshUnmoddedLaunch(env.ctx());
+    expect(SteamConfig.startsHub(), isTrue);
+    final saved = cfg.readAsStringSync();
+    SteamConfig.overrideRunning(true);
+    setBranch('beta');
+    await refreshUnmoddedLaunch(env.ctx());
+    expect(hub.readAsStringSync(), contains("CELESTINE_STEAM_BRANCH='beta'"));
+    state.deleteSync();
+    await refreshUnmoddedLaunch(env.ctx());
+    expect(hub.readAsStringSync(), isNot(contains('CELESTINE_STEAM_BRANCH')));
+    expect(cfg.readAsStringSync(), saved);
     expect(env.sink.toString(), isNot(contains('Reopened Steam.')));
   });
 
@@ -441,7 +506,7 @@ void main() {
           r'"\"/old/setup_helper.sh\" %command% -x" } } } } } }',
         );
     });
-    String options() => SteamConfig.readLaunchOptions(cfg.readAsStringSync())!;
+    String options() => SteamConfig.resolveHub(SteamConfig.readLaunchOptions(cfg.readAsStringSync())!);
     void put() {
       for (final n in ['celestine/Celestine.Core.dll', 'run.sh']) {
         File('${env.game.path}/$n').createSync(recursive: true);
@@ -605,7 +670,7 @@ esac
             ..mods['a'] = const RecordEntry(source: 'modlist.org', paths: ['Mods/A.dll']))
           .save(env.game.path);
     });
-    String options() => SteamConfig.readLaunchOptions(cfg.readAsStringSync())!;
+    String options() => SteamConfig.resolveHub(SteamConfig.readLaunchOptions(cfg.readAsStringSync())!);
 
     test('a switch from MelonLoader is left to it, and uninstall takes it out', () async {
       release(good);

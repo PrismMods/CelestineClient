@@ -12,6 +12,11 @@ void main() {
     out = EventOut(events.add, job: 7);
   });
 
+  test('signals a maintenance restart to the desktop shell', () {
+    out.steamRestart();
+    expect(events.single, {'v': 1, 'event': 'steamRestart', 'job': 7});
+  });
+
   test('log emits level and text', () {
     out.log(LogLevel.ok, 'hi');
     expect(events.single, {

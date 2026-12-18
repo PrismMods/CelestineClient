@@ -9,6 +9,9 @@ class Mod {
   final String url;
   final String? urlV2; // download for the v2.x build (falls back to url)
   final String? urlMelon; // download to use when the loader is MelonLoader
+  /// Set in mods.json: available on 1.x builds. Unset, a mod shows on 1.x when it does on 3.x, as before the field.
+  final bool? v1Set;
+  bool get v1 => v1Set ?? v3;
   final bool v2; // available on the v2.x (Unity 2022) build
   final bool v3; // available on the v3.x+ (Unity 6) build
   final bool jalib; // depends on JALib (MelonLoader on macOS only; hidden otherwise)
@@ -27,6 +30,7 @@ class Mod {
     required this.url,
     this.urlV2,
     this.urlMelon,
+    this.v1Set,
     this.v2 = true,
     this.v3 = true,
     this.jalib = false,
@@ -46,6 +50,7 @@ class Mod {
         url: j['url'] as String,
         urlV2: j['urlV2'] as String?,
         urlMelon: j['urlMelon'] as String?,
+        v1Set: j['v1'] as bool?,
         v2: j['v2'] as bool? ?? true,
         v3: j['v3'] as bool? ?? true,
         jalib: j['jalib'] as bool? ?? false,

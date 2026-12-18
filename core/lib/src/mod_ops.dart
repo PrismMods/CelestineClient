@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
+import 'awc.dart';
 import 'catalog.dart';
 import 'install/mod_downloader.dart';
 import 'journal.dart';
@@ -41,6 +42,9 @@ class ModTarget {
     this.neoumm = false,
     required this.platform,
   });
+
+  /// The game's major version: [isV2] for 2.x, [gameVersion] (when known) for 1.x.
+  int get major => isV2 ? 2 : int.tryParse((gameVersion ?? '').split('.').first) == 1 ? 1 : 3;
 }
 
 class ModOpsException implements Exception {
@@ -196,10 +200,11 @@ class ModOps {
   static Future<RecordEntry> install(CatalogEntry e, ModTarget t,
       {void Function(double)? onProgress, ModlistBranch? branch, ModVersion? version}) async {
     final bytes = await _fetch(e, t, onProgress, branch, version);
+    final awc = await Awc.active(t.gameRoot);
     return _journaled(
         t.gameRoot,
         'Install ${e.slug} ${_source(e, t, branch, version).version ?? ''}'.trim(),
-        (tx) => _place(e, t, bytes, tx, branch, version));
+        (tx) => _place(e, t, bytes, tx, awc, branch, version));
   }
 
   /// The releases of [e]'s GitHub repo with a file for [t], newest first;
@@ -249,10 +254,14 @@ class ModOps {
       throw ModOpsException('${e.slug} depends on JALib, which works only under '
           'MelonLoader on macOS. Switch with `cmm reinstall --ml`.');
     }
-    if (!e.visibleOn(t.isV2)) {
-      throw ModOpsException("${e.slug} isn't available for game v${t.isV2 ? 2 : 3}.");
+    if (!e.visibleOn(t.major)) {
+      throw ModOpsException("${e.slug} isn't available for game v${t.major}.");
     }
-    final url = _source(e, t, branch, version).url;
+    final source = _source(e, t, branch, version);
+    if (await Awc.active(t.gameRoot) && (!Awc.entry(e,source.version) || t.celestine || t.neoumm || t.melon)) {
+      throw ModOpsException('AWC requires native UMM and a listed mod at its minimum version or newer.');
+    }
+    final url = source.url;
     return ModDownloader.download(
         e.tufOnly == null ? url : await _tufFile(e.tufOnly!, t),
         onProgress: onProgress);
@@ -388,7 +397,7 @@ class ModOps {
     );
   }
 
-  static RecordEntry _place(CatalogEntry e, ModTarget t, List<int> bytes, Tx tx,
+  static RecordEntry _place(CatalogEntry e, ModTarget t, List<int> bytes, Tx tx, bool awc,
       [ModlistBranch? branch, ModVersion? version]) {
     final s = _source(e, t, branch, version);
     final placed = ModDownloader.installBytes(bytes,
@@ -399,6 +408,10 @@ class ModOps {
         melonNative: s.melonNative,
         ownFolder: t.neoumm,
         tx: tx);
+    // Check what actually arrived before committing the install transaction.
+    if (awc && (placed.isEmpty || !placed.every(Awc.folder))) {
+      throw ModOpsException('Downloaded mod metadata does not meet the AWC requirements.');
+    }
     return RecordEntry(
       source: branch == null ? e.source.label : Source.modlist.label,
       version: s.version,
@@ -626,7 +639,7 @@ class ModOps {
   /// The version an upgrade would install; null when [upgrade] would refuse.
   static String? _latest(CatalogEntry e, ModTarget t, [ModlistBranch? branch]) {
     // JALib updates its own mods at runtime, past the catalog's version.
-    if (e.jalib || !e.visibleOn(t.isV2)) return null;
+    if (e.jalib || !e.visibleOn(t.major)) return null;
     return branch?.version ?? versionFor(e, t);
   }
 
@@ -728,6 +741,7 @@ class ModOps {
       {void Function(double)? onProgress}) async {
     final olds = [for (final path in u.oldPaths) _inside(t.gameRoot, path)];
     final bytes = await _fetch(u.entry, t, onProgress, u.branch, u.version);
+    final awc = await Awc.active(t.gameRoot);
     // A 200 that isn't a zip must not cost the user the old mod.
     try {
       if (ZipDecoder().decodeBytes(bytes).isEmpty) throw const FormatException();
@@ -743,7 +757,7 @@ class ModOps {
         for (final abs in olds)
           if (tx.remove(abs) case final backup?) (abs, backup),
       ];
-      final e = _place(u.entry, t, bytes, tx, u.branch, u.version);
+      final e = _place(u.entry, t, bytes, tx, awc, u.branch, u.version);
       _restoreUserFiles(saved, t.gameRoot);
       return e;
     });

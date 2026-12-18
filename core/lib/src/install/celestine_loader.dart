@@ -27,6 +27,18 @@ class CelestineLoader {
 
   static bool present(String gameRoot) => File(p.join(gameRoot, _core)).existsSync();
 
+  /// An older package crashes Mono before Celestine starts on 1.16.
+  static bool supportsLegacy(String gameRoot, List<int>? package) {
+    const required = ['celestine/legacy/netstandard.dll', 'celestine/legacy/Newtonsoft.Json.dll'];
+    if (package == null) return required.every((name) => File(p.join(gameRoot, name)).existsSync());
+    try {
+      final archive = ZipDecoder().decodeBytes(package);
+      return required.every((name) => (archive.findFile(name)?.size ?? 0) > 0);
+    } on Exception {
+      return false;
+    }
+  }
+
   /// The newest release's zip for [os] and its SHA-256, or null when there is
   /// no public one.
   static Future<({String url, String? digest})?> _asset(String os) async {

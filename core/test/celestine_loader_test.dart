@@ -19,6 +19,13 @@ final package = zip({
 });
 
 void main() {
+  test('1.16 needs both private runtime libraries', () {
+    expect(CelestineLoader.supportsLegacy('/unused', package), isFalse);
+    expect(CelestineLoader.supportsLegacy('/unused', zip({
+      'celestine/legacy/netstandard.dll': 'facade',
+      'celestine/legacy/Newtonsoft.Json.dll': 'json',
+    })), isTrue);
+  });
   late Directory root;
   late http.Client saved;
   setUp(() {

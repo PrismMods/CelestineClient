@@ -1,5 +1,5 @@
 // Celestine Client's macOS shell: a window around a WKWebView, and the `cmm backend`
-// process whose JSON lines it relays without reading them.
+// process whose JSON lines it relays to the page.
 import Cocoa
 import WebKit
 
@@ -23,6 +23,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     var queued: [String] = []   // JS held back until the page has loaded
     var partial = Data()        // the unfinished last line of backend stdout
     var posted = false          // --smoke: the page has sent its first request
+    var steamGuard: Timer?
     var focusing: Timer?        // bringing the game forward
     var hid = false             // the page hid the app, so it may show it again
 
@@ -96,6 +97,12 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         while let nl = partial.firstIndex(of: 10) {
             let line = String(decoding: partial[partial.startIndex..<nl], as: UTF8.self)
             partial.removeSubrange(partial.startIndex...nl)
+            if line.contains("steamRestart"),
+               let message = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+               message["event"] as? String == "steamRestart" {
+                guardSteamRestart()
+                continue
+            }
             if !line.isEmpty { run("window.amm.receive(\(line))") }  // a JSON object is a JS literal
             if smoke && posted { exit(0) }   // a backend line after the first request: the reply
         }
@@ -115,6 +122,7 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     // its place. While another app is in front, macOS ignores activate(); opening the running game, as its Dock icon
     // does, works and starts no second one.
     func focusGame() {
+        stopSteamGuard()
         focusing?.invalidate()
         var tries = 0, steady = 0
         focusing = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [unowned self] timer in
@@ -131,6 +139,59 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
                 NSWorkspace.shared.openApplication(at: url, configuration: .init())
             }
         }
+    }
+
+    // Steam, reopened by a job, puts its library over this window once it has signed in, which can take minutes and
+    // the player's own typing in Steam's login window. So for 3 minutes, each time a library-sized Steam window that
+    // wasn't on screen before appears, this window comes back in front. Steam's small windows (its login, its updater)
+    // stay where they are, and so does any other app the player has switched to.
+    func guardSteamRestart() {
+        stopSteamGuard()
+        guard NSApp.isActive, window.isVisible, !window.isMiniaturized else { return }
+        var seen = steamWindows()
+        let deadline = ProcessInfo.processInfo.systemUptime + 180
+        steamGuard = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] timer in
+            guard let self, ProcessInfo.processInfo.systemUptime < deadline,
+                  self.window.isVisible, !self.window.isMiniaturized, !NSApp.isHidden
+            else { timer.invalidate(); return }
+            let now = self.steamWindows()
+            let fresh = !now.subtracting(seen).isEmpty
+            seen.formUnion(now)
+            guard fresh else { return }
+            if let front = NSWorkspace.shared.frontmostApplication,
+               front.processIdentifier != getpid(), !self.isSteam(front) { return }
+            NSApp.activate(ignoringOtherApps: true)
+            self.window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    // Steam's on-screen windows big enough to be its library (its login window is about 700 x 440), by number.
+    func steamWindows() -> Set<Int> {
+        guard let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return [] }
+        var ids = Set<Int>()
+        for info in all {
+            guard info[kCGWindowLayer as String] as? Int == 0,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                  let owner = NSRunningApplication(processIdentifier: pid), isSteam(owner),
+                  let b = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: b), bounds.width >= 800, bounds.height >= 500,
+                  let n = info[kCGWindowNumber as String] as? Int
+            else { continue }
+            ids.insert(n)
+        }
+        return ids
+    }
+
+    func isSteam(_ app: NSRunningApplication) -> Bool {
+        let id = app.bundleIdentifier?.lowercased()
+        return id == "com.valvesoftware.steam" || id == "com.valvesoftware.steam.helper"
+            || app.executableURL?.lastPathComponent == "steam_osx"
+    }
+
+    func stopSteamGuard() {
+        steamGuard?.invalidate()
+        steamGuard = nil
     }
 
     // The title bar's and the page's; nil follows the system.

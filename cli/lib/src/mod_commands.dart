@@ -82,7 +82,7 @@ Future<int> search(Ctx c, String query) async {
   final f = await c.facts();
   final hits = [
     for (final e in cat.search(query))
-      if (e.visibleOn(f.found ? f.isV2 : null)) e,
+      if (e.visibleOn(f.found ? f.major : null)) e,
   ];
   if (hits.isEmpty) {
     c.out.line('No mods match "$query".');
@@ -270,6 +270,15 @@ Future<int> modinstall(
       versions[e.slug] = v;
     }
   }
+  if (await Awc.active(f.gamePath)) {
+    for (final e in plan.order) {
+      final v = versions[e.slug]?.version ?? branches[e.slug]?.version ?? ModOps.versionFor(e, target);
+      if (!Awc.entry(e, v)) {
+        c.out.log(LogLevel.error, 'AWC does not list ${e.name} ${v ?? "unknown"} as supported.');
+        return 1;
+      }
+    }
+  }
   String label(CatalogEntry e) => !asked.contains(e.slug)
       ? '${e.slug} (dependency)'
       : branches[e.slug] != null
@@ -363,7 +372,12 @@ Future<int> follow(Ctx c, String slug, String? branch) async {
     c.out.log(LogLevel.error, '$slug is not installed.');
     return 1;
   }
-  if (branch != null && await _branch(c, e!.slug, branch) == null) return 1;
+  final pick = branch == null ? null : await _branch(c, e!.slug, branch);
+  if (branch != null && pick == null) return 1;
+  if (await Awc.active(f.gamePath) && !Awc.entry(e!, pick?.version ?? ModOps.versionFor(e, targetFor(f)))) {
+    c.out.log(LogLevel.error, 'This release is not listed for AWC.');
+    return 1;
+  }
   record.mods[e!.slug] = have.withBranch(branch);
   record.save(f.gamePath);
   return 0;
@@ -465,9 +479,18 @@ Future<int> restore(Ctx c, String which, {bool queued = false}) async {
       archived
           .where((a) => a.name.toLowerCase() == w || a.slug?.toLowerCase() == w)
           .firstOrNull;
+  final awc = await Awc.active(f.gamePath);
+  if (awc && a != null && !Awc.archived(a)) {
+    c.out.log(LogLevel.error, 'This archived mod does not meet the AWC requirements.');
+    return 1;
+  }
   if (a == null) {
     if (CelestineOff.dir(f.gamePath, f.loader) case final dir?) {
       final paths = AmmRecord.load(f.gamePath).mods[which]?.paths ?? [which];
+      if (awc && !paths.every((x) => Awc.folder(p.join(f.gamePath, x)))) {
+        c.out.log(LogLevel.error, 'This mod does not meet the AWC requirements.');
+        return 1;
+      }
       final ids = CelestineOff.idsAt(f.gamePath, [for (final x in paths) p.join(f.gamePath, x)])
           .intersection(CelestineOff.read(dir));
       if (ids.isNotEmpty) {
@@ -531,9 +554,10 @@ Future<int> upgrade(Ctx c, List<String> slugs) async {
     branches: branches,
   );
   final asked = {for (final s in slugs) s.toLowerCase()};
+  final awc = await Awc.active(f.gamePath);
   final todo = [
     for (final u in scan.upgrades)
-      if (asked.isEmpty || asked.contains(u.entry.slug)) u,
+      if ((!awc || Awc.entry(u.entry, u.to)) && (asked.isEmpty || asked.contains(u.entry.slug))) u,
   ];
   for (final s in asked) {
     if (todo.any((u) => u.entry.slug == s)) continue;

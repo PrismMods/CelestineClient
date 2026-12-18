@@ -57,8 +57,8 @@ List<Finding> examine(GameFacts f) {
         'loader': name,
         'files': missing.join(', '),
       }, fix: reinstall),
-    if (script != null && f.appleSilicon && !f.isV2 && !f.hasArm64Slice)
-      Finding(Msg.docArm64, {'loader': name}),
+    if (script != null && f.appleSilicon && f.major != 1 && !f.isV2 && !f.hasArm64Slice)
+      Finding(VersionSwap.hasState(f.gamePath) ? Msg.docLocalArm64 : Msg.docArm64, {'loader': name}),
     // 0x40: the owner may run it.
     if (script != null &&
         File(script).existsSync() &&
@@ -168,7 +168,7 @@ List<Finding> examine(GameFacts f) {
 /// Lets macOS start the game again; 1 when only Steam can.
 Future<int> repairSignature(Ctx c) async {
   if (!CamDisplay.restore()) {
-    c.out.say(LogLevel.error, Msg.signatureFailed);
+    c.out.say(LogLevel.error, VersionSwap.hasState((await c.facts()).gamePath) ? Msg.localSignatureFailed : Msg.signatureFailed);
     return 1;
   }
   c.out.say(LogLevel.ok, Msg.signatureFixed);

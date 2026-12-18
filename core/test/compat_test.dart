@@ -4,6 +4,11 @@ import 'package:cmm_core/cmm_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('historical build labels preserve the original version and omit absent revisions', () {
+    expect(gameLabel(const Build('a', '1.0', 0, 'public')), '1.0');
+    expect(gameLabel(const Build('b', '1.5.1.1', 42, 'public')), '1.5.1.1 r42');
+  });
+
   final c = ModCompat.parse(File('test/fixtures/mod-compat.sample.json').readAsStringSync());
   const alphaNow = InstalledBuild(buildId: '16010530', branch: 'alpha');
 

@@ -1,9 +1,24 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cmm_core/cmm_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('macOS launch option restart stays behind the current app and preserves visibility', () {
+    expect(SteamConfig.macOpenArgs(hidden: false), ['-g', '-a', 'Steam']);
+    expect(SteamConfig.macOpenArgs(hidden: true), ['-g', '-j', '-a', 'Steam', '--args', '-silent']);
+  });
+
+  test('a cold download starts hidden, and Play only hides a cold launch', () {
+    const args = ['+download_depot', '977950', '977952', '123'];
+    expect(SteamConfig.macOpenArgs(hidden: true, args: args),
+        ['-g', '-j', '-a', 'Steam', '--args', '-silent', ...args]);
+    const url = 'steam://rungameid/977950';
+    expect(SteamConfig.macOpenArgs(hidden: false, url: url), ['-g', url]);
+    expect(SteamConfig.macOpenArgs(hidden: true, url: url), ['-g', '-j', url]);
+  });
+
   // Times and lines from the logs of a Steam that hung (2026-12-12), on an
   // earlier day so that they are past in every time zone.
   group('exiting', () {
@@ -260,6 +275,151 @@ void main() {
       expect(SteamConfig.withoutHelper(own), own);
       expect(SteamConfig.loaderIn(own), isNull);
     });
+  });
+
+  group('hub and the branch library', () {
+    late String game;
+    setUp(() {
+      final tmp = Directory.systemTemp.createTempSync('cmm_branch');
+      game = '${tmp.path}/A Dance';
+      Directory(game).createSync();
+      File('${tmp.path}/libcelestine_branch.dylib').writeAsStringSync('shim');
+      BranchShim.source = '${tmp.path}/libcelestine_branch.dylib';
+      GamePaths.overrideGamePath(game);
+      AppManifest.overridePath = (File('${tmp.path}/appmanifest_977950.acf')
+            ..writeAsStringSync('"AppState"\n{\n\t"buildid"\t\t"2"\n\t"PrivateDepots"\n\t{\n\t\t"branches"\n\t\t{\n'
+                '\t\t\t"alpha"\n\t\t\t{\n\t\t\t\t"buildid"\t\t"9"\n\t\t\t}\n\t\t}\n\t}\n}\n'))
+          .path;
+      addTearDown(() {
+        AppManifest.overridePath = null;
+        BranchShim.source = null;
+        GamePaths.overrideGamePath(null);
+        tmp.deleteSync(recursive: true);
+      });
+    });
+
+    void swapped(String branch) => File('$game/.celestine-version/state.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(jsonEncode({'build': '1', 'label': '3.4.0 r150', 'steamBuild': '2', 'files': [], 'had': [], 'branch': branch}));
+
+    // What the hub exports, from the shell itself: macOS drops DYLD_* before any system binary that could print them.
+    String exported() {
+      final text = File(SteamConfig.hubPath).readAsStringSync().replaceFirst(RegExp(r'^exec .*$', multiLine: true), 'export -p');
+      final r = Process.runSync('/bin/sh', ['-c', text],
+          environment: {'STEAM_DYLD_INSERT_LIBRARIES': '/o.dylib', 'PATH': '/usr/bin:/bin'}, includeParentEnvironment: false);
+      return '${r.stdout}';
+    }
+
+    String shim() => '$game/${BranchShim.name}';
+
+    test('a downloaded build in place: the game is told its branch, under a loader', () {
+      swapped('awc2027');
+      SteamConfig.writeHub('$game/run.sh');
+      final env = exported();
+      expect(env, contains('CELESTINE_STEAM_BRANCH="awc2027"'));
+      expect(env, contains('STEAM_DYLD_INSERT_LIBRARIES="${shim()}:/o.dylib"'));
+      expect(env, contains('DYLD_INSERT_LIBRARIES="${shim()}:/o.dylib"'));
+      expect(File(shim()).readAsStringSync(), 'shim');
+    });
+
+    test("once Steam replaces the downloaded build, the hub stops answering for it", () {
+      swapped('public');
+      SteamConfig.writeHub('$game/run.sh');
+      Directory('$game/.celestine-version').deleteSync(recursive: true);
+      final env = exported();
+      expect(env, isNot(contains('CELESTINE_STEAM_BRANCH')));
+      expect(env, isNot(contains(BranchShim.name)));
+    });
+
+    test('once Steam updates past the build the swap was made on, the hub stops answering', () {
+      swapped('awc2027');
+      SteamConfig.writeHub('$game/run.sh');
+      expect(exported(), contains('CELESTINE_STEAM_BRANCH="awc2027"'));
+      final acf = File(AppManifest.overridePath!);
+      acf.writeAsStringSync(acf.readAsStringSync().replaceFirst('"buildid"\t\t"2"', '"buildid"\t\t"9"'));
+      expect(exported(), isNot(contains('CELESTINE_STEAM_BRANCH')), reason: "alpha's nested buildid 9 is not Steam's");
+    });
+
+    test('a public build in place reports no branch', () {
+      swapped('public');
+      SteamConfig.writeHub(null);
+      expect(exported(), contains('CELESTINE_STEAM_BRANCH=""'));
+    });
+
+    test("Steam's own build: no branch, and with no loader Steam's overlay still loads", () {
+      SteamConfig.writeHub(null);
+      final env = exported();
+      expect(env, isNot(contains('CELESTINE_STEAM_BRANCH')));
+      expect(env, contains('DYLD_INSERT_LIBRARIES="/o.dylib"'));
+      SteamConfig.writeHub('$game/run.sh');
+      expect(File(SteamConfig.hubPath).readAsStringSync(), isNot(contains('DYLD_INSERT_LIBRARIES')),
+          reason: "a loader's own script keeps Steam's libraries");
+    });
+
+    test('without the library (run from source) the hub only starts the game', () {
+      BranchShim.source = '$game/missing.dylib';
+      swapped('awc2027');
+      SteamConfig.writeHub('$game/run.sh');
+      expect(exported(), isNot(contains('CELESTINE_STEAM_BRANCH')));
+    });
+  });
+
+  test('Steam starts the hub, which runs the loader or the game alone', () {
+    final tmp = Directory.systemTemp.createTempSync('amm_hub');
+    final game = '${tmp.path}/A Dance';
+    Directory(game).createSync();
+    addTearDown(() {
+      SteamConfig.overrideRoots(null);
+      GamePaths.overrideGamePath(null);
+      tmp.deleteSync(recursive: true);
+    });
+    GamePaths.overrideGamePath(game);
+    final cfg = File('${tmp.path}/userdata/1/config/localconfig.vdf')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('"UserLocalConfigStore" { "Software" { "Valve" { '
+          '"Steam" { "apps" { "977950" { "LaunchOptions" "\\"$game/run.sh\\" %command% -x" } } } } } }');
+    SteamConfig.overrideRoots([tmp.path]);
+    String steam() => SteamConfig.readLaunchOptions(cfg.readAsStringSync())!;
+
+    SteamConfig.writeHub('$game/setup_helper.sh', launcher: '$game/CamDisplayLaunch');
+    expect(SteamConfig.launchOptionsReady(SteamConfig.hubPath), isFalse);
+    expect(SteamConfig.setLaunchOptions(SteamConfig.hubPath).updated, 1);
+    final once = steam();
+    expect(once, '"$game/.celestine-launch.sh" %command% -x');
+    expect(SteamConfig.resolveHub(once), '"$game/CamDisplayLaunch" "$game/setup_helper.sh" %command% -x');
+    expect(SteamConfig.launchLoader(), LoaderKind.melonLoader);
+    expect(SteamConfig.launchesWith('CamDisplayLaunch'), isTrue);
+    expect(SteamConfig.startsHub(), isTrue);
+
+    // Another loader, then none: only the hub changes.
+    SteamConfig.writeHub('$game/run.sh');
+    expect(SteamConfig.launchOptionsReady(SteamConfig.hubPath), isTrue);
+    expect(SteamConfig.launchLoader(), LoaderKind.celestine);
+    expect(SteamConfig.launchesWith('CamDisplayLaunch'), isFalse);
+    SteamConfig.writeHub(null);
+    expect(SteamConfig.launchLoader(), isNull);
+    expect(SteamConfig.resolveHub(steam()), '%command% -x');
+    expect(steam(), once);
+    final run = Process.runSync(SteamConfig.hubPath, ['/bin/echo', 'it ran']);
+    expect('${run.stdout}'.trim(), 'it ran');
+    if (Platform.isMacOS) {
+      // Steam passes the .app; the hub runs the executable its Info.plist names.
+      final app = '$game/Game.app';
+      File('$app/Contents/Info.plist')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'
+            '<key>CFBundleExecutable</key><string>Inner</string></dict></plist>');
+      File('$app/Contents/MacOS/Inner')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(r'#!/bin/sh' '\n' r'echo "game ran $*"' '\n');
+      Process.runSync('/bin/chmod', ['755', '$app/Contents/MacOS/Inner']);
+      final game2 = Process.runSync(SteamConfig.hubPath, [app, '-x']);
+      expect('${game2.stdout}'.trim(), 'game ran -x', reason: '${game2.stderr}');
+    }
+
+    expect(SteamConfig.withoutHelper(once), '%command% -x');
+    expect(SteamConfig.clearLaunchOptions().updated, 1);
+    expect(steam(), '%command% -x');
   });
 
   test('set then clear keeps existing launch options', () {

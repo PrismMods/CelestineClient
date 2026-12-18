@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 
 import 'net.dart';
@@ -7,14 +8,17 @@ import 'version.dart';
 class Build {
   final String id, version, branch;
   final int release;
-  const Build(this.id, this.version, this.release, this.branch);
+
+  /// The macOS depot's manifest: what Steam's download_depot fetches this build by.
+  final String? manifest;
+  const Build(this.id, this.version, this.release, this.branch, [this.manifest]);
 }
 
 /// "3.4.0 r150 (alpha)".
 String buildLabel(Build b) => '${gameLabel(b)} (${b.branch})';
 
 /// "3.4.0 r150", as Celestine shows the game.
-String gameLabel(Build b) => '${b.version} r${b.release}';
+String gameLabel(Build b) => b.release == 0 ? b.version : '${b.version} r${b.release}';
 
 /// Which builds one mod release fits: inclusive index ranges into [ModCompat.builds].
 class CompatResult {
@@ -29,7 +33,10 @@ class CompatResult {
 /// The installed game, from Steam's appmanifest.
 class InstalledBuild {
   final String buildId, branch;
-  const InstalledBuild({required this.buildId, required this.branch});
+
+  /// An older build Celestine Client swapped in; Steam still records the newer one.
+  final bool older;
+  const InstalledBuild({required this.buildId, required this.branch, this.older = false});
 }
 
 /// compat/mod-compat.json: per mod, variant (default, melon) and version, the game builds it fits.
@@ -52,7 +59,8 @@ class ModCompat {
       final j = jsonDecode(text) as Map<String, dynamic>;
       final builds = [
         for (final b in j['builds'] as List)
-          Build(b['id'] as String, b['version'] as String, b['release'] as int, b['branch'] as String),
+          Build(b['id'] as String, b['version'] as String, b['release'] as int, b['branch'] as String,
+              b['manifest'] as String?),
       ];
       CompatResult res(Map<String, dynamic> r) => CompatResult(
             [for (final f in r['fits'] as List) ((f as List)[0] as int, f[1] as int)],
@@ -81,6 +89,11 @@ class ModCompat {
   static Future<ModCompat?> load() async {
     if (_cache != null) return _cache;
     try {
+      // Local macOS test builds can preview a new index before publication.
+      if (const bool.fromEnvironment('CMM_LOCAL_COMPAT')) {
+        final resource = File(Platform.resolvedExecutable).parent.parent.uri.resolve('Resources/mod-compat.json');
+        return _cache = parse(await File.fromUri(resource).readAsString());
+      }
       final r = await httpClient.get(Uri.parse(url)).timeout(const Duration(seconds: 8));
       return r.statusCode == 200 ? _cache = parse(r.body) : null;
     } catch (_) {

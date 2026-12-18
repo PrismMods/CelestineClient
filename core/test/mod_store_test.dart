@@ -18,6 +18,23 @@ void main() {
     ..createSync(recursive: true)
     ..writeAsStringSync('x');
 
+  test('in-game disabled mods arrive archived and restore to the live path', () {
+    file('ADanceOfFireAndIce.app/Contents/build');
+    final dest = InstanceProfiles(game.path, '2')..save();
+    file('Mods/Off/Info.json');
+    File('${game.path}/Mods/Off/Info.json').writeAsStringSync('{"Id":"Off"}');
+    file('celestine/mods-off.json');
+    File('${game.path}/celestine/mods-off.json').writeAsStringSync('["Off"]');
+    moveInstanceMods(game.path, dest, LoaderKind.celestine, ['Mods/Off'], []);
+    expect(ModStore.scanInstalled(), isEmpty);
+    dest.restore();
+    expect(ModStore.scanInstalled(), isEmpty);
+    final entry = ModStore.scanArchived().single;
+    expect(entry.items.single.$1, '${game.path}/Mods/Off');
+    ModStore.restore(entry);
+    expect(ModStore.scanInstalled().single.name, 'Off');
+  }, skip: Platform.isWindows);
+
   test('findUmmMods finds folders with Info.json only', () {
     file('Mods/A/Info.json');
     file('Mods/B/x.dll');

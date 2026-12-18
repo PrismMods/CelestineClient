@@ -124,7 +124,10 @@ void main() {
         reason: bad,
       );
     }
-    expect(opened.map((c) => c.last), [log.path, dir.path]);
+    LoadReport.pathsOverride = [log.path];
+    expect((await ask('openPath', args: {'kind': 'log'}))['ok'], true);
+    expect((await ask('openPath', args: {'kind': 'mods'}))['ok'], true);
+    expect(opened.map((c) => c.last), [log.path, dir.path, log.path, '${env.game.path}/Mods']);
   });
 
   test('checkUpdate reports the latest release', () async {

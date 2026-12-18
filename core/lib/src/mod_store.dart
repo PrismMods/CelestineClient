@@ -16,10 +16,11 @@ class ModStore {
 
   /// Scans the game's mods folders (Mods/ and UMMMods/) for installed mods:
   /// folders (UMM-style) and loose .dll files (MelonLoader-style).
-  static List<InstalledMod> scanInstalled() {
+  static List<InstalledMod> scanInstalled({String? gameRoot}) {
     final result = <InstalledMod>[];
     final seen = <String>{};
-    for (final dirPath in {GamePaths.ummModsPath, GamePaths.melonModsPath}) {
+    final root = gameRoot ?? GamePaths.gamePath;
+    for (final dirPath in [p.join(root, 'Mods'), p.join(root, 'UMMMods')]) {
       final dir = Directory(dirPath);
       if (!dir.existsSync()) continue;
       for (final entity in dir.listSync()) {
@@ -51,9 +52,20 @@ class ModStore {
         return n == 'info.json' || n == 'mod.json' || n.endsWith('.dll');
       });
 
+  // Profile snapshots move on save. Archive metadata always uses the stable
+  // game folder, and only the in-memory restore target follows the editor.
+  static String _origin(String path, {bool reading = false}) {
+    final editor = GamePaths.editor;
+    if (editor == null) return path;
+    final from = reading ? editor.game : editor.path;
+    final to = reading ? editor.path : editor.game;
+    if (!p.isWithin(from, path)) throw FormatException('Invalid archive origin', path);
+    return p.join(to, p.relative(path, from: from));
+  }
+
   /// Mods soft-deleted into the archive, sorted by name.
-  static List<ArchivedMod> scanArchived() {
-    final root = Directory(GamePaths.archivePath);
+  static List<ArchivedMod> scanArchived({String? gameRoot}) {
+    final root = Directory(gameRoot == null ? GamePaths.archivePath : p.join(gameRoot, '.adofai-archive'));
     if (!root.existsSync()) return [];
     final result = <ArchivedMod>[];
     for (final entity in root.listSync()) {
@@ -69,7 +81,7 @@ class ModStore {
           // A recorded mod lists every path; older entries hold one.
           items: [
             for (final i in (j['items'] as List?) ?? [j])
-              ((i as Map<String, dynamic>)['origin'] as String,
+              (_origin((i as Map<String, dynamic>)['origin'] as String, reading: true),
                   p.join(entity.path, i['payload'] as String)),
           ],
           slug: j['slug'] as String?,
@@ -94,13 +106,13 @@ class ModStore {
 
   /// "Keep Data": moves [mod] into the archive so it stops loading but can be
   /// restored later.
-  static void archive(InstalledMod mod, {Tx? tx}) {
+  static void archive(InstalledMod mod, {Tx? tx, String? archiveRoot}) {
     final base = p.basename(mod.path);
-    final entryDir = _freshEntry(base, tx);
+    final entryDir = _freshEntry(base, tx, archiveRoot);
     _move(tx, mod.path, p.join(entryDir, base));
     File(p.join(entryDir, '_archive.json')).writeAsStringSync(jsonEncode({
       'name': mod.name,
-      'origin': mod.path,
+      'origin': _origin(mod.path),
       'isDirectory': mod.isDirectory,
       'payload': base,
     }));
@@ -110,15 +122,15 @@ class ModStore {
   /// [gameRoot]) go into one archive entry that also keeps [record], so the
   /// mod restores whole and recorded again.
   static void archiveRecorded(String name, String slug, RecordEntry record,
-      List<String> paths, String gameRoot, {Tx? tx}) {
-    final entryDir = _freshEntry(slug, tx);
+      List<String> paths, String gameRoot, {Tx? tx, String? archiveRoot}) {
+    final entryDir = _freshEntry(slug, tx, archiveRoot);
     final items = <Map<String, String>>[];
     for (final abs in paths) {
       if (FileSystemEntity.typeSync(abs) == FileSystemEntityType.notFound) continue;
       final payload = p.join('files', p.relative(abs, from: gameRoot));
       Directory(p.dirname(p.join(entryDir, payload))).createSync(recursive: true);
       _move(tx, abs, p.join(entryDir, payload));
-      items.add({'origin': abs, 'payload': payload});
+      items.add({'origin': _origin(abs), 'payload': payload});
     }
     File(p.join(entryDir, '_archive.json')).writeAsStringSync(jsonEncode({
       'name': name,
@@ -130,10 +142,11 @@ class ModStore {
 
   /// A new, empty archive entry named [base], or `base-2`, `base-3`… when an
   /// earlier archive already has the name (it must not be overwritten).
-  static String _freshEntry(String base, Tx? tx) {
-    var dir = p.join(GamePaths.archivePath, base);
+  static String _freshEntry(String base, Tx? tx, String? archiveRoot) {
+    final root = archiveRoot ?? GamePaths.archivePath;
+    var dir = p.join(root, base);
     for (var n = 2; FileSystemEntity.typeSync(dir) != FileSystemEntityType.notFound; n++) {
-      dir = p.join(GamePaths.archivePath, '$base-$n');
+      dir = p.join(root, '$base-$n');
     }
     tx?.track(dir);
     Directory(dir).createSync(recursive: true);

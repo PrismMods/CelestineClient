@@ -27,7 +27,7 @@ void main() {
           '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" '
           '{ "977950" { "LaunchOptions" "$options" } } } } } }',
         );
-  String options() => SteamConfig.readLaunchOptions(cfg.readAsStringSync())!;
+  String options() => SteamConfig.resolveHub(SteamConfig.readLaunchOptions(cfg.readAsStringSync())!);
 
   /// A sound Celestine install.
   void celestine() {

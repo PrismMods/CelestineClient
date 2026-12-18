@@ -35,6 +35,9 @@ cp "$arm" "$app/Contents/Helpers/final-arm64"
 chmod +x "$app"/Contents/Helpers/final-*
 
 cp -R "$root/app/web" "$app/Contents/Resources/web"
+# Celestine's branch library (Celestine native/celestine_branch.c; refresh this copy when that changes): the launch
+# file inserts it while a downloaded game build is in place.
+cp "$here/libcelestine_branch.dylib" "$app/Contents/Resources/"
 rm -f "$app/Contents/Resources/web/mock.js"
 sed "s/@VERSION@/$version/g" "$here/Info.plist.in" > "$app/Contents/Info.plist"
 

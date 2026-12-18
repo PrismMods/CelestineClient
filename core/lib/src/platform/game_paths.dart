@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import '../compat.dart';
 import 'package:path/path.dart' as p;
 
 /// Locates the ADOFAI install and loader state per platform.
@@ -18,13 +20,21 @@ class GamePaths {
 
   /// Discovers the game directory across Steam libraries. Call once at startup.
   static Future<void> detect() async {
+    if (editor != null) return;
     _cachedGamePath = await _detectGamePath();
   }
 
   /// Sets the cached game path (for tests); null clears it.
   static void overrideGamePath(String? path) => _cachedGamePath = path;
 
-  static String get gamePath => _cachedGamePath ?? _defaultGamePath;
+  // Scope legacy path getters to one request. Other queries and the live game
+  // can keep using the Steam installation while a snapshot is being edited.
+  static final _scope = Object();
+  static ({String game, String path, InstalledBuild build})? get editor => Zone.current[_scope];
+  static T inProfile<T>(String game, String path, InstalledBuild build, T Function() body) =>
+      runZoned(body, zoneValues: {_scope: (game: game, path: path, build: build)});
+
+  static String get gamePath => editor?.path ?? _cachedGamePath ?? _defaultGamePath;
 
   /// Best-guess default used before [detect] runs or if discovery fails.
   static String get _defaultGamePath {

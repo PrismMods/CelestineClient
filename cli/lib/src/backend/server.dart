@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cmm_core/cmm_core.dart';
+
 import '../context.dart';
 import '../out.dart';
 import 'event_out.dart';
@@ -9,6 +11,37 @@ import 'queries.dart';
 
 /// A mutating operation. It runs one at a time and reports through events.
 typedef Job = Future<int> Function(Ctx c, Map<String, Object?> args);
+
+// Resolve the build on every request. A stale editor must never fall back
+// to the live game, even if Steam changed builds while the editor was open.
+Future<T> withEditor<T>(Ctx c, String op, Object? id, Future<T> Function(Ctx) body) async {
+  if (id == null) return body(c);
+  const allowed = {
+    'state', 'catalog', 'installed', 'history', 'pending', 'versions', 'branches',
+    'newerLoader', 'loaderVersions', 'celestineRelease', 'migrationPlan',
+    'setLoaderSetting', 'openPath', 'loaderInstall', 'loaderReinstall',
+    'loaderUpdate', 'loaderUninstall', 'modInstall', 'modFollow', 'modUpgrade',
+    'modMove', 'modRemove', 'modOff', 'modOn', 'modDelete', 'revert', 'gameVersionProfile',
+  };
+  if (!allowed.contains(op) || id is! String || !RegExp(r'^[0-9]+$').hasMatch(id)) {
+    throw StateError('Unavailable while editing a saved instance.');
+  }
+  // Only the installation root is needed here. Probing the live executable
+  // and loader for each saved-profile query would delay every editor tab.
+  final game = GamePaths.gamePath;
+  final steam = await AppManifest.readSteam(game);
+  final swap = VersionSwap.read(game);
+  if (steam == null || (swap != null && steam.buildId != swap.steamBuild) ||
+      id == (swap?.build ?? steam.buildId)) {
+    throw StateError('Instance changed. Reopen Instances.');
+  }
+  final local = VersionSwap.instances(game).where((x) => x.id == id).firstOrNull;
+  final build = id == steam.buildId ? steam : local == null ? null :
+      InstalledBuild(buildId: id, branch: local.branch, older: true);
+  if (build == null) throw StateError('Instance no longer installed.');
+  final path = InstanceProfiles(game, id).editSnapshot(local: build.older);
+  return GamePaths.inProfile(game, path, build, () => body(c.copyWith(facts: GameFacts.detect)));
+}
 
 /// Reads one JSON request per line from [input] and writes one JSON line per
 /// reply or event to [output]. Returns 0 at EOF, once any running job is done.
@@ -26,14 +59,24 @@ Future<int> serve(
   onHello?.call();
   Future<void>? running;
 
-  void startJob(int id, Job job, Map<String, Object?> args) {
+  // A single refresh requests several views of the same installation.
+  // Share only simultaneous reads, never a completed result or a job.
+  final probes = <String, Future<GameFacts>>{};
+  Ctx reading(Ctx c) {
+    final key = GamePaths.gamePath;
+    return c.copyWith(facts: () => probes.putIfAbsent(key, () =>
+        c.facts().whenComplete(() { probes.remove(key); })));
+  }
+
+  void startJob(int id, String op, Job job, Map<String, Object?> args) {
     // Only the job that sets it ends the backend.
     quitAfterJob = false;
     write(reply(id, data: {'job': id}));
     running = () async {
       var code = 1;
       try {
-        code = await job(makeCtx(EventOut(write, job: id)), args);
+        final c = makeCtx(EventOut(write, job: id));
+        code = await withEditor(c, op, args.remove('editorBuild'), (target) => job(target, args));
       } catch (e) {
         write(event('log', {'job': id, 'level': 'error', 'text': '$e'}));
       }
@@ -59,11 +102,12 @@ Future<int> serve(
       final args = {...?(req['args'] as Map?)?.cast<String, Object?>()};
       if (jobs[op] case final job?) {
         if (running != null) return write(reply(id, error: 'busy'));
-        return startJob(id, job, args);
+        return startJob(id, op as String, job, args);
       }
       final query = queries[op];
       if (query == null) return write(reply(id, error: 'unknown op: $op'));
-      final data = await query(makeCtx(EventOut(write, job: 0)), args);
+      final c = makeCtx(EventOut(write, job: 0));
+      final data = await withEditor(c, op as String, args.remove('editorBuild'), (target) => query(reading(target), args));
       write(reply(id, data: data));
     } catch (e) {
       write(reply(id, error: e.toString()));

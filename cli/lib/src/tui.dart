@@ -146,9 +146,9 @@ class PickerState {
   final methods = f.os == 'linux'
       ? [Method.celestine, Method.ml, Method.neoumm, Method.rosetta]
       : f.isV2
-      ? [Method.rosetta]
+      ? [Method.rosetta, if (f.canTestCelestine) Method.celestine]
       : [
-          Method.celestine,
+          if (f.major != 1 || f.canTestCelestine) Method.celestine,
           Method.ml,
           Method.neoumm,
           Method.native,
@@ -394,7 +394,7 @@ Future<int> runTui(Ctx c) async {
         try {
           hits = [
             for (final e in (await c.catalog()).search(q))
-              if (e.visibleOn(facts.found ? facts.isV2 : null)) e,
+              if (e.visibleOn(facts.found ? facts.major : null)) e,
           ];
         } catch (e) {
           await t.cookedFor(() async {

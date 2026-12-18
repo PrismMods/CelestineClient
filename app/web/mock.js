@@ -209,7 +209,30 @@
   const fail = (id, error) => out({ id, ok: false, error }, 20 + Math.random() * 200);
   const notFound = (id) => fail(id, 'Game not found');
 
+  // The ADOFAI tab: a game on a private branch this account has, with older public releases to switch to.
+  const gameVersions = {
+    steamId: '27252795',
+    previews: {'27252795': {loader: 'umm', mods: 2}, '23805287': {loader: 'celestine', mods: 1}},
+    supported: true, steam: '3.4.0 r150', branch: 'awc2027', older: null, olderId: null, replaced: null, keep: true,
+    // 23805287 was the latest release once; the public branch has moved on since.
+    instances: [{ id: '23805287', label: '3.4.0 r149', follows: 'public', update: '26397875' }],
+    profiles: { '27252795': { active: 'Practice', names: ['Default', 'Practice', 'Course'] }, '23805287': { active: 'Default', names: ['Default'] } },
+    branchBuilds: [['26397875', '3.4.0 r150', 'public'], ['24397494', '3.3.1 r148', 'older'], ['23805288', '2.9.8 r136', 'older-2.9.8']]
+      .map(([id, label, branch]) => ({ id, label, branch })),
+    builds: [['24345264', '3.3.0 r147'], ['23935606', '3.2.0 r145'], ['23751637', '3.1.2 r143']]
+      .map(([id, label]) => ({ id, label })),
+    branches: [
+      { name: 'public', build: '3.4.0 r150' }, { name: 'beta', build: '3.4.0 r150' }, { name: 'older', build: '3.3.1 r148' },
+      { name: 'older-2.9.8', build: '2.9.8 r136' },
+      { name: 'alpha', build: null, description: 'Public alpha', private: true },
+      { name: 'awc2027', build: '3.4.0 r150', description: 'For AWC 2027 Participants', private: true },
+    ],
+  };
+
   const queries = {
+    gameVersions: (id) => reply(id, gameVersions),
+    gameVersionStop: (id) => reply(id, true),
+    openSteamGame: (id) => reply(id, null),
     state: (id) => reply(id, { ...state, pendingCount: pending.length }),
     waitGame: (id, a) => {
       const timer = setInterval(() => {
@@ -439,6 +462,57 @@
         steps.push({ event: 'subtitle', text: a.key });
         after = () => { doctor = doctor.filter((x) => x.key !== a.key); };
         break;
+      case 'gameVersion': {
+        const fromBranch = gameVersions.branchBuilds.find((x) => x.id === a.build);
+        const b = fromBranch ? { id: fromBranch.id, label: fromBranch.label, follows: fromBranch.branch }
+          : gameVersions.builds.find((x) => x.id === a.build) ?? gameVersions.instances.find((x) => x.id === a.build);
+        log('info', `Steam is downloading ADOFAI ${b.label}. Keep Steam open; it can take a few minutes.`, 'versionDownloading', { build: b.label });
+        log('detail', 'Downloading depot 977952 (393 files, 621 MB) ...');
+        progress(`Downloading ADOFAI ${b.label} from Steam`);
+        log('ok', `ADOFAI ${b.label} is in. Your mods, saves and settings were not changed.`, 'versionIn', { build: b.label });
+        after = () => {
+          if (a.replaces) gameVersions.instances = gameVersions.instances.filter(x => x.id !== a.replaces);
+          if (!gameVersions.instances.some(x => x.id === b.id)) gameVersions.instances.push(b);
+          gameVersions.older = b.label; gameVersions.olderId = b.id; state.version = b.label.split(' ')[0]; };
+        break;
+      }
+      case 'gameVersionProfile': {
+        const p = gameVersions.profiles[a.build];
+        after = () => {
+          if (a.delete) {
+            const i = p.names.indexOf(a.name);
+            p.active = p.names[i === 0 ? 1 : i - 1];
+            p.names = p.names.filter((n) => n !== a.name);
+          } else if (a.renameFrom) {
+            p.names = p.names.map((n) => (n === a.renameFrom ? a.name : n)); p.active = a.name;
+          } else {
+            if (a.create) p.names.push(a.name);
+            p.active = a.name;
+          }
+        };
+        break;
+      }
+      case 'gameVersionRemove': {
+        const b = gameVersions.instances.find((x) => x.id === a.build);
+        log('ok', `ADOFAI ${b?.label} was removed from this Mac. Your saves, mods and profiles were kept.`, 'versionRemoved', { build: b?.label });
+        after = () => {
+          gameVersions.instances = gameVersions.instances.filter(x => x.id !== a.build);
+          if (a.active) {
+            gameVersions.older = gameVersions.olderId = null;
+            state.version = '3.4.0';
+          }
+        };
+        break;
+      }
+      case 'gameVersionKeep':
+        log('ok', 'Kept a copy of ADOFAI 3.4.0 r150 (awc2027). It stays on this Mac when Steam changes branch.', 'versionKept',
+          { build: '3.4.0 r150', branch: 'awc2027' });
+        after = () => { gameVersions.keep = false; };
+        break;
+      case 'gameVersionBack':
+        log('ok', 'ADOFAI is back to the version Steam installed.', 'versionBack');
+        after = () => { gameVersions.older = gameVersions.olderId = null; state.version = '3.4.0'; };
+        break;
       case 'play':
         after = () => {
           pending = [];
@@ -496,6 +570,7 @@
   const jobs = new Set([
     'doctorFix', 'loaderInstall', 'loaderReinstall', 'loaderUpdate', 'loaderUninstall', 'modInstall', 'modFollow', 'modUpgrade', 'modRemove',
     'play', 'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply', 'quitGame', 'restartSteam',
+    'gameVersion', 'gameVersionBack', 'gameVersionRemove', 'gameVersionKeep', 'gameVersionProfile',
   ]);
   let running = false;
 

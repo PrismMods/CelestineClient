@@ -49,6 +49,9 @@ class Out {
     if (color) _sink.write('\x1b[2K\r');
   }
 
+  /// The desktop shell can keep Steam from taking focus during a restart.
+  void steamRestart() {}
+
   void subtitle(String s) => line(_wrap('1', s));
 
   void line(String s) => _sink.writeln(s);

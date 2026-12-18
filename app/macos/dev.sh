@@ -54,8 +54,9 @@ cmd_deploy() {
     need_closed
     mkdir -p "$out"
     echo "== building"
-    (cd "$root/cli" && dart pub get >/dev/null && dart compile exe bin/cmm.dart -o "$out/final-arm64" >/dev/null)
+    (cd "$root/cli" && dart pub get >/dev/null && dart compile exe -DCMM_LOCAL_COMPAT=true bin/cmm.dart -o "$out/final-arm64" >/dev/null)
     "$root/app/macos/build.sh" --amm-arm64 "$out/final-arm64" | tail -1
+    cp "$root/compat/mod-compat.json" "$app/Contents/Resources/mod-compat.json"
     /usr/libexec/PlistBuddy -c 'Add :LSEnvironment dict' -c 'Add :LSEnvironment:FINAL_NO_AUTO_UPDATE string 1' \
         "$app/Contents/Info.plist"
     codesign --force --deep -s - "$app" 2>/dev/null || die "could not re-sign $app"

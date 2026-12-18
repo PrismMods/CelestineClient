@@ -66,7 +66,7 @@ class AmmRecord {
   /// renamed to `installed.json.bad` and an empty one is returned. Entries
   /// none of whose paths exist under [gameRoot] are dropped (the next [save]
   /// persists that).
-  static AmmRecord load(String gameRoot) {
+  static AmmRecord load(String gameRoot, {bool readOnly = false, bool strict = false}) {
     final f = File(_file(gameRoot));
     final rec = AmmRecord();
     if (!f.existsSync()) return rec;
@@ -81,8 +81,9 @@ class AmmRecord {
       });
       return rec;
     } catch (_) {
+      if (strict) rethrow;
       try {
-        f.renameSync('${f.path}.bad');
+        if (!readOnly) f.renameSync('${f.path}.bad');
       } catch (_) {}
       return AmmRecord();
     }

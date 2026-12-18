@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../platform/game_paths.dart';
 import '../net.dart';
 import 'install_scripts.dart';
 
@@ -30,7 +31,20 @@ class ScriptRunner {
         onLog(LogLevel.error, 'Failed to download script (HTTP ${resp.statusCode}).');
         return -1;
       }
-      await File(tmp).writeAsBytes(resp.bodyBytes);
+      if (GamePaths.editor != null) {
+        // Older macOS scripts hard-code the live Steam folder. Require the
+        // known assignment and pass the target as data, never shell source.
+        const live = r'$HOME/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice';
+        const assignment = 'GAME_PATH="$live"';
+        final script = utf8.decode(resp.bodyBytes);
+        if (!script.split('\n').contains(assignment) || script.split(live).length != 2) {
+          onLog(LogLevel.error, 'Installer does not support inactive instances.');
+          return -1;
+        }
+        await File(tmp).writeAsString(script.replaceFirst(assignment, r'GAME_PATH="${CELESTINE_PROFILE:?}"'));
+      } else {
+        await File(tmp).writeAsBytes(resp.bodyBytes);
+      }
     } catch (e) {
       onLog(LogLevel.error, 'Failed to download script.');
       onLog(LogLevel.detail, e.toString());
@@ -43,7 +57,8 @@ class ScriptRunner {
         proc = await Process.start('powershell',
             ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tmp, ...call.args]);
       } else {
-        proc = await Process.start('/bin/bash', [tmp, ...call.args]);
+        proc = await Process.start('/bin/bash', [tmp, ...call.args],
+            environment: GamePaths.editor == null ? null : {'CELESTINE_PROFILE': GamePaths.gamePath});
       }
     } catch (e) {
       onLog(LogLevel.error, 'Failed to start script.');

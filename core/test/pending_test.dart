@@ -136,6 +136,15 @@ void main() {
         GameProcess.direct(game.path, loader, os: os)?.cmd;
     String at(String name) => '${game.path}/$name';
 
+    test('only the older Unity player gets the legacy search path', () {
+      final managed = Directory(at('ADanceOfFireAndIce.app/Contents/Resources/Data/Managed'))..createSync(recursive: true);
+      File(at('celestine/legacy/netstandard.dll')).createSync(recursive: true);
+      final arg = 'DOORSTOP_MONO_DLL_SEARCH_PATH_OVERRIDE=${at('celestine/legacy')}';
+      expect(cmd('macos', LoaderKind.celestine), contains(arg));
+      File('${managed.path}/netstandard.dll').createSync();
+      expect(cmd('macos', LoaderKind.celestine), isNot(contains(arg)));
+    });
+
     test('macOS opens the app with what the loader needs', () {
       expect(cmd('macos', LoaderKind.none), isNull);
       final app = at('ADanceOfFireAndIce.app');

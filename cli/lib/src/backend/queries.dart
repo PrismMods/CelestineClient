@@ -10,7 +10,118 @@ import '../mod_commands.dart' show targetFor;
 import '../report_command.dart';
 import '../tui.dart';
 import '../update_command.dart';
+import 'jobs.dart' show stopGameVersion;
 import 'protocol.dart';
+
+// Use the same grouping and disabled entries as Installed, without fetching
+// the catalog or changing global game paths to inspect a saved profile.
+Map<String, Object> _instancePreview(String? root, LoaderKind? live, {required bool awc}) {
+  if (root == null) return {'loader': 'none', 'mods': 0};
+  final record = AmmRecord.load(root, readOnly: true);
+  final loader = live ?? pickLoader(
+    celestine: CelestineLoader.present(root),
+    neoumm: NeoUmmLoader.present(root),
+    melon: Directory(p.join(root, 'MelonLoader')).existsSync(),
+    umm: File(p.join(root, InstanceProfiles.app, 'Contents/Resources/Data/Managed/UnityModManager/UnityModManager.dll')).existsSync(),
+    launch: record.method == null ? null : loaderOf(record.method!),
+  );
+  final on = ModOps.installedItems(Catalog([]), record, ModStore.scanInstalled(gameRoot: root), root);
+  final off = ModStore.scanArchived(gameRoot: root);
+  return {
+    'loader': loader.name,
+    'mods': on.length + off.length,
+    'installed': _installedRows(root, loader, record, on, off, awc: awc),
+  };
+}
+
+// The same local rows can paint the editor straight from the instance card.
+// Catalog names, compatibility and available updates arrive independently.
+Map<String, Object> _installedRows(String root, LoaderKind loader, AmmRecord record,
+    List<InstalledItem> items, List<ArchivedMod> archived, {required bool awc,
+    Catalog? cat, ModCompat? scans, InstalledBuild? build, Map<String?, String> latest = const {}}) {
+  final melon = loader == LoaderKind.melonLoader;
+  String rel(String path) =>
+      p.relative(path, from: root).replaceAll(r'\', '/');
+  final offDir = CelestineOff.dir(root, loader);
+  final offInGame = offDir == null ? const <String>{} : CelestineOff.read(offDir);
+  // Written by the loader while the game runs.
+  final switches = offDir == null
+      ? const <String, ({String id, bool on, bool live})>{}
+      : CelestineOff.switches(offDir);
+  List<String> at(InstalledItem i) => [
+    ?i.file?.path,
+    for (final x in record.mods[i.slug]?.paths ?? const <String>[]) p.join(root, x),
+  ];
+  return {
+    'on': [
+      for (final i in items)
+        {
+          if (awc && (at(i).isEmpty || !at(i).every(Awc.folder))) 'awcBlocked': true,
+          'slug': i.slug,
+          'name': i.name,
+          // What Turn off and Remove send: the record's slug, else the
+          // file's path, which ModOps.remove never matches to a record.
+          'ref': switch (i.file) {
+            null => i.slug,
+            final m => rel(m.path),
+          },
+          'recorded': i.file == null,
+          // Switched off in Celestine's menu: still in Mods/, not loaded.
+          if (offInGame.isNotEmpty && CelestineOff.idsAt(root, at(i)).any(offInGame.contains))
+            'offInGame': true,
+          // While the game runs, its switch flips in game at once.
+          if (switches.isNotEmpty && CelestineOff.liveIds(root, at(i), switches) != null) 'live': true,
+          'version': i.version,
+          'latest': ?latest[switch (i.file) {
+            null => record.mods[i.slug]?.paths.firstOrNull,
+            final m => rel(m.path),
+          }],
+          // The modlist.org branch it follows; absent for the default.
+          if (i.file == null) 'branch': ?record.mods[i.slug]?.branch,
+          // Its ray on Home.
+          if (cat != null) 'prism': ?i.prism,
+          // For the version installed, not the newest one.
+          if (scans != null) 'advice': ?_advice(
+            scans,
+            build,
+            [
+              i.entry?.ours?.id,
+              i.slug,
+              for (final at in [
+                ?i.file?.path,
+                for (final rel in record.mods[i.slug]?.paths ?? const <String>[]) p.join(root, rel),
+              ])
+                ModStore.infoField(at, 'Id'),
+            ],
+            i.version,
+            melon: melon,
+          ),
+        },
+    ],
+    'off': [
+      for (final a in archived)
+        {
+          if (awc && !Awc.archived(a)) 'awcBlocked': true,
+          'key': a.key,
+          // As for on-mods: the catalog's, else the folder's DisplayName.
+          // The archive itself only knows the slug or the folder's name.
+          'name':
+              (a.slug == null
+                  ? ModStore.infoField(a.items.first.$2, 'DisplayName')
+                  : cat?.find(a.slug!)?.name) ??
+              a.name,
+          'slug': a.slug,
+          // As for on-mods: the record's, else the folder's Info.json.
+          'version':
+              a.record?.version ??
+              switch (a.items) {
+                [(_, final copy)] => ModStore.infoField(copy, 'Version'),
+                _ => null,
+              },
+        },
+    ],
+  };
+}
 
 typedef Query = Future<Object?> Function(Ctx c, Map<String, Object?> args);
 
@@ -62,12 +173,21 @@ Map<String, Object?>? _advice(
           'build': buildLabel(b),
           'installed': label(build.buildId),
         },
-      UpdateGame(build: final b) => {'kind': 'update', 'build': buildLabel(b), 'installed': label(build.buildId)},
+      // While an older build is swapped in, Steam already has the newer one: going back is the way to it.
+      UpdateGame(build: final b) => {
+          'kind': 'update',
+          'build': buildLabel(b),
+          'installed': label(build.buildId),
+          if (build.older) 'back': true,
+        },
       // Builds are oldest first; a mod for a newer game won't come back to this one.
       WaitForUpdate(build: final b) => {
           'kind': 'wait',
           'build': buildLabel(b),
           if (c.builds.indexOf(b) > c.builds.indexWhere((x) => x.id == build.buildId)) 'newer': true,
+          // An older public build it fits, which the Loader tab can switch the game to.
+          if (SteamDepot.supported)
+            if (olderFit(c, r, build) case final o?) 'older': {'id': o.id, 'build': gameLabel(o)},
         },
       // It uses game code that none of the scanned builds has, so nothing to switch to either.
       NoAdvice() => {'kind': 'misfit'},
@@ -139,8 +259,27 @@ final Map<String, Query> queries = {
     }
   },
   // The page can't follow file:// links outside its own folder.
+  'verifySteam': (c, _) async {
+    final game = (await _game(c)).gamePath;
+    if (VersionSwap.hasState(game)) throw 'Use the local instance repair controls.';
+    await openWith([Platform.isMacOS ? 'open' : 'xdg-open', 'steam://validate/977950']);
+    return null;
+  },
   'openPath': (c, a) async {
-    final path = a['path'] as String? ?? '';
+    var path = a['path'] as String? ?? '';
+    if (a['kind'] == 'mods' || a['kind'] == 'log') {
+      final game = (await _game(c)).gamePath;
+      if (a['kind'] == 'mods') {
+        path = p.join(game, 'Mods');
+        if (Link(path).existsSync()) throw 'Cannot open a linked Mods directory.';
+        Directory(path).createSync();
+      } else {
+        final logs = (LoadReport.pathsOverride ?? LoadReport.candidates(game)).where(canOpen).map(File.new).toList()
+          ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+        if (logs.isEmpty) throw 'No game log yet.';
+        path = logs.first.path;
+      }
+    }
     if (!canOpen(path)) throw 'Cannot open $path';
     await openWith(
       Platform.isMacOS
@@ -151,14 +290,114 @@ final Map<String, Query> queries = {
     );
     return null;
   },
+  // The Loader tab's Game version: the older public builds there are, and the one swapped in.
+  'gameVersions': (c, _) async {
+    final f = await c.facts();
+    if (!f.found) return {'supported': false, 'branches': []};
+    final steam = await AppManifest.readSteam(f.gamePath);
+    var swap = VersionSwap.read(f.gamePath);
+    String? replaced;
+    // A game update, a verify or a branch switch in Steam: the older files are gone, what is kept is out of date.
+    if (swap != null && steam != null && swap.steamBuild != steam.buildId) {
+      replaced = swap.label;
+      VersionSwap.discard(f.gamePath);
+      swap = null;
+    }
+    final compat = await ModCompat.load();
+    String? label(String? id) => compat?.builds.where((b) => b.id == id).map(gameLabel).firstOrNull;
+    final public = compat?.branches.keys.toList() ?? ['public'];
+    final ready = compat != null && steam != null && SteamDepot.supported;
+    final branchList = ready ? branchBuilds(compat, steam) : const <Build>[];
+    final followed = VersionSwap.followed(f.gamePath);
+    final local = VersionSwap.instances(f.gamePath);
+    final activeId = swap?.build ?? steam?.buildId;
+    final profiles = {
+      for (final id in {steam?.buildId, swap?.build, ...local.map((b) => b.id)}.nonNulls)
+        id: InstanceProfiles(f.gamePath, id),
+    };
+    final private = await AppManifest.privateBranches(f.gamePath);
+    public.sort((a, b) => a == 'public' ? -1 : b == 'public' ? 1 : a.compareTo(b));
+    return {
+      // Older releases download only where mod-compat.json has the depot's manifests; branches are Steam's own, anywhere.
+      'supported': SteamDepot.supported,
+      'steam': label(steam?.buildId) ?? f.version,
+      'branch': steam?.branch,
+      'older': swap?.label,
+      'olderId': swap?.build,
+      'steamId': steam?.buildId,
+      'retainedProfiles': [
+        for (final b in compat?.builds ?? const <Build>[])
+          if (!profiles.containsKey(b.id) && RegExp(r'^[0-9]+$').hasMatch(b.id) &&
+              Directory(InstanceProfiles(f.gamePath, b.id).root).existsSync()) b.id,
+      ],
+      'profiles': {
+        for (final MapEntry(key: id, value: profile) in profiles.entries)
+          if (id != steam?.buildId || !Awc.matches(steam)) id: profile.summary,
+      },
+      'previews': {
+        for (final MapEntry(key: id, value: profile) in profiles.entries)
+          id: _instancePreview(id == activeId ? f.gamePath : profile.activeSnapshot,
+              id == activeId ? f.loader : null, awc: id == steam?.buildId && Awc.matches(steam)),
+      },
+      // Steam's own build kept as a copy is the Steam card while Steam is on it.
+      'instances': [
+        for (final b in local)
+          if (b.id != steam?.buildId)
+            {
+              'id': b.id,
+              'label': gameLabel(b),
+              if (b.branch != 'public') 'branch': b.branch,
+              'follows': ?followed[b.id],
+              if (followed[b.id] case final name?)
+                // A newer build already here is an instance of its own, with its own profiles: not this one's update.
+                if (branchList.where((x) => x.branch == name).firstOrNull case final now?
+                    when now.id != b.id && !local.any((x) => x.id == now.id || gameLabel(x) == gameLabel(now)) &&
+                      !Directory(InstanceProfiles(f.gamePath, now.id).root).existsSync())
+                  'update': now.id,
+            },
+      ],
+      // A private branch's build can't be downloaded again, so Steam's copy can be kept before Steam moves off it.
+      'keep': steam != null && private.any((b) => b.name == steam.branch) && !local.any((b) => b.id == steam.buildId),
+      'branchBuilds': [
+        for (final b in branchList) {'id': b.id, 'label': gameLabel(b), 'branch': b.branch},
+      ],
+      'replaced': replaced,
+      'builds': compat == null || steam == null || !SteamDepot.supported
+          ? null
+          : [
+              for (final b in releaseChoices(compat, steam))
+                if (!branchList.any((x) => x.id == b.id || gameLabel(x) == gameLabel(b))) {'id': b.id, 'label': gameLabel(b)},
+            ],
+      'branches': [
+        for (final name in public) {'name': name, 'build': label(compat?.branches[name])},
+        for (final b in private)
+          if (!public.contains(b.name))
+            {'name': b.name, 'build': label(b.buildId), 'description': b.description, 'private': true},
+      ],
+    };
+  },
+  // Steam's page for the game, where its Properties are a right-click away.
+  'openSteamGame': (c, _) async {
+    await openWith([Platform.isMacOS ? 'open' : 'xdg-open', 'steam://nav/games/details/977950']);
+    return null;
+  },
+  // Stops a gameVersion download; false when none runs.
+  'gameVersionStop': (c, _) async => stopGameVersion(),
   'state': (c, _) async {
     final f = await c.facts();
+    final awc = f.found && await Awc.active(f.gamePath);
+    final local = VersionSwap.read(f.gamePath);
     final info = loaderInfo(f);
     return {
       'found': f.found,
       'gamePath': f.gamePath,
       'os': f.os,
       'appleSilicon': f.appleSilicon,
+      if (VersionSwap.hasState(f.gamePath)) 'localBuild': local?.build ?? '',
+      if (local != null && RegExp(r'^[0-9]+$').hasMatch(local.build)) ...{
+        'localLabel': local.label,
+        'localProfile': InstanceProfiles(f.gamePath, local.build).active,
+      },
       'hasArm64Slice': f.hasArm64Slice,
       'version': f.version,
       'major': f.major,
@@ -167,7 +406,10 @@ final Map<String, Query> queries = {
       'loaderCopy': info.copy?.name,
       // Whose copy each method installs.
       'copies': {for (final m in Method.values) m.name: offeredCopy(m).name},
-      'method': c.config.defaultMethod.name,
+      'awc': awc,
+      if (awc) 'awcMods': Awc.minimum,
+      if (awc) 'awcExceptions': Awc.exceptions,
+      'method': awc ? 'native' : c.config.defaultMethod.name,
       'gameRunning': GameProcess.isRunning(),
       // 'closing' or 'stuck' once Steam was told to quit; the doctor says the rest.
       'steam': SteamConfig.exiting()?.name,
@@ -186,7 +428,7 @@ final Map<String, Query> queries = {
           ? currentMethod(f).name
           : null,
       'methods': [
-        for (final m in methodChoices(f, preselect: Method.ml).methods) m.name,
+        for (final m in methodChoices(f, preselect: Method.ml).methods) if (!awc || m == Method.native) m.name,
       ],
       // Its files are in the game folder, whether or not it is what runs.
       'celestine': f.found && CelestineLoader.present(f.gamePath),
@@ -246,7 +488,8 @@ final Map<String, Query> queries = {
   // where that can't be told.
   'loaderVersions': (c, _) async {
     final f = await c.facts();
-    final ms = methodChoices(f, preselect: Method.ml).methods;
+    final awc = f.found && await Awc.active(f.gamePath);
+    final ms = methodChoices(f, preselect: Method.ml).methods.where((m)=> !awc || m == Method.native).toList();
     Future<String?>? umm; // both UMM methods download the same 3 MB
     final vs = await Future.wait([
       for (final m in ms)
@@ -261,13 +504,14 @@ final Map<String, Query> queries = {
     // Alongside the catalog, so an unreachable GitHub costs one timeout, not two in a row.
     final compat = build == null ? null : ModCompat.load();
     final cat = await c.catalog();
-    final v2 = f.found ? f.isV2 : null;
+    final major = f.found ? f.major : null;
     // A mod the loader can't take is listed with the loader it needs, and
     // whether switching to MelonLoader, where this machine offers it, makes
     // it installable. Without a loader there is nothing to switch from.
     final now = f.found && f.loader != LoaderKind.none ? targetFor(f) : null;
+    final awc = Awc.matches(build);
     final ml =
-        now != null &&
+        !awc && now != null &&
             methodChoices(f, preselect: Method.ml).methods.contains(Method.ml)
         ? ModTarget(
             gameRoot: f.gamePath,
@@ -290,7 +534,7 @@ final Map<String, Query> queries = {
     return {
       'entries': [
         for (final e in cat.entries)
-          {
+          if (!awc || (Awc.entry(e,version(e)) && need(e,now)==null)) {
             'slug': e.slug,
             'name': e.name,
             'author': e.author,
@@ -309,7 +553,7 @@ final Map<String, Query> queries = {
             'modlist': e.theirs != null,
             // mods.json has its GitHub repo, so its releases can be picked.
             'releases': e.ours?.repo != null || e.ours?.repoMelon != null,
-            'visible': e.visibleOn(v2),
+            'visible': e.visibleOn(major),
             'needsLoader': need(e, now),
             'loaderFixable':
                 need(e, now) != null && ml != null && need(e, ml) == null,
@@ -325,6 +569,7 @@ final Map<String, Query> queries = {
     final record = AmmRecord.load(f.gamePath);
     final disk = ModStore.scanInstalled();
     final build = await AppManifest.read(f.gamePath);
+    final awc = Awc.matches(build);
     final compat = build == null ? null : ModCompat.load();
     // Installed works offline: without a catalog, no catalog names or latest.
     Catalog? cat;
@@ -359,90 +604,13 @@ final Map<String, Query> queries = {
         ? const <Upgrade>[]
         : [
             for (final u in ModOps.upgrades(cat, record, disk, targetFor(f), branches: branches).upgrades)
-              if (_mayFit(_entryAdvice(scans, build, u.entry, u.to, melon: melon))) u,
+              if ((!awc || Awc.entry(u.entry,u.to)) && _mayFit(_entryAdvice(scans, build, u.entry, u.to, melon: melon))) u,
           ];
     final latest = {for (final u in ups) u.oldPaths.first: u.to};
     // Offline there's no catalog: keep Celestine's last updates.json rather than clearing its dots.
     if (cat != null) await _writeUpdates(f.gamePath, ups);
-    String rel(String path) =>
-        p.relative(path, from: f.gamePath).replaceAll(r'\', '/');
-    final offDir = CelestineOff.dir(f.gamePath, f.loader);
-    final offInGame = offDir == null ? const <String>{} : CelestineOff.read(offDir);
-    // Written by the loader while the game runs.
-    final switches = offDir == null
-        ? const <String, ({String id, bool on, bool live})>{}
-        : CelestineOff.switches(offDir);
-    List<String> at(InstalledItem i) => [
-      ?i.file?.path,
-      for (final x in record.mods[i.slug]?.paths ?? const <String>[]) p.join(f.gamePath, x),
-    ];
-    return {
-      'on': [
-        for (final i in items)
-          {
-            'slug': i.slug,
-            'name': i.name,
-            // What Turn off and Remove send: the record's slug, else the
-            // file's path, which ModOps.remove never matches to a record.
-            'ref': switch (i.file) {
-              null => i.slug,
-              final m => rel(m.path),
-            },
-            'recorded': i.file == null,
-            // Switched off in Celestine's menu: still in Mods/, not loaded.
-            if (offInGame.isNotEmpty && CelestineOff.idsAt(f.gamePath, at(i)).any(offInGame.contains))
-              'offInGame': true,
-            // While the game runs, its switch flips in game at once.
-            if (switches.isNotEmpty && CelestineOff.liveIds(f.gamePath, at(i), switches) != null) 'live': true,
-            'version': i.version,
-            'latest': ?latest[switch (i.file) {
-              null => record.mods[i.slug]?.paths.firstOrNull,
-              final m => rel(m.path),
-            }],
-            // The modlist.org branch it follows; absent for the default.
-            if (i.file == null) 'branch': ?record.mods[i.slug]?.branch,
-            // Its ray on Home.
-            'prism': ?i.prism,
-            // For the version installed, not the newest one.
-            'advice': ?_advice(
-              scans,
-              build,
-              [
-                i.entry?.ours?.id,
-                i.slug,
-                for (final at in [
-                  ?i.file?.path,
-                  for (final rel in record.mods[i.slug]?.paths ?? const <String>[]) p.join(f.gamePath, rel),
-                ])
-                  ModStore.infoField(at, 'Id'),
-              ],
-              i.version,
-              melon: melon,
-            ),
-          },
-      ],
-      'off': [
-        for (final a in ModStore.scanArchived())
-          {
-            'key': a.key,
-            // As for on-mods: the catalog's, else the folder's DisplayName.
-            // The archive itself only knows the slug or the folder's name.
-            'name':
-                (a.slug == null
-                    ? ModStore.infoField(a.items.first.$2, 'DisplayName')
-                    : cat?.find(a.slug!)?.name) ??
-                a.name,
-            'slug': a.slug,
-            // As for on-mods: the record's, else the folder's Info.json.
-            'version':
-                a.record?.version ??
-                switch (a.items) {
-                  [(_, final copy)] => ModStore.infoField(copy, 'Version'),
-                  _ => null,
-                },
-          },
-      ],
-    };
+    return _installedRows(f.gamePath, f.loader, record, items, ModStore.scanArchived(),
+        awc: awc, cat: cat, scans: scans, build: build, latest: latest);
   },
   'history': (c, _) async {
     final f = await _game(c);
@@ -486,13 +654,21 @@ final Map<String, Query> queries = {
   'versions': (c, args) async {
     final e = (await c.catalog()).find('${args['slug']}');
     if (e == null) return const [];
+    final f = await c.facts();
+    final awc = await Awc.active(f.gamePath);
     return [
-      for (final v in await ModOps.versions(e, targetFor(await c.facts())))
+      for (final v in await ModOps.versions(e, targetFor(f)))
+        if (!awc || Awc.entry(e,v.version))
         {'tag': v.tag, 'version': v.version, 'beta': v.beta, 'notes': v.notes},
     ];
   },
-  'branches': (c, args) async => [
+  'branches': (c, args) async {
+    final awc = await Awc.active((await c.facts()).gamePath);
+    final e = awc ? (await c.catalog()).find('${args['slug']}') : null;
+    return [
     for (final b in await ModlistClient.branches('${args['slug']}'))
+      if (!awc || (e!=null && Awc.entry(e,b.version)))
       {'name': b.name, 'beta': b.isBeta, 'version': b.version, 'notes': b.changelog},
-  ],
+  ];
+  },
 };

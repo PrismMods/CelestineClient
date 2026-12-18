@@ -101,10 +101,24 @@ void main() {
 
   test('visibleOn hides v2:false on v2', () {
     final c = Catalog.merge(ours, [theirs('x')]);
-    expect(c.find('old')!.visibleOn(true), false);
-    expect(c.find('old')!.visibleOn(false), true);
+    expect(c.find('old')!.visibleOn(2), false);
+    expect(c.find('old')!.visibleOn(3), true);
     expect(c.find('old')!.visibleOn(null), true);
-    expect(c.find('x')!.visibleOn(true), true);
+    expect(c.find('x')!.visibleOn(2), true);
+  });
+
+  test('v1 picks 1.x builds; unset, 1.x follows v3', () {
+    final c = Catalog.merge(const [
+      Mod(id: 'Legacy', slug: 'legacy', url: 'u', v1Set: true, v2: false, v3: false),
+      Mod(id: 'New', slug: 'new', url: 'u'),
+      Mod(id: 'Two', slug: 'two', url: 'u', v3: false),
+    ], []);
+    expect([1, 2, 3].map(c.find('legacy')!.visibleOn), [true, false, false]);
+    expect(c.find('legacy')!.gameVersions, ['1.x']);
+    expect([1, 2, 3].map(c.find('new')!.visibleOn), [true, true, true]);
+    expect(c.find('new')!.gameVersions, ['2.x', '3.x']);
+    expect(c.find('two')!.visibleOn(1), false);
+    expect(Mod.fromJson({'id': 'L', 'url': 'u', 'v1': true, 'v3': false}).v1, true);
   });
 
   final modsJson = jsonEncode({

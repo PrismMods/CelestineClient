@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'game_state.dart';
+import 'platform/game_paths.dart';
 import 'platform/steam_config.dart';
 
 /// Whether ADOFAI is running, from the process list, and quitting or
@@ -21,7 +22,9 @@ class GameProcess {
     _refuses = refuses;
   }
 
-  static bool isRunning() {
+  static bool isRunning() => GamePaths.editor == null && liveRunning();
+
+  static bool liveRunning() {
     if (_override case final o?) return o;
     try {
       if (Platform.isWindows) {
@@ -104,7 +107,7 @@ class GameProcess {
     }
     const url = 'steam://rungameid/${SteamConfig.appId}';
     final cmd = Platform.isMacOS
-        ? const ['open', url]
+        ? ['open', ...SteamConfig.macOpenArgs(hidden: !SteamConfig.isSteamRunning(), url: url)]
         : Platform.isWindows
             ? const ['cmd', '/c', 'start', '', url]
             : const ['xdg-open', url];
@@ -139,6 +142,10 @@ class GameProcess {
           LoaderKind.celestine => {
               'DOORSTOP_ENABLED': '1',
               'DOORSTOP_TARGET_ASSEMBLY': at('celestine/Celestine.Core.dll'),
+              if (File(at('celestine/legacy/netstandard.dll')).existsSync() &&
+                  !File(p.join(app, 'Contents/Resources/Data/Managed/netstandard.dll')).existsSync() &&
+                  !File(p.join(app, 'Contents/Resources/Data/Managed/Newtonsoft.Json.dll')).existsSync())
+                'DOORSTOP_MONO_DLL_SEARCH_PATH_OVERRIDE': at('celestine/legacy'),
               'DYLD_INSERT_LIBRARIES': at('libdoorstop.dylib'),
             },
           LoaderKind.melonLoader => {

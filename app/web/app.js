@@ -6,7 +6,7 @@
 
 const $ = (sel) => document.querySelector(sel);
 
-const TABS = ['home', 'browse', 'installed', 'loader', 'settings'];
+const TABS = ['home', 'browse', 'installed', 'adofai', 'loader', 'profiles', 'settings'];
 
 // The Settings tab's choices, kept in the page's own storage.
 const saved = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -39,8 +39,20 @@ let installedSort = savedSort('installedSort', INSTALLED_SORTS);
 // Each list can run the other way round; most downloads, newest, updates and on come first unless turned.
 let browseRev = saved('browseRev') === 'on';
 let installedRev = saved('installedRev') === 'on';
-// Browse can leave out mods that don't work with the installed game (adviceWarns); unchecked ones stay.
-let hideMisfits = saved('hideMisfits') === 'on';
+const fitFilters = { browse: 'all', installed: 'all' };
+const matchesFit = (filter, advice) => {
+  const kind = adviceWarns(advice) ? 'warning' : advice?.kind === 'fits' ? 'fits' : 'unknown';
+  return filter === 'all' || filter === kind;
+};
+const fitSelect = (page) => h('select', {
+  class: 'build', 'aria-label': t('compatibility'), 'data-key': 'compatibility',
+  onchange: (event) => {
+    fitFilters[page] = event.target.value;
+    render();
+  },
+}, [['all', 'all'], ['fits', 'fitYes'], ['warning', 'fitWarning'],
+    ['unknown', 'fitUnknown']]
+  .map(([value, key]) => h('option', { value, selected: value === fitFilters[page] }, t(key))));
 const DESC_FIRST = new Set(['downloads', 'updated', 'updates', 'on']);
 const sorted = (sorts, by, rev) => (a, b) => (rev ? -1 : 1) * (sorts[by](a, b) || byName(a, b));
 // The button that turns a list: its arrow says which way it runs now.
@@ -52,6 +64,8 @@ function sortDir(by, rev, onclick) {
 
 const S = {
   tab: 'home',
+  editorBuild: null, // inactive build being edited, independent of the live game
+  iconPick: null, // the instance whose icon list is open
   version: '',
   update: null, // the newer version, when there is one
   doctor: null, // what's wrong with the installation, once known
@@ -77,7 +91,8 @@ const S = {
   stuck: false, // that line is about the game not quitting, so it offers Force quit
   preview: null, // the migration preview: {method, re, plan, error, move}
   then: null, // the mod install to start once a loader switch succeeds
-  panel: null, // that switch's finished panel, kept while the install runs
+  cardPanel: null,
+  loaderPanel: null, // that switch's finished panel, kept while the install runs
   confirm: null, // {text, hint, ok, danger, twoStep, armed, onOk, alt, onAlt}
   search: '',
   category: null,
@@ -142,9 +157,13 @@ let nextId = 1;
 const waiting = new Map();
 
 function request(op, args = {}) {
+  const epoch = editorEpoch;
+  const scoped = !['gameVersions', 'waitGame', 'checkUpdate', 'celestineRelease'].includes(op);
+  if (scoped && S.editorBuild) args = {...args, editorBuild:S.editorBuild};
   const id = nextId++;
   return new Promise((resolve) => {
-    waiting.set(id, resolve);
+    // A late catalog or mod list from the previous instance cannot populate this editor.
+    waiting.set(id, reply => { if (!scoped || epoch === editorEpoch) resolve(reply); });
     window.webkit.messageHandlers.amm.postMessage(JSON.stringify({ v: 1, id, op, args }));
   });
 }
@@ -188,7 +207,7 @@ function gotState(s) {
   if (s && wasRunning === false && s.gameRunning) gameOpened();
   if (s && wasRunning && !s.gameRunning) shell('show');
   watchGame();
-  sendSpeed();
+  if (!S.editorBuild) sendSpeed();
   if (closed && S.stuck) {
     S.notice = null;
     S.stuck = false;
@@ -221,10 +240,14 @@ function gameOpened() {
 // While the game hides this window, the backend tells when it opens and closes: a hidden page's timers slow down.
 let asked = false;
 function watchGame() {
+  if (S.editorBuild) return;
   if (asked || !hideWhilePlaying || !S.state) return;
   asked = true;
-  request('waitGame', { open: !S.state.gameRunning }).then(() => request('state')).then((r) => {
+  request('waitGame', { open: !S.state.gameRunning }).then(() => {
     asked = false;
+    if (S.editorBuild) return {ok:false};
+    return request('state');
+  }).then((r) => {
     if (!r.ok) return;
     gotState(r.data);
     render();
@@ -296,10 +319,15 @@ function refresh() {
     ['failed', 'failed', null],
     ['doctor', 'doctor', null],
   ]) {
+    if (S.editorBuild && (op === 'failed' || op === 'doctor')) continue;
     const got = request(op).then((r) => {
       S[key] = r.ok ? r.data : fallback;
       if (op === 'doctor') S.looked = true;
-      if (op === 'installed') S.installedError = r.ok ? null : r.error;
+      if (op === 'installed') {
+        S.installedError = r.ok ? null : r.error;
+        const preview = editorPreview();
+        if (preview && r.ok) preview.installed = r.data;
+      }
       render();
     });
     if (op === 'installed') installed = got;
@@ -355,13 +383,14 @@ const flipping = () => busy() && S.job.op in FLIPS;
 
 async function runJob(op, args, key) {
   if (busy()) return;
+  if (key === "loader") S.switchOpen = false;
   S.notice = null;
   S.stuck = false;
   // The job id is the id of the request that starts it.
   // A restart goes through Steam.
   const restart = op === 'pendingApply' && args.restart;
   if (restart) S.direct = false;
-  S.job = { id: nextId, op, key, starts: restart || op === 'play', lines: [], progress: null, subtitle: '', code: null };
+  S.job = { id: nextId, op, key, replacement: args.replaces && [args.replaces, args.build], local: op === 'gameVersion' && S.gameVersions?.instances?.some((b) => b.id === args.build), starts: restart || op === 'play', lines: [], progress: null, subtitle: '', code: null };
   render();
   const r = await request(op, args);
   if (!r.ok) {
@@ -406,12 +435,53 @@ function jobEvent(m) {
   else if (m.event === 'done') {
     j.code = m.code;
     j.progress = null;
+    if (j.op.startsWith('mod') || j.op.startsWith('loader') || j.op === 'revert') {
+      const preview = editorPreview();
+      if (preview) delete preview.installed;
+    }
+    if (j.op === 'modMove' && j.code === 0) {
+      S.picked = S.gameVersions = null;
+      S.notice = t('transferDone');
+    }
     if (j.starts && j.code === 0) S.starting = Date.now();
+    if (S.editorBuild && j.op === 'gameVersionProfile') editorEpoch++;
     const { state, installed } = refresh();
     if (j.code !== 0) S.flips.delete(j.key);
     else installed.then(() => S.flips.delete(j.key));
-    if (j.op.startsWith('loader')) {
-      loadCatalog(); // which mods need another loader has changed
+    if (S.editorBuild && j.op === 'gameVersionProfile') {
+      S.job = null;
+      S.gameVersions = S.installed = S.catalog = null;
+      if (j.code !== 0) S.notice = j.lines.map(lineText).join('\n') || t('failed');
+      loadCatalog();
+      return;
+    }
+    if (j.op.startsWith('loader') || j.op.startsWith('gameVersion')) {
+      if (j.op.startsWith('gameVersion')) {
+        if (j.code === 0 && j.replacement) {
+          const [from, to] = j.replacement, icons = instanceIcons();
+          if (icons[from]) {
+            icons[to] = icons[from];
+            delete icons[from];
+            save('instanceIcons', JSON.stringify(icons));
+          }
+        }
+        S.gameVersions = S.preview = S.loaderPanel = S.versionSel = S.versionPick = null;
+        S.versions = {};
+        S.branches = {};
+        S.loaderVersions = S.catalog = S.category = S.installed = null;
+        S.flips.clear();
+        const target = S.returnEditor;
+        S.returnEditor = null;
+        if (j.code === 0 && target) {
+          state.then(() => {
+            if (S.job !== j) return;
+            S.job = null;
+            if (S.tab === 'adofai') openTab(target);
+            else render();
+          });
+        }
+      }
+      loadCatalog(); // which mods need another loader, or fit the game, has changed
       const next = S.then;
       S.then = null;
       // Exit code 0 isn't proof of the switch: install only once the game
@@ -420,7 +490,7 @@ function jobEvent(m) {
         state.then(() => {
           if (S.state?.loader !== 'melonLoader' || busy()) return;
           if (S.job === j) {
-            S.panel = j;
+            S.loaderPanel = j;
             S.job = null;
           }
           next();
@@ -519,13 +589,16 @@ function draw() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
   for (const el of document.querySelectorAll('[data-tp]')) el.placeholder = t(el.dataset.tp);
+  drawEditor();
+  const problems = loadProblems();
   for (const b of document.querySelectorAll('[data-tab]')) {
-    b.classList.toggle('on', b.dataset.tab === S.tab);
-    b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false');
+    const selected = b.dataset.tab === S.tab;
+    b.classList.toggle('on', selected);
+    b.setAttribute('aria-current', selected ? 'page' : 'false');
     // data-t above just reset the text, so a badge never doubles up.
     const bad = b.dataset.tab === 'loader' ? S.doctor?.filter((x) => x.problem).length
-      : b.dataset.tab === 'installed' && S.installed ? loadProblems().length : 0;
-    if (bad) b.append(h('span', { class: 'badge', role: 'img', 'aria-label': tn(b.dataset.tab === 'loader' ? 'nProblems' : 'failedTitle', bad) }, String(bad)));
+      : b.dataset.tab === 'installed' && S.installed ? problems.length : 0;
+    if (bad) b.append(h('span', { class: 'badge', role: 'img', 'aria-label': b.dataset.tab === 'loader' ? tn('nProblems', bad) : problemTitle(problems) }, String(bad)));
   }
   for (const id of TABS) $('#' + id).hidden = S.tab !== id;
 
@@ -538,7 +611,7 @@ function draw() {
   }
 
   document.body.classList.toggle('flipping', flipping());
-  ({ home: drawHome, browse: drawBrowse, installed: drawInstalled, loader: drawLoader, settings: drawSettings })[S.tab]();
+  ({ home: drawHome, browse: drawBrowse, installed: drawInstalled, adofai: drawAdofai, loader: drawLoader, profiles: drawProfiles, settings: drawSettings })[S.tab]();
   drawFooter();
   drawReport();
   drawCard();
@@ -589,8 +662,21 @@ function change(key, value, el, ms, frames, easing = OUT) {
   if (el && f && !still() && now - at < ms) el.animate(f, { duration: ms, easing }).currentTime = now - at;
 }
 
+// Headers and pages survive redraws. Run one transition per navigation,
+// and wait for the real content when a panel is still loading.
+function enterPanel(key, value, el, ms, from) {
+  const previous = last[key];
+  if (previous?.value === value && !still()) return;
+  previous?.animation?.cancel();
+  const animate = previous && value != null && !arriving && !still();
+  last[key] = { value, animation: animate
+    ? el.animate([{opacity:0, transform:`translateX(${from}px)`}, REST], {duration:scaled(ms), easing:OUT})
+    : null };
+}
+
 const depth = () => TABS.indexOf(S.tab)
-  + (S.tab !== 'loader' ? 0 : S.panel || S.job?.op.startsWith('loader') ? 0.2 : S.preview ? 0.1 : 0);
+  + (S.tab === 'adofai' ? (S.job?.op.startsWith('gameVersion') ? 0.2 : S.versionPick ? 0.1 : 0)
+    : S.tab !== 'loader' ? 0 : S.loaderPanel || S.job?.op.startsWith('loader') ? 0.2 : S.preview ? 0.1 : 0);
 
 // Moves [el] from where the last draw had it, when something new pushed it aside; [by]: the element that says how far.
 function glide(key, el, by = el) {
@@ -625,7 +711,8 @@ function arrive() {
 
 function motion() {
   // What comes late, as the installed list does, fades in, and what it pushes aside glides.
-  for (const el of document.querySelectorAll('.tabs button, #report-open')) glide(el.dataset.tab ?? el.id, el);
+  // Animate each rail as one unit so hidden buttons never glide from (0, 0).
+  enterPanel('editorTabs', editing(), editing() ? $('#editor') : $('#global'), 200, editing() ? -24 : 24);
   for (const el of document.querySelectorAll('.badge')) appear(`badge ${el.parentElement.dataset.tab}`, el);
   if (S.version) appear('version', $('#foot-right'));
   if (S.tab === 'home') {
@@ -635,9 +722,15 @@ function motion() {
     for (const el of $('#home-rows').children) appear(`row ${el.textContent}`, el);
   }
 
-  // Another page slides in from the side it lies on.
-  change('page', depth(), $('#' + S.tab), 150,
-    (was) => [{ opacity: 0, transform: `translateX(${depth() > was ? 12 : -12}px)` }, REST]);
+  // Animate the actual content, even when the request outlasts the tab transition.
+  // Updating metadata in an already visible list should never replay the entrance.
+  const ready = S.tab === 'installed' ? S.installed || S.installedError
+    : S.tab === 'browse' ? S.catalog || S.catalogError
+    : S.tab === 'loader' ? S.state || S.stateError
+    : S.tab === 'profiles' ? S.gameVersions && S.gameVersions !== 'loading' : true;
+  const page = ready ? depth() + '/' + (editing() ? editorEpoch : '') : null;
+  enterPanel('page', page, $('#' + S.tab), 180, depth() > last.pageDepth ? 12 : -12);
+  if (ready) last.pageDepth = depth();
 
   // A switch's dot fills or empties. Two copies of a mod share a name, so count them.
   const seen = {};
@@ -704,18 +797,54 @@ function fit(el, from) {
 // stays what holds the value, and gets its change event, even when a redraw has replaced it meanwhile.
 let menu = null; // the open list: { el, select, at }
 
-function openMenu(select) {
+const searchable = (select) => select.matches('#adofai select.build, .releases select.build');
+
+function openMenu(select, initial = '') {
   const options = [...select.options];
-  const el = h('div', { class: 'menu', role: 'listbox', tabindex: '-1', 'aria-label': select.ariaLabel ?? select.labels[0]?.textContent },
+  const list = h('div', { class: 'menu-options', id: 'menu-options', role: 'listbox', tabindex: '-1', 'aria-label': select.ariaLabel ?? select.labels[0]?.textContent },
     options.map((o, i) => h('div', {
       id: `option-${i}`, role: 'option', 'aria-selected': String(o.selected), 'aria-disabled': o.disabled && 'true',
       onmousemove: () => pointAt(i), onclick: () => pick(i),
     }, o.textContent)));
-  menu = { el, select, at: -1 };
+  const input = searchable(select) && h('input', {
+    type: 'text', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': list.id,
+    'aria-autocomplete': 'list', 'aria-label': t('versionSearch'), class: 'version-input', placeholder: select.selectedOptions[0]?.textContent || t('versionSearch'),
+    autocomplete: 'off', spellcheck: 'false',
+  });
+  const empty = h('span', { class: 'dim', role: 'status', hidden: true }, t('versionNoMatch'));
+  const el = h('div', { class: 'menu' }, list, empty);
+  // rows[i] is options[i]'s row; order holds the shown ones' indices top to bottom.
+  const rows = [...list.children];
+  menu = { el, list, input, select, at: -1, rows, order: options.map((_, i) => i) };
+  const filter = () => {
+    const words = input.value.trim().toLowerCase().replace(/^v(?=[0-9])/, '').split(/\s+/);
+    // Versions that start with the typed number come first: "1." lists 1.16.0 before 3.1.2, "1.1" lists 1.1 and 1.11.
+    const lead = words.find((w) => /^[0-9]/.test(w));
+    const leads = (i) => lead && options[i].textContent.match(/[0-9]+(\.[0-9]+)*/)?.[0].startsWith(lead);
+    const shown = options.map((_, i) => i).filter((i) => words.every((w) => options[i].textContent.toLowerCase().includes(w)));
+    menu.order = [...shown.filter(leads), ...shown.filter((i) => !leads(i))];
+    rows.forEach((r) => { r.hidden = true; });
+    menu.order.forEach((i) => { rows[i].hidden = false; });
+    list.replaceChildren(...menu.order.map((i) => rows[i]), ...rows.filter((r) => r.hidden));
+    const first = menu.order.find((i) => !options[i].disabled) ?? -1;
+    empty.hidden = first >= 0;
+    rows[menu.at]?.classList.remove('at');
+    menu.at = -1;
+    input.removeAttribute('aria-activedescendant');
+    list.scrollTop = 0;
+    pointAt(input.value.trim() ? first : select.selectedIndex);
+  };
+  if (input) input.addEventListener('input', filter);
   el.addEventListener('click', (ev) => ev.stopPropagation()); // a click outside a mod's card would close the card
   el.addEventListener('keydown', menuKey);
   document.body.append(el);
   const r = select.getBoundingClientRect();
+  if (input) {
+    Object.assign(input.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    input.addEventListener('keydown', menuKey);
+    input.addEventListener('click', ev => ev.stopPropagation());
+    document.body.append(input);
+  }
   const below = innerHeight - r.bottom - 12, above = r.top - 12;
   const up = el.offsetHeight > below && above > below;
   Object.assign(el.style, {
@@ -724,15 +853,18 @@ function openMenu(select) {
     [up ? 'bottom' : 'top']: `${up ? innerHeight - r.top + 4 : r.bottom + 4}px`,
   });
   el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
-  el.focus({ preventScroll: true });
-  pointAt(select.selectedIndex);
+  (input || list).focus({ preventScroll: true });
+  if (initial) { input.value = initial; filter(); }
+  else pointAt(select.selectedIndex);
   if (!still()) el.animate([{ opacity: 0, transform: `translateY(${up ? 6 : -6}px)` }, REST], { duration: scaled(150), easing: OUT });
 }
 
 function closeMenu() {
-  const { el, select } = menu;
+  const { el, select, input } = menu;
+  const focused = el.contains(document.activeElement) || input === document.activeElement;
   menu = null;
-  if (document.activeElement === el && select.isConnected) select.focus({ preventScroll: true });
+  if (input) input.remove();
+  if (focused && select.isConnected) select.focus({ preventScroll: true });
   if (still()) return el.remove();
   el.inert = true;
   el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: scaled(120), easing: OUT, fill: 'forwards' });
@@ -740,12 +872,12 @@ function closeMenu() {
 }
 
 function pointAt(i) {
-  const { el, at } = menu;
-  if (i === at || !el.children[i]) return;
-  el.children[at]?.classList.remove('at');
-  el.children[i].classList.add('at');
-  el.children[i].scrollIntoView({ block: 'nearest' });
-  el.setAttribute('aria-activedescendant', `option-${i}`);
+  const { list: el, rows, at, input } = menu;
+  if (i === at || !rows[i]) return;
+  rows[at]?.classList.remove('at');
+  rows[i].classList.add('at');
+  rows[i].scrollIntoView({ block: 'nearest' });
+  (input || el).setAttribute('aria-activedescendant', `option-${i}`);
   menu.at = i;
 }
 
@@ -762,23 +894,26 @@ function pick(i) {
 function menuKey(e) {
   e.stopPropagation(); // Escape closes the list, not the card or dialog under it
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.isComposing) return;
+  if (menu.input && !['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) return;
   const options = [...menu.select.options];
-  // The next option from [i] on, going [step] at a time, that can be picked and passes [test].
-  const next = (i, step, test = () => true) => {
-    for (; options[i]; i += step) if (!options[i].disabled && test(options[i])) return i;
+  // The next shown option from place [p] in the list on, going [step] at a time, that can be picked and passes [test].
+  const { at, order } = menu;
+  const next = (p, step, test = () => true) => {
+    for (; p >= 0 && p < order.length; p += step) if (!options[order[p]].disabled && test(options[order[p]])) return order[p];
     return -1;
   };
-  const { at } = menu;
+  const pos = order.indexOf(at);
   if (e.key === 'Tab') return closeMenu();
   if (e.key === 'Escape') closeMenu();
-  else if (e.key === 'Enter' || e.key === ' ') pick(at);
-  else if (e.key === 'ArrowDown') pointAt(next(at + 1, 1));
-  else if (e.key === 'ArrowUp') pointAt(next(at - 1, -1));
+  else if (e.key === 'Enter' || e.key === ' ') { if (at >= 0) pick(at); }
+  else if (e.key === 'ArrowDown') pointAt(next(pos + 1, 1));
+  else if (e.key === 'ArrowUp') pointAt(next(pos - 1, -1));
   else if (e.key === 'Home') pointAt(next(0, 1));
-  else if (e.key === 'End') pointAt(next(options.length - 1, -1));
+  else if (e.key === 'End') pointAt(next(order.length - 1, -1));
   else if (e.key.length === 1) {
     const starts = (o) => o.textContent.toLowerCase().startsWith(e.key.toLowerCase());
-    const i = next(at + 1, 1, starts);
+    const i = next(pos + 1, 1, starts);
     pointAt(i < 0 ? next(0, 1, starts) : i);
   } else return;
   e.preventDefault();
@@ -789,7 +924,7 @@ function startMenus() {
   const swallow = (e) => { e.stopPropagation(); e.preventDefault(); };
   document.addEventListener('mousedown', (e) => {
     document.removeEventListener('click', swallow, true);
-    if (menu?.el.contains(e.target)) return;
+    if (menu?.el.contains(e.target) || menu?.input === e.target) return;
     const was = menu?.select;
     if (menu) { closeMenu(); document.addEventListener('click', swallow, { capture: true, once: true }); }
     const select = e.target.closest('select');
@@ -798,11 +933,13 @@ function startMenus() {
     if (select !== was) openMenu(select);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.target.tagName !== 'SELECT' || ![' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    if (e.target.tagName !== 'SELECT' || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    const typed = searchable(e.target) && e.key.length === 1 && e.key !== ' ';
+    if (!typed && ![' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
     e.preventDefault();
-    openMenu(e.target);
+    openMenu(e.target, typed ? e.key : '');
   });
-  const away = (e) => { if (menu && (e.target === window || !menu.el.contains(e.target))) closeMenu(); };
+  const away = (e) => { if (menu && e.target !== menu.input && (e.target === window || !menu.el.contains(e.target))) closeMenu(); };
   document.addEventListener('scroll', away, true);
   addEventListener('resize', away);
   addEventListener('blur', away);
@@ -810,8 +947,137 @@ function startMenus() {
 
 // ---- Home ----
 
+const editing = () => ['installed','loader','browse','profiles'].includes(S.tab);
+const activeId = (v) => v?.olderId ?? v?.steamId;
+const editorId = v => S.editorBuild ?? activeId(v);
+const editorPreview = () => S.gameVersions?.previews?.[editorId(S.gameVersions)];
+let editorEpoch = 0;
+
+function setEditorTarget(build) {
+  if (build === S.editorBuild) return;
+  S.editorBuild = build;
+  editorEpoch++;
+  // The card scan already has the local mod rows. Show them on the first
+  // frame, then patch in compatibility and update information in place.
+  S.installed = editorPreview()?.installed ?? null;
+  S.state = S.catalog = S.doctor = S.failed = S.newer = null;
+  S.preview = S.loaderPanel = S.loaderVersions = S.then = S.notice = null;
+  S.catalogError = S.installedError = S.stateError = S.newerThan = null;
+  S.versions = {};
+  S.branches = {};
+  S.history = [];
+  S.queue = [];
+  S.switchOpen = S.filesOpen = S.checking = false;
+  S.flips.clear();
+  if (S.job?.code != null) S.job = null;
+  $('#new-profile').hidden = true;
+  refresh();
+  loadCatalog();
+}
+
+function editInstance(build, tab) {
+  if (busy()) return;
+  const v = S.gameVersions;
+  if (tab === 'profiles' && !v?.profiles?.[build]) tab = 'installed';
+  setEditorTarget(build === activeId(v) ? null : build);
+  S.installed ??= editorPreview()?.installed ?? null;
+  openTab(tab);
+  clearTimeout(timer);
+  timer = 0;
+  draw();
+}
+
+function drawEditor() {
+  $('#back-instances').disabled = busy();
+  $('#global').hidden = editing();
+  $('#editor-status').hidden = $('#editor').hidden = !editing();
+  if (!editing()) {
+    $('#awc-rules').hidden = true;
+    return;
+  }
+  fill($('#editor-status'), statusLine());
+  if (!S.gameVersions) loadGameVersions();
+  const v = S.gameVersions;
+  const rules = S.state?.awcMods;
+  $('#awc-rules').hidden = !rules;
+  if (rules) {
+    setText($('#awc-summary'), t('awcRules'));
+    setText($('#awc-list'), Object.entries(rules).map(([id, min]) => {
+      const extra = S.state.awcExceptions?.[id];
+      return min ? id + ' ≥ ' + min + (extra ? ' / ' + extra : '') : id;
+    }).join(' · '));
+  }
+  const profile = v?.profiles?.[editorId(v)];
+  const picker = $('#editing-build');
+  const active = editorId(v);
+  const builds = new Map();
+  if (v?.steamId) builds.set(v.steamId, 'ADOFAI ' + v.steam + ' · Steam · ' + (v.branch ?? 'public'));
+  for (const b of v?.instances ?? []) builds.set(b.id, 'ADOFAI ' + b.label);
+  if (!builds.has(active)) builds.set(active ?? '', 'ADOFAI ' + (v?.older ?? S.state?.version ?? ''));
+  picker.setAttribute('aria-label', t('tabAdofai'));
+  picker.disabled = !v?.supported || !active || builds.size < 2 || busy();
+  fill(picker, [...builds].map(([value, name]) => h('option', {value, selected: value === active}, name)));
+  const canProfile = v?.supported && profile && !S.state?.awc;
+  $('[data-tab="profiles"]').hidden = !canProfile;
+  $('#profile-controls').hidden = !canProfile;
+  if (S.tab === 'profiles' && !canProfile && v && v !== 'loading') S.tab = 'loader';
+}
+function drawProfiles() {
+  const v = S.gameVersions;
+  const profile = v?.profiles?.[editorId(v)];
+  const locked = busy() || S.state?.gameRunning || S.state?.pendingCount > 0;
+  setText($('#profile-status'), !profile ? t('loading') : S.state?.gameRunning ? t('closeGame') : S.state?.pendingCount ? t('pendingProfile') : '');
+  const canProfile = !!profile;
+  if (!canProfile) $('#new-profile').hidden = true;
+  $('#profile').disabled = $('#rename-profile').disabled = $('#duplicate').disabled = $('#create-profile').disabled = !!locked;
+  // The last profile stays: an instance always has one.
+  $('#delete-profile').disabled = !!locked || !(profile?.names.length > 1);
+  $('#new-profile [type=submit]').disabled = !!locked;
+  $('#profile-name').disabled = !!locked;
+  if (profile) fill($('#profile'), profile.names.map((name) => h('option', {value:name, selected:name===profile.active}, name)));
+}
+// The profile next to [name] takes its place, as the backend picks it.
+const nextProfile = (names, name) => { const i = names.indexOf(name); return names[i === 0 ? 1 : i - 1]; };
+function deleteProfile() {
+  const v = S.gameVersions, profile = v?.profiles?.[editorId(v)];
+  if (!profile || profile.names.length < 2) return;
+  const name = profile.active;
+  ask({
+    text: t('deleteProfileAsk', { name }),
+    hint: t('deleteProfileHint', { next: nextProfile(profile.names, name) }),
+    ok: t('deletePermanently'),
+    danger: true,
+    twoStep: true,
+    onOk: () => switchProfile(name, false, false, null, true),
+  });
+}
+function switchProfile(name, create, blank = false, renameFrom = null, del = false) {
+  const v=S.gameVersions, build=editorId(v);
+  if (!build || S.state?.awc || !v.profiles?.[build] || busy() || S.state?.gameRunning || S.state?.pendingCount) return;
+  if ((create || renameFrom) && (!name || v.profiles[build].names.includes(name))) {
+    $('#profile-name').setCustomValidity(t('uniqueProfile'));
+    $('#profile-name').reportValidity();
+    return;
+  }
+  $('#new-profile').hidden=true;
+  const args = del ? {build, name, delete: true} : {build,name,create,blank,renameFrom};
+  if (S.editorBuild) {
+    runJob('gameVersionProfile', args, 'gameVersion');
+    return;
+  }
+  S.returnEditor=S.tab;
+  S.tab='adofai';
+  runJob('gameVersionProfile', args, 'gameVersion');
+}
 function openTab(tab) {
+  if (S.editorBuild && !['loader','installed','browse','profiles'].includes(tab)) {
+    if (busy()) return;
+    setEditorTarget(null);
+  }
+  if (tab !== 'loader') S.switchOpen = false;
+  if (tab !== 'profiles') $('#new-profile').hidden=true;
   light.enter = tab === 'home' && S.tab !== tab;
+  if (tab === 'adofai' && S.tab !== tab && S.gameVersions !== 'loading') S.gameVersions = null;
   S.tab = tab;
   S.card = S.mine = null;
   S.picked = null;
@@ -1091,13 +1357,14 @@ function drawHome() {
   setText($('#play-status'), p.status);
 
   const row = (text, ...actions) => h('div', { class: 'box row' }, h('span', { class: 'grow' }, text), actions);
-  const failed = loadProblems().length;
+  const failed = loadProblems();
   const ups = S.installed?.on.filter((m) => m.latest).length ?? 0;
   fill($('#home-rows'), s && !s.found ? notFound(s) : s && [
+    s.loader === 'celestine' && celestineWarning(s.version),
     s.loader === 'none' && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
     (S.doctor ?? []).filter((x) => x.problem).map((x) => row(t(x.key, x.args), remedy(x))),
     S.newer && row(t('homeLoaderUpdate', { name: loaderName(s.loader), v: S.newer }), slot('loader', btn(t('update'), updateLoader))),
-    failed > 0 && row(tn('failedTitle', failed), btn(t('show'), () => openTab('installed'), '', true)),
+    failed.length > 0 && row(problemTitle(failed), btn(t('show'), () => openTab('installed'), '', true)),
     ups > 0 && row(tn('homeUpdates', ups), slot('*', btn(t(ups === 1 ? 'update' : 'updateAll'), updateAll))),
   ]);
   drawLight(); // last: the rows above move the crystal
@@ -1135,13 +1402,10 @@ function drawBrowse() {
   const rows = shown
     .filter((e) => !S.category || e.categories.includes(S.category))
     .filter((e) => !q || [e.name, e.slug, e.author, e.summary].some((s) => s?.toLowerCase().includes(q)))
-    .filter((e) => !hideMisfits || !adviceWarns(e.advice))
+    .filter((e) => matchesFit(fitFilters.browse, e.advice))
     .sort(sorted(BROWSE_SORTS, browseSort, browseRev));
   patch($('#browse-dir'), sortDir(browseSort, browseRev, () => { save('browseRev', (browseRev = !browseRev) ? 'on' : 'off'); render(); }));
-  patch($('#browse-fit'), h('button', {
-    class: hideMisfits ? 'btn small on' : 'btn small', 'aria-pressed': String(hideMisfits),
-    onclick: () => { save('hideMisfits', (hideMisfits = !hideMisfits) ? 'on' : 'off'); render(); },
-  }, t('hideMisfits')));
+  patch($('#browse-fit'), fitSelect('browse'));
 
   const inst = S.installed ?? { on: [], off: [] };
   const on = new Map(inst.on.filter((m) => m.slug).map((m) => [m.slug.toLowerCase(), m]));
@@ -1157,12 +1421,16 @@ function drawBrowse() {
 const adviceText = (a) => a && ({
   fits: a.build && t('compatRecommended', { build: a.build }),
   switch: t('compatSwitch', { installed: a.installed, branch: a.branch }),
-  update: t('compatUpdate', { installed: a.installed, build: a.build }),
-  wait: t(a.newer ? 'compatNewer' : 'compatWait', { build: a.build }),
+  update: a.back ? t('compatBack', { build: a.build }) : t('compatUpdate', { installed: a.installed, build: a.build }),
+  wait: a.older ? t('compatOlder', { build: a.build, older: a.older.build })
+    : t(a.newer ? 'compatNewer' : 'compatWait', { build: a.build }),
   misfit: t('compatMisfit'),
   unchecked: t('compatUnchecked'),
 }[a.kind]);
 const adviceWarns = (a) => ['switch', 'update', 'wait', 'misfit'].includes(a?.kind);
+// An older public game build the release fits: the ADOFAI tab can switch to it.
+const olderButton = (a) => a?.older && h('div', { class: 'row' },
+  btn(t('compatOlderGo', { older: a.older.build }), () => { pickVersion('release:' + a.older.id); openTab('adofai'); }));
 // Checked against the installed game build and fits: a tick after the name and version. Unchecked says nothing.
 const checkMark = (a) => a?.kind === 'fits' && h('span', { class: 'check', role: 'img', 'aria-label': t('compatFits'), title: t('compatFits') });
 
@@ -1269,7 +1537,7 @@ function toggleCard(slug) {
 function openCard(slug) {
   S.card = slug;
   S.pick = { version: null, branch: null, notes: 'version' };
-  S.panel = 'about'; // on Browse, what a mod is comes first
+  S.cardPanel = 'about'; // on Browse, what a mod is comes first
   wantReleases(slug);
   render();
 }
@@ -1300,6 +1568,7 @@ function about(e) {
       kv(t('cardNeeds'), e.needs.join(', ')),
       kv(t('cardSources'), e.sources.join(' · '))),
     e.advice?.kind !== 'unchecked' && adviceText(e.advice) && h('div', { class: adviceWarns(e.advice) ? 'bad' : '' }, adviceText(e.advice)),
+    olderButton(e.advice),
     e.advice?.checked > 0 && dim(t('compatChecked', { checked: e.advice.checked, unchecked: e.advice.unchecked }), 'small'),
     links.length > 0 && h('div', { class: 'row' }, links),
   ];
@@ -1310,15 +1579,15 @@ const cardBox = (name, main, side, buttons) =>
   h('div', { class: side ? 'dialog card wide' : 'dialog card', role: 'dialog', 'aria-modal': 'true', 'aria-label': name, tabindex: '-1' },
     h('div', { class: 'main' }, main), side, buttons);
 
-// The right of a card: a switch between [e]'s description and the notes of the release [k] has picked (as S.panel
+// The right of a card: a switch between [e]'s description and the notes of the release [k] has picked (as S.cardPanel
 // says) when there are both, the release pickers [pick], and the text. Null with neither text.
 function sidePanel(e, k, pick) {
   const desc = e?.description?.trim() ? e.description : null;
   const notes = !!k && (k.loading || k.vs.length > 0 || k.bs.length > 0);
   if (!desc && !notes) return null;
-  const which = !notes ? 'about' : !desc ? 'notes' : S.panel;
+  const which = !notes ? 'about' : !desc ? 'notes' : S.cardPanel;
   const tab = (id, text) => h('button', {
-    class: which === id ? 'on' : null, 'aria-pressed': String(which === id), onclick: () => { S.panel = id; render(); },
+    class: which === id ? 'on' : null, 'aria-pressed': String(which === id), onclick: () => { S.cardPanel = id; render(); },
   }, text);
   const shown = which === 'notes' && k.shown;
   return h('div', { class: 'side' },
@@ -1467,15 +1736,39 @@ function notFound(s) {
   return h('div', { class: 'alert' },
     h('b', {}, t('gameNotFound')),
     dim(t('lookedIn', { path: s.gamePath })),
+    s.localBuild && h('div', {class:'row'}, localControls(s)),
     h('div', {}, btn(t('checkAgain'), refresh, '', true)));
 }
 
-// What failed in the last launch; a mod turned off since is no longer a problem.
+// UMM can report several runtime exceptions after a successful load. Keep
+// each distinct message, but count the mod once and offer one action.
 function loadProblems() {
-  const off = S.installed?.off ?? [];
-  const names = new Set(off.flatMap((a) => [a.name, a.slug]).filter(Boolean).map((x) => x.toLowerCase()));
-  return (S.failed?.problems ?? []).filter((p) => !p.mod || !names.has(p.mod.toLowerCase()));
+  const id = (name) => name?.trim().toLowerCase().replace(/[\s_-]/g, '');
+  const installed = S.installed?.on ?? [];
+  const off = [...(S.installed?.off ?? []), ...installed.filter((m) => m.offInGame)];
+  const hidden = new Set(off.flatMap((m) => [m.name, m.slug, m.key]).filter(Boolean).map(id));
+  const groups = new Map();
+  for (const { mod, message } of S.failed?.problems ?? []) {
+    const key = id(mod) || null;
+    if (key && hidden.has(key)) continue;
+    if (!groups.has(key)) {
+      const match = key && installed.find((m) => id(m.name) === key || id(m.slug) === key);
+      groups.set(key, { mod, ref: match?.ref ?? mod, messages: new Set() });
+    }
+    groups.get(key).messages.add(message);
+  }
+  for (const { messages } of groups.values()) {
+    if ([...messages].some((m) => /Exception\b/.test(m))) {
+      for (const m of messages) {
+        if (/An exception has been thrown; see below\.?$/i.test(m)) messages.delete(m);
+      }
+    }
+  }
+  return [...groups.values()];
 }
+
+const problemTitle = (groups) => groups.some((g) => !g.mod)
+  ? t('launchErrors') : tn('failedTitle', groups.length);
 
 // An Installed row that is its mod's on/off switch, or while picking several
 // its checkbox: a click anywhere but on its buttons, links and card-opening
@@ -1487,7 +1780,7 @@ function flipRow(role, key, isOn, name, flip, ...children) {
   // While the game runs the change only joins the queue, so the switch stays; unless Celestine switches the mod live.
   const live = () => S.installed?.on.some((m) => m.live && modKey(m) === key);
   if (turning && (!S.state?.gameRunning || live())) isOn = S.flips.get(key);
-  const locked = () => busy() && !flipping();
+  const locked = () => (busy() && !flipping()) || (sw && !isOn && mineByKey(key)?.awcBlocked);
   const go = () => { if (!locked() && !turning) flip(); };
   const state = { 'aria-checked': String(isOn), 'aria-label': name, 'aria-disabled': locked() && 'true', 'aria-busy': turning && 'true' };
   const act = sw ? () => openMine(key) : go;
@@ -1504,7 +1797,7 @@ function flipRow(role, key, isOn, name, flip, ...children) {
     },
   }, sw
     ? h('button', { class: 'dot' + (isOn ? ' on' : ''), role: 'switch', ...state, onclick: go })
-    : h('span', { class: 'tick' + (isOn ? ' on' : '') }), children);
+    : h('span', { class: 'tick', 'aria-hidden': 'true' }), children);
 }
 
 const switchRow = (...args) => flipRow('switch', ...args);
@@ -1513,20 +1806,57 @@ const switchRow = (...args) => flipRow('switch', ...args);
 // two rows of one slug never share a spinner, a Remove or a pick.
 const modKey = (m) => m.key ?? m.ref ?? m.slug ?? m.name;
 
+function archiveLabel(m) {
+  if (!m.key) return '';
+  const copies = S.installed.off.filter(other => other.name === m.name).map(other => other.key).sort();
+  return copies.length > 1 ? ' · ' + t('archiveCopy', { n: copies.indexOf(m.key) + 1 }) : '';
+}
+
 function pickRow({ mod, key, name, isOn }) {
   return flipRow('checkbox', key, S.picked.has(key), name, () => {
     if (!S.picked.delete(key)) S.picked.add(key);
     render();
   },
   h('div', { class: 'grow ell' }, h('b', {}, name), ' ',
-    h('span', { class: 'dim' }, mod.latest ? `${mod.version ?? '?'} → ${mod.latest}` : mod.version)),
+    h('span', { class: 'dim' }, mod.latest ? `${mod.version ?? '?'} → ${mod.latest}` : mod.version, archiveLabel(mod))),
   !isOn && h('span', { class: 'dim' }, t('offTag')));
+}
+
+async function openInstalled(kind) {
+  const r = await request('openPath', { kind });
+  if (!r.ok) { S.notice = r.error; render(); }
+}
+
+function moveDestinations() {
+  const v = S.gameVersions;
+  if (!v?.supported || S.state?.awc || !v.profiles?.[editorId(v)]) return [];
+  return [{ id: v.steamId, label: 'Steam · ' + v.steam, branch: v.branch }, ...v.instances]
+    .filter(b => b.id !== editorId(v) && v.profiles[b.id] && !/^awc/i.test(b.branch ?? b.follows ?? ''));
+}
+
+function chooseMove(picked, destinations) {
+  const v = S.gameVersions, build = editorId(v);
+  let target = destinations[0].id;
+  ask({
+    text: t('moveTarget'),
+    hint: t('moveHint', { names: picked.map(x => x.name + archiveLabel(x.mod)).join(', ') }),
+    field: () => h('select', { class: 'build', 'aria-label': t('moveTarget'), onchange: ev => { target = ev.target.value; } },
+      destinations.map(b => h('option', { value: b.id, selected: b.id === target },
+        b.label + ' · ' + v.profiles[b.id].active + ' · ' + loaderShort(v.previews[b.id].loader)))),
+    ok: t('moveMods'),
+    onOk: () => runJob('modMove', {
+      build, target, profile: v.profiles[build].active, destinationProfile: v.profiles[target].active,
+      refs: picked.filter(x => !x.mod.key).map(x => x.mod.ref),
+      archives: picked.filter(x => x.mod.key).map(x => x.mod.key),
+    }, 'modMove'),
+  });
 }
 
 // What can be done to the picked ones of [items], each button only with the mods it applies to.
 function pickBar(items) {
+  const destinations = moveDestinations();
   const picked = items.filter((x) => S.picked.has(x.key));
-  const off = picked.filter((x) => !x.isOn);
+  const off = picked.filter((x) => !x.isOn && !x.mod.awcBlocked);
   const on = picked.filter((x) => x.isOn);
   const action = (text, list, run, cls = '') => {
     const b = btn(text, run, `small ${cls}`);
@@ -1550,18 +1880,17 @@ function pickBar(items) {
     action(t('turnOnPicked'), off, each(off, (m) => ['modOn', m.key ? { key: m.key } : { name: m.ref }])),
     action(t('turnOffPicked'), on, each(on, (m) => ['modOff', { name: m.ref }])),
     action(t('update'), ups, each(ups, (m) => ['modUpgrade', { slugs: [m.slug] }])),
+    destinations.length > 0 && action(t('moveMods'), picked, () => chooseMove(picked, destinations)),
     action(t('remove'), picked, remove, 'warn'),
     btn(t('done'), () => { S.picked = null; render(); }, 'small', true));
 }
 
 function statusLine() {
-  const s = S.state;
+  const s = S.state ?? editorPreview();
   if (!s) return [];
   const on = S.installed?.on ?? [];
   const ups = on.filter((m) => m.latest).length;
-  const version = s.version ?? s.major;
   return [
-    version ? `ADOFAI v${version}` : 'ADOFAI', ' · ',
     loaderShort(s.loader), ' · ',
     nInstalled(), ' · ',
     h('span', { class: ups > 0 ? 'acc' : '' }, tn('nUpdates', ups)),
@@ -1571,6 +1900,9 @@ function statusLine() {
 function drawInstalled() {
   const el = $('#installed');
   const s = S.state;
+  // Do not act on the card scan before the backend validates the target.
+  el.inert = !s && !S.stateError && !!S.installed;
+  if (!s && S.stateError) return fill(el, h('div', {class:'alert'}, S.stateError));
   if (s && !s.found) return fill(el, notFound(s));
   if (!S.installed) {
     return fill(el, S.installedError
@@ -1582,25 +1914,28 @@ function drawInstalled() {
   }
   const { on, off } = S.installed;
   const problems = loadProblems();
-  const log = S.failed?.sources?.[0];
   const ups = on.filter((m) => m.latest).length;
   const items = [...on, ...off]
+    .filter((m) => fitFilters.installed === 'all' || matchesFit(fitFilters.installed, installedAdvice(m)))
     .map((mod) => ({ mod, key: modKey(mod), name: mod.name, isOn: !mod.key && !mod.offInGame }))
     .sort(sorted(INSTALLED_SORTS, installedSort, installedRev));
   const focused = el.contains(document.activeElement) && document.activeElement.dataset.key;
 
   patch(el,
-    h('div', { class: 'dim ell' }, statusLine()),
     problems.length > 0 && h('div', { class: 'alert' },
-      h('b', {}, tn('failedTitle', problems.length)),
-      // One line per problem; Show log once, beside the first one's Turn off.
-      problems.map((p, i) => h('div', { class: 'row' },
-        h('span', { class: 'dim grow ell' }, p.mod ? `${p.mod}: ${p.message}` : p.message),
-        i === 0 && log && btn(t('showLog'), () => openPath(log), '', true),
-        p.mod && slot('fail:' + p.mod, btn(t('turnOff', { name: p.mod }), () => runJob('modOff', { name: p.mod }, 'fail:' + p.mod), 'warn'))))),
+      h('div', { class: 'row' },
+        h('b', { class: 'grow' }, problemTitle(problems))),
+      problems.map((p) => h('div', { class: 'row' },
+        h('div', { class: 'grow' },
+          p.mod && h('b', {}, p.mod),
+          [...p.messages].map((message) => h('div', { class: 'dim ell', title: message }, message))),
+        p.mod && slot('fail:' + p.mod, btn(t('turnOff', { name: p.mod }), () => runJob('modOff', { name: p.ref }, 'fail:' + p.mod), 'warn'))))),
 
     S.picked ? pickBar(items) : h('div', { class: 'labelrow' },
       label(t('installedCount', { n: items.length })),
+      btn(t('openMods'), () => openInstalled('mods'), 'small'),
+      !S.editorBuild && btn(t('openLog'), () => openInstalled('log'), 'small'),
+      fitSelect('installed'),
       h('select', {
         class: 'build',
         'data-key': 'sort',
@@ -1609,12 +1944,12 @@ function drawInstalled() {
       }, [['name', t('sortName')], ['updates', t('sortUpdates')], ['on', t('sortOn')]]
         .map(([value, text]) => h('option', { value, selected: value === installedSort }, text))),
       sortDir(installedSort, installedRev, () => { save('installedRev', (installedRev = !installedRev) ? 'on' : 'off'); render(); }),
-      items.length > 1 && btn(t('select'), () => { S.picked = new Set(); S.card = S.mine = null; render(); }, 'small'),
+      items.length > 0 && btn(t('select'), () => { S.picked = new Set(); S.card = S.mine = null; render(); }, 'small'),
       ups > 0 && slot('*', btn(t('updateAll'), updateAll, 'pri small'))),
     h('div', { class: 'list' },
       // Archived rows have a key; one Celestine's menu turned off is still an installed mod.
       items.map((x) => (S.picked ? pickRow(x) : x.mod.key ? offRow(x.mod) : onRow(x.mod))),
-      items.length === 0 && dim(t('noMods'))),
+      items.length === 0 && dim(t(on.length + off.length ? 'noMatch' : 'noMods'))),
 
     S.queue.length > 0 && [
       h('div', { class: 'labelrow' },
@@ -1641,8 +1976,14 @@ function drawInstalled() {
 // The catalog's entry for installed mod [m], if it lists it.
 const entryOf = (m) => m.slug && S.catalog?.entries.find((e) => e.slug === m.slug.toLowerCase());
 
+const installedAdvice = (m, e = entryOf(m)) =>
+  m.advice ?? (e && e.version && e.version === m.version ? e.advice : null);
+
 const turningText = (key) => S.flips.has(key)
   && h('span', { class: 'dim turning' }, ' · ', t(S.flips.get(key) ? 'turningOn' : 'turningOff'));
+
+const modActions = (on, flip, remove, blocked) => h('div', { class: 'mod-actions' },
+  (on || !blocked) && btn(t(on ? 'disable' : 'enable'), flip), btn(t('remove'), remove, 'warn'));
 
 // A turned-off mod: its archive entry, which Remove deletes for good.
 function offRow(a) {
@@ -1655,8 +1996,8 @@ function offRow(a) {
     onOk: () => runJob('modDelete', { key: a.key }, a.key),
   });
   return switchRow(a.key, false, a.name, () => turn('modOn', { key: a.key }, a.key),
-    h('div', { class: 'grow ell' }, h('b', {}, a.name), ' ', h('span', { class: 'dim' }, a.version), turningText(a.key)),
-    slot(a.key, btn(t('remove'), remove, 'warn')));
+    h('div', { class: 'grow ell' }, h('b', {}, a.name), ' ', h('span', { class: 'dim' }, a.version, archiveLabel(a)), turningText(a.key), a.awcBlocked && h('div',{class:'bad small'},t('awcBlocked'))),
+    slot(a.key, modActions(false, () => turn('modOn', { key: a.key }, a.key), remove, a.awcBlocked)));
 }
 
 // A PendingOp (core/lib/src/pending.dart) in words.
@@ -1689,12 +2030,13 @@ function onRow(m) {
     h('div', { class: 'grow' },
       h('div', { class: 'ell' }, h('b', {}, m.name), ' ',
         h('span', { class: 'dim' }, m.latest ? `${m.version ?? '?'} → ${m.latest}` : m.version), checkMark(m.advice), turningText(key)),
+      m.awcBlocked && h('div',{class:'bad small'},t('awcBlocked')),
       // With Update beside it, no other way out: it may say to wait for one.
       adviceWarns(m.advice) && h('div', { class: 'bad small' },
         m.latest && m.advice.kind !== 'misfit' ? t('compatOutdated') : adviceText(m.advice))),
     slot(key,
       m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
-      btn(t('remove'), remove, 'warn')));
+      modActions(!m.offInGame, () => turn(m.offInGame ? 'modOn' : 'modOff', ref, key), remove, m.awcBlocked)));
 }
 
 // ---- An installed mod's card ----
@@ -1708,7 +2050,7 @@ function openMine(key) {
   if (!m) return;
   S.mine = key;
   S.pick = { version: null, branch: null, notes: 'version' };
-  S.panel = 'notes'; // on Installed, what changed matters more than what it is
+  S.cardPanel = 'notes'; // on Installed, what changed matters more than what it is
   if (m.slug && !m.key) wantReleases(m.slug);
   render();
 }
@@ -1744,13 +2086,16 @@ function mineCard(m) {
   const k = !off && m.slug && (m.recorded || !S.installed.on.some((x) => x.recorded && x.slug === m.slug)) && picks(m.slug, have);
   return cardBox(m.name,
     [h('div', {}, h('b', {}, m.name), ' ', h('span', { class: 'dim' }, m.version), checkMark(m.advice), turningText(key)),
-      e ? about(e) : null,
-      !off && adviceWarns(m.advice) && h('div', { class: 'bad' }, adviceText(m.advice))],
+      // Catalog metadata describes the project, but compatibility belongs to the installed release.
+      e ? about({ ...e, advice: installedAdvice(m, e) }) : [
+        !off && adviceWarns(m.advice) && h('div', { class: 'bad' }, adviceText(m.advice)),
+        !off && olderButton(m.advice),
+      ]],
     sidePanel(e, k, k && pickers(k, have, (x) => slot(key, apply(x)))),
     h('div', { class: 'row end' },
       btn(t('close'), closeCard, '', true),
       slot(key,
-        btn(t(isOn ? 'disable' : 'enable'), flip),
+        (isOn || !m.awcBlocked) && btn(t(isOn ? 'disable' : 'enable'), flip),
         !off && m.latest && btn(t('update'), () => runJob('modUpgrade', { slugs: [m.slug] }, key), 'pri'),
         btn(t('remove'), remove, 'warn'))));
 }
@@ -1780,7 +2125,7 @@ function pickers(k, have, button) {
     return h('div', { class: 'releases loading', 'aria-busy': 'true' }, h('div', { class: 'row' }, h('span', { class: 'ph sel', 'aria-hidden': 'true' })));
   }
   if (!k.vs.length && !k.bs.length) return null;
-  const pick = (what, value) => { S.pick[what] = value; S.pick.notes = what; S.panel = 'notes'; render(); };
+  const pick = (what, value) => { S.pick[what] = value; S.pick.notes = what; S.cardPanel = 'notes'; render(); };
   return h('div', { class: 'releases' },
     h('div', { class: 'row' },
       k.vs.length > 0 && h('select', { class: 'build', 'aria-label': t('changeVersion'), disabled: busy(), onchange: (ev) => pick('version', ev.target.value) },
@@ -1822,7 +2167,7 @@ const offerFacts = (s, m) => [
 
 // The loaders on offer, each with its button; a first install marks the one to take.
 function offers(s, methods, action) {
-  const best = action === 'install' && (s.major === 2 ? 'rosetta' : hasCelestine(s) ? 'celestine' : 'ml');
+  const best = action === 'install' && (s.awc ? 'native' : s.major === 2 ? 'rosetta' : hasCelestine(s) ? 'celestine' : 'ml');
   return h('div', { class: 'findings' }, methods.map((m) =>
     h('div', { class: 'box row' },
       h('div', { class: 'grow' },
@@ -1843,6 +2188,13 @@ function openPreview(method) {
   });
 }
 
+function celestineWarning(build) {
+  const version = build?.split(' ')[0];
+  if (!/^[12]\./.test(version)) return null;
+  return h('div', { class: 'box bad' },
+    t(['1.8.0', '1.16.0', '2.9.8'].includes(version) ? 'celestineTrial' : 'celestineUnsupported', { version }));
+}
+
 function drawLoader() {
   const el = $('#loader');
   const s = S.state;
@@ -1851,12 +2203,12 @@ function drawLoader() {
     S.loaderVersions = {};
     request('loaderVersions').then((r) => { if (r.ok) { S.loaderVersions = r.data; render(); } });
   }
-  const done = S.job?.op.startsWith('loader') ? S.job : S.panel;
+  const done = S.job?.op.startsWith('loader') ? S.job : S.loaderPanel;
   if (done) return fill(el, progressPanel(done));
   if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
   if (!s.found) return fill(el, notFound(s));
   if (S.preview) return fill(el, previewPanel(S.preview));
-  fill(el, s.loader !== 'none' && currentLoader(s), s.loader === 'none' && firstRun(s), checkup(), loaderSettings(s), gameBox(s), switchLoader(s), goodToKnow());
+  fill(el, celestineWarning(s.version), s.loader !== 'none' && currentLoader(s), s.loader === 'none' && firstRun(s), !S.editorBuild && checkup(), loaderSettings(s), gameBox(s), goodToKnow());
 }
 
 // What 7th Beat Games' modding rules ask mod tools to tell players.
@@ -1868,6 +2220,8 @@ function goodToKnow() {
 }
 
 function currentLoader(s) {
+  const others = s.methods.filter(m => m !== s.current && (!s.awc || m === 'native') && (m !== 'celestine' || hasCelestine(s)));
+  const expanded = others.length > 0 && !!S.switchOpen;
   const name = loaderName(s.loader);
   const bad = S.doctor?.filter((x) => x.problem).length;
   const uninstall = () => ask({
@@ -1876,6 +2230,26 @@ function currentLoader(s) {
     danger: true,
     onOk: () => runJob('loaderUninstall', {}, 'loader'),
   });
+  // A click on Switch or Cancel keeps the button's width and the height of the box under it, for switchMoved.
+  const from = S.switchFrom;
+  S.switchFrom = null;
+  const toggle = others.length > 0 && h('button', {
+    class:'btn', disabled:busy(), 'aria-expanded':String(expanded),
+    onclick:(e) => {
+      const b = e.currentTarget;
+      S.switchFrom = { button: b.offsetWidth, box: b.closest('.box').nextElementSibling?.offsetHeight };
+      S.switchOpen = !expanded;
+      render();
+    },
+  }, t(expanded ? 'cancel' : 'switchTo'));
+  const below = expanded ? offers(s, others, 'choose') :
+    h('div', { class: 'box kv' }, [
+      [t('loads'), t(loads[s.current])],
+      s.loaderCopy && [t('loaderCopy'), t('copy_' + s.loaderCopy)],
+      // The game runs natively only with its arm64 slice.
+      s.appleSilicon && s.loaderCopy && ['Apple Silicon', t(s.hasArm64Slice ? 'runsNative' : 'runsRosetta')],
+    ].filter(Boolean).map(([k, v]) => [h('span', { class: 'dim' }, k), h('span', {}, v)]));
+  if (from && toggle) queueMicrotask(() => switchMoved(toggle, below, from));
   return [
     label(t('currentLoader')),
     h('div', { class: 'box row' },
@@ -1884,23 +2258,47 @@ function currentLoader(s) {
         s.current && S.doctor && (bad > 0
           ? h('span', { class: 'bad' }, '· ' + tn('nProblems', bad))
           : h('span', { class: 'ok' }, '· ' + t('operational')))),
-      s.current && S.newer && btn(t('updateTo', { v: S.newer }), updateLoader, 'pri'),
-      s.current && btn(t('reinstall'), () => openPreview(s.current)),
+      s.current && (!s.awc || s.current === "native") && S.newer && btn(t('updateTo', { v: S.newer }), updateLoader, 'pri'),
+      toggle,
+      s.current && (!s.awc || s.current === 'native') && btn(t('reinstall'), () => openPreview(s.current)),
       s.current && btn(t('uninstall'), uninstall, 'warn')),
-    h('div', { class: 'box kv' }, [
-      [t('loads'), t(loads[s.current])],
-      s.loaderCopy && [t('loaderCopy'), t('copy_' + s.loaderCopy)],
-      // The game runs natively only with its arm64 slice.
-      s.appleSilicon && s.loaderCopy && ['Apple Silicon', t(s.hasArm64Slice ? 'runsNative' : 'runsRosetta')],
-    ].filter(Boolean).map(([k, v]) => [h('span', { class: 'dim' }, k), h('span', {}, v)])),
+    below,
   ];
+}
+
+// After Switch or Cancel: the box under the button grows or shrinks to its new content, which fades in, and the
+// button goes from its old width to the new one as its new label fades in.
+function switchMoved(button, box, from) {
+  if (!button.isConnected || still()) return;
+  const ms = scaled(220);
+  fit(box, from.box);
+  for (const el of box.children) el.animate(FADE, { duration: ms, easing: OUT });
+  const w = button.offsetWidth, c = getComputedStyle(button).color;
+  button.animate([{ width: `${from.button}px`, color: 'transparent' }, { width: `${w}px`, color: c }], { duration: ms, easing: OUT });
+}
+
+function localFiles(s, restore) {
+  const run = () => {
+    openTab('loader');
+    runJob('loaderInstanceFiles', { build: s.localBuild, profile: s.localProfile, restore }, 'instanceFiles');
+  };
+  if (!restore) return run();
+  ask({ text: t('restoreBuildAsk', { build: s.localLabel }), hint: t('restoreBuildHint'), ok: t('restoreBuild'), onOk: run });
+}
+
+function verifyButton(s, cls = '') {
+  if (s?.localBuild != null) return btn(t('checkBuild'), () => localFiles(s, false), cls);
+  return btn(t('verifySteam'), async () => {
+    const r = await request('verifySteam');
+    if (!r.ok) { S.notice = r.error; refresh(); render(); }
+  }, cls);
 }
 
 // The button that deals with something the doctor found.
 function remedy(x) {
   const key = 'fix:' + x.key;
   const run = () => runJob('doctorFix', { key: x.key }, key);
-  if (x.key === 'docArm64' || (x.key === 'docSignature' && !x.fix)) return h('a', { class: 'btn', href: 'steam://validate/977950' }, t('verifySteam'));
+  if (x.key === 'docArm64' || x.key === 'docLocalArm64' || (x.key === 'docSignature' && !x.fix)) return verifyButton(S.state);
   if (x.key === 'docSteamStuck') {
     return slot(key, btn(t('restartSteam'), () => ask({
       text: t('restartSteamConfirm'),
@@ -1943,7 +2341,15 @@ function loaderSettings(s) {
     else S.notice = r.error;
     render();
   });
-  const toggle = (key, name, note) => switchRow('setting:' + key, now[key], t(name), () => set(key, !now[key]),
+  const toggle = (key, name, note) => h('div', {
+    class: 'row', role: 'switch', tabindex: 0, 'aria-label': t(name), 'aria-checked': String(now[key]),
+    onclick: () => set(key, !now[key]),
+    onkeydown: (ev) => {
+      if (ev.key !== ' ' && ev.key !== 'Enter') return;
+      ev.preventDefault();
+      set(key, !now[key]);
+    },
+  }, h('span', { class: 'dot' + (now[key] ? ' on' : '') }),
     h('div', { class: 'grow' }, t(name), dim(t(note))));
   return [
     label(t('loaderSettings')),
@@ -1956,18 +2362,20 @@ function loaderSettings(s) {
 
 function firstRun(s) {
   if (s.os === 'macos' && s.appleSilicon && s.major !== 2 && !s.hasArm64Slice) {
+    if (s.major === 1 || S.editorBuild) return h('div', { class: 'box' }, t('intelBuild'));
+    if (s.localBuild != null) return h('div', { class: 'box' }, t('localArm64'));
     return h('div', { class: 'alert' },
       h('b', {}, t('verifyTitle')),
       h('div', { class: 'pre' }, t('verifyText')),
       h('div', { class: 'row' },
-        h('a', { class: 'btn pri', href: 'steam://validate/977950' }, t('verifySteam')),
+        verifyButton(s, 'pri'),
         btn(t('checkAgain'), refresh, '', true)));
   }
   // UMM is rosetta on v2, Intel and Linux, native otherwise.
-  const methods = s.major === 2
-    ? ['rosetta']
+  const methods = s.awc ? s.methods : s.major === 2
+    ? ['rosetta', ...(hasCelestine(s) ? ['celestine'] : [])]
     : [hasCelestine(s) && 'celestine', 'ml', 'neoumm', s.appleSilicon ? 'native' : 'rosetta'].filter(Boolean);
-  const text = s.major === 2
+  const text = s.major === 2 && !hasCelestine(s)
     ? t('confirmV2', { v: s.version ?? '?' })
     : [s.version ? t('detected', { v: s.version }) : t('notDetected'), t('chooseLoader')].join(' ');
   return [
@@ -1991,28 +2399,32 @@ function copyPath(path) {
   render();
 }
 
+function localControls(s) {
+  if (!s.localBuild || !s.localProfile) return null;
+  const locked = busy() || s.gameRunning || s.pendingCount > 0;
+  return [h('button', { class: 'btn small', disabled: locked, onclick: () => localFiles(s, false) }, t('checkBuild')),
+    h('button', { class: 'btn small', disabled: locked, onclick: () => localFiles(s, true) }, t('restoreBuild'))];
+}
+
 function gameBox(s) {
+  const local = S.editorBuild
+    ? S.gameVersions?.instances?.find(b => b.id === S.editorBuild && (!b.branch || b.branch === 'public'))?.id
+    : s.localBuild;
   const unity = { 2: 'Unity 2022', 3: 'Unity 6' }[s.major];
   const version = s.version ? `ADOFAI ${s.version}` : s.major ? `ADOFAI v${s.major}` : t('unknown');
   return [
     label(t('game')),
-    h('div', { class: 'box kv' },
-      h('span', { class: 'dim' }, t('version')), h('span', {}, unity ? `${version} (${unity})` : version),
-      h('span', { class: 'dim' }, t('folder')), h('span', { class: 'row' },
-        h('span', { class: 'grow ell', title: s.gamePath }, s.gamePath),
-        btn(t('openFolder'), () => openPath(s.gamePath), 'small', true),
-        btn(t(S.copied ? 'copied' : 'copyPath'), () => copyPath(s.gamePath), 'small', true)),
-      h('span', { class: 'dim' }, t('mods')), h('span', {}, nInstalled())),
-  ];
-}
-
-function switchLoader(s) {
-  if (s.loader === 'none') return null;
-  const others = s.methods.filter((m) => m !== s.current && (m !== 'celestine' || hasCelestine(s)));
-  if (others.length === 0) return null;
-  return [
-    label(t('switchLoader')),
-    offers(s, others, 'switchTo'),
+    h('div', {class:'box game-info'},
+      h('div', {class:'row'},
+        h('span', {class:'grow'}, version, h('span', {class:'dim'}, ' · ' + [unity, nInstalled()].filter(Boolean).join(' · '))),
+        local && !s.awc && btn(t('changeVersion'), () => { pickVersion('change:' + local); openTab('adofai'); }, 'small')),
+      h('details', {class:'section', open:S.filesOpen, ontoggle:e => { S.filesOpen = e.target.open; }},
+        h('summary', {}, t('gameFiles')),
+        h('div', {class:'row'},
+          h('span', {class:'grow ell', title:s.gamePath}, s.gamePath),
+          btn(t('openFolder'), () => openPath(s.gamePath), 'small', true),
+          btn(t(S.copied ? 'copied' : 'copyPath'), () => copyPath(s.gamePath), 'small', true),
+          localControls(s)))),
   ];
 }
 
@@ -2061,15 +2473,235 @@ function progressPanel(j) {
     label(t('op_' + j.op)),
     panel,
     h('div', { class: 'row end' },
+      j.op === 'gameVersion' && !j.local && j.code == null && btn(t('versionStop'), () => request('gameVersionStop'), '', true),
       h('button', {
         class: 'btn pri',
         disabled: j.code == null,
         onclick: () => {
           if (S.job === j) S.job = null;
-          S.panel = null;
+          S.loaderPanel = null;
           render();
         },
       }, t('done'))),
+  ];
+}
+
+// ---- ADOFAI ----
+
+// The game's versions, as a launcher lists them: Steam's branches (a password-protected one only when this Steam
+// account has it already) and older public releases, which Celestine Client downloads with the player's own account.
+function loadGameVersions() {
+  S.gameVersions = 'loading';
+  request('gameVersions').then((r) => {
+    S.gameVersions = r.ok ? r.data : { error: r.error, branches: [] };
+    render();
+  });
+}
+
+// What the game folder has now, as a choice: the older release swapped in, else Steam's branch.
+const versionNow = (v) => (v.olderId ? 'release:' + v.olderId : 'branch:' + (v.branch ?? 'public'));
+const branchName = (b) => (b.name === 'public' ? t('versionLatest', { build: b.build ?? '' })
+  : [b.name, b.description].filter(Boolean).join(' · ') + (b.build ? ` (${b.build})` : ''));
+
+function pickVersion(choice) {
+  S.versionSel = S.versionPick = choice;
+  render();
+}
+
+function drawAdofai() {
+  const el = $('#adofai');
+  const s = S.state;
+  if (S.job?.op.startsWith('gameVersion')) return fill(el, progressPanel(S.job));
+  if (!s) return fill(el, S.stateError ? h('div', { class: 'alert' }, S.stateError) : dim(t('loading')));
+  if (!s.found) return fill(el, notFound(s));
+  if (S.gameVersions == null) loadGameVersions();
+  const v = S.gameVersions;
+  if (!v || v === 'loading') return fill(el, label(t('gameVersion')), h('div', { class: 'box' }, dim(t('loading'))));
+  if (S.versionPick) return fill(el, versionPanel(s, v, S.versionPick));
+  fill(el, versionChooser(s, v));
+}
+
+// The icons an instance can wear: the app's own four, then icons/instances/. Each instance keeps its pick here.
+const INSTANCE_ICONS = ['blue', 'light', 'dark', 'mono', 'fire', 'ice', 'planets', 'tiles', 'heart', 'star', 'note', 'clock', 'trophy', 'bolt', 'flask', 'crown'];
+const iconSrc = (name) => (INSTANCE_ICONS.indexOf(name) < 4 ? `icons/${name}.png` : `icons/instances/${name}.svg`);
+const iconName = (name) => t('icon' + name[0].toUpperCase() + name.slice(1));
+const instanceIcons = () => { try { return JSON.parse(saved('instanceIcons')) ?? {}; } catch { return {}; } };
+
+function iconPicker(key, current) {
+  return h('div', { class: 'icon-picker', role: 'listbox', 'aria-label': t('changeIcon') },
+    INSTANCE_ICONS.map((n) => h('button', {
+      class: 'icon-choice' + (n === current ? ' on' : ''), role: 'option', 'aria-selected': String(n === current), title: iconName(n),
+      onclick: () => { save('instanceIcons', JSON.stringify({ ...instanceIcons(), [key]: n })); S.iconPick = null; render(); },
+    }, h('img', { src: iconSrc(n), alt: iconName(n) }))));
+}
+
+function availableVersions(v, change = false) {
+  const local = new Map((v.instances ?? []).map((b) => [b.id, b]));
+  if (v.olderId && !local.has(v.olderId)) local.set(v.olderId, { id: v.olderId, label: v.older });
+  // A build already here, by id or by version (2.9.8 r136 is both a release and older-2.9.8's build), isn't offered.
+  const labels = new Set([...local.values()].map((b) => b.label));
+  if (v.steam && (v.branch ?? 'public') === 'public') labels.add(v.steam);
+  const fresh = (b) => {
+    if (local.has(b.id) || labels.has(b.label) || b.id === v.steamId || (change && v.retainedProfiles?.includes(b.id))) return false;
+    labels.add(b.label);
+    return true;
+  };
+  // Each public branch's build on top, then the long list of releases; the first is preselected and the button reads Add.
+  const choices = [
+    ...(v.branchBuilds ?? []).filter(fresh).map((b) => ['release:' + b.id,
+      b.branch === 'public' ? t('versionLatest', { build: b.label }) : t('versionBranchBuild', { branch: b.branch, build: b.label })]),
+    ...(v.builds ?? []).filter(fresh).map((b) => ['release:' + b.id, t('versionRelease', { build: b.label })]),
+  ];
+  return {local, choices};
+}
+
+function changeVersionPanel(s, v, source, cancel) {
+  const {local, choices} = availableVersions(v, true);
+  const from = local.get(source);
+  if (!from || from.branch && from.branch !== 'public' || !choices.length) return [dim(t('noVersions')), cancel];
+  const choice = choices.find(([key]) => key === S.versionSel) ?? choices[0];
+  const target = choice[0].slice('release:'.length);
+  const build = [...(v.branchBuilds ?? []), ...(v.builds ?? [])].find(b => b.id === target).label;
+  const go = () => ask({text:t('changeVersionAsk',{from:from.label, to:build}), hint:t('changeVersionHint'), ok:t('changeVersion'),
+    onOk:()=>runJob('gameVersion',{build:target,replaces:source},'gameVersion')});
+  return [
+    label(t('changeVersion') + ' · ADOFAI ' + from.label),
+    h('div',{class:'box'}, h('select',{class:'build grow','aria-label':t('gameVersion'),style:'width:100%',
+      onchange:e=>{S.versionSel=e.target.value;render();}},
+      choices.map(([value,text])=>h('option',{value,selected:value===choice[0]},text)))),
+    celestineWarning(build),
+    h('div',{class:'row end'},cancel,h('button',{class:'btn pri',disabled:busy() || s.gameRunning || s.pendingCount>0,onclick:go},t('changeVersion'))),
+  ];
+}
+
+function versionChooser(s, v) {
+  const now = versionNow(v);
+  const {local, choices} = availableVersions(v);
+  const sel = choices.some(([id]) => id === S.versionSel) ? S.versionSel : choices[0]?.[0];
+  const otherBranch = v.branches.find((b) => b.name !== (v.branch ?? 'public'));
+  const locked = busy() || s.gameRunning || s.pendingCount > 0;
+  const instance = (id, name, build, action, steam = false, info = {}) => {
+    const active = id === now;
+    const profile = v.profiles?.[build]?.active;
+    const preview = v.previews?.[build];
+    const branch = steam ? v.branch : info.branch ?? info.follows;
+    // AWC branches start on the trophy; a picked icon wins.
+    const key = steam ? 'steam' : build;
+    const icon = instanceIcons()[key] ?? (/^awc/i.test(branch ?? '') ? 'trophy' : steam ? 'blue' : 'light');
+    const update = info.update && (v.branchBuilds?.find((b) => b.id === info.update)?.label ?? info.update);
+    const edit = () => editInstance(build, 'installed');
+    return h('article', { class:'box' + (active?' active':'') },
+      h('div',{class:'row'},
+        h('button', { class: 'instance-icon', title: t('changeIcon'), 'aria-label': t('changeIcon'), 'aria-expanded': String(S.iconPick === key),
+          onclick: () => { S.iconPick = S.iconPick === key ? null : key; render(); } }, h('img', { src: iconSrc(icon), alt: '' })),
+        h('div',{class:'grow'},h('strong',{},name),dim(steam?'Steam · '+(v.branch??'public'):branch?t('localBranch',{branch}):t('localInstance'))),
+        active && h('span',{class:'ok'},t('versionCurrent'))),
+      S.iconPick === key && iconPicker(key, icon),
+      h('div', {},
+        preview && h('div', {}, loaderShort(preview.loader), ' · ', tn('instanceMods', preview.mods)),
+        profile && h('div',{class:'dim ell', title:profile},t('profile')+' · '+profile)),
+      update && h('div',{class:'ok'}, t('versionUpdateAvailable',{build:update})),
+      steam && v.keep && dim(t(active ? 'versionKeepHint' : 'versionKeepUseFirst')),
+      (update || (steam && v.keep)) && h('div',{class:'row end'},
+        update && h('button',{class:'btn small pri',disabled:locked,
+          onclick:()=>runJob('gameVersion',{build:info.update,replaces:build},'gameVersion')},t('versionUpdate')),
+        steam && v.keep && active && h('button',{class:'btn small',disabled:locked,
+          onclick:()=>runJob('gameVersionKeep',{},'gameVersion')},t('versionKeepCopy'))),
+      h('div',{class:'row actions'},
+        steam && otherBranch && h('button',{class:'btn small',disabled:busy(),
+          onclick:()=>pickVersion('branch:'+otherBranch.name)},t('versionChangeSteamBranch')),
+        !steam && h('button', {
+          class: 'btn small warn', disabled: locked,
+          onclick: () => ask({
+            text: t('removeInstanceAsk', {name}),
+            hint: t(active ? 'removeActiveHint' : 'removeInstanceHint'),
+            danger: true, ok: t('remove'),
+            onOk: () => runJob('gameVersionRemove', {build, active}, 'gameVersion'),
+          }),
+        }, t('remove')),
+        h('div', {class:'row instance-controls'},
+          !active && h('button',{class:'btn small',disabled:locked,onclick:action},t('useInstance')),
+          h('button',{class:'btn small pri',disabled:busy(),onclick:edit},t('editInstance')))));
+  };
+  return [
+    label(t('tabAdofai')),
+    h('div',{class:'instance-grid'},
+      instance('branch:' + (v.branch ?? 'public'), 'ADOFAI ' + (v.steam ?? s.version ?? ''),v.steamId,goBack,true),
+      [...local.values()].map((b) => instance('release:' + b.id, 'ADOFAI ' + b.label, b.id, () => pickVersion('release:' + b.id), false, b))),
+    s.gameRunning && dim(t('closeGame')),
+    s.pendingCount > 0 && dim(t('pendingProfile')),
+    celestineWarning(v.older ?? s.version ?? v.steam),
+    v.replaced && h('div', { class: 'box bad' }, t('versionReplaced', { build: v.replaced })),
+    (choices.length > 0 || !v.supported || v.builds == null) && [label(t('addInstance')),
+    h('div', { class: 'box' },
+      choices.length > 0 && h('div', { class: 'row' },
+        h('select', { class: 'build grow', 'aria-label': t('gameVersion'), disabled: busy(), onchange: (ev) => { S.versionSel = ev.target.value; render(); } },
+          choices.map(([value, text]) => h('option', { value, selected: value === sel }, text))),
+        h('button', { class: 'btn pri', disabled: locked, onclick: () => pickVersion(sel) }, t('versionAdd'))),
+      !v.supported && dim(t('versionMacOnly')),
+      v.supported && v.builds == null && dim(t('versionListFailed')))],
+  ];
+}
+
+const goBack = () => ask({
+  text: t('versionBackAsk', { steam: S.gameVersions.steam }),
+  ok: t('versionBackButton', { steam: S.gameVersions.steam }),
+  onOk: () => { S.versionPick = null; runJob('gameVersionBack', {}, 'gameVersion'); },
+});
+
+// What switching to [pick] takes, click by click, with its Confirm.
+function versionPanel(s, v, pick) {
+  const cancel = btn(t('cancel'), () => { S.versionPick = null; render(); }, '', true);
+  const [kind, id] = [pick.slice(0, pick.indexOf(':')), pick.slice(pick.indexOf(':') + 1)];
+  if (kind === 'change') return changeVersionPanel(s, v, id, cancel);
+  if (pick === versionNow(v)) {
+    S.versionPick = null;
+    return versionChooser(s, v);
+  }
+  const running = s.gameRunning && h('div', { class: 'bad' }, t('closeGame'));
+  if (kind === 'release') {
+    const local = v.instances?.find((b) => b.id === id);
+    const build = local?.label ?? [...(v.branchBuilds ?? []), ...(v.builds ?? [])].find((b) => b.id === id)?.label ?? id;
+    const other = s.major && !build.startsWith(s.major + '.') && build.split('.')[0];
+    const go = () => { S.versionPick = S.versionSel = null; runJob('gameVersion', { build: id }, 'gameVersion'); };
+    return [
+      label(t('versionPreviewTitle', { build })),
+      celestineWarning(build),
+      h('div', { class: 'box' },
+        local ? dim(t('versionAbout')) : h('div', {}, t('versionNeeds')),
+        h('ol', { class: 'steps' }, (local ? [3] : [1, 2, 3]).map((n) => h('li', {}, t('versionStep' + n, { build })))),
+        other && h('div', { class: 'bad' }, t('versionOtherMajor', { build, other, now: s.major })),
+        dim(t('versionUpdateNote', { steam: v.steam })),
+        running),
+      h('div', { class: 'row end' }, cancel, h('button', { class: 'btn pri', disabled: busy() || s.gameRunning, onclick: go }, t('confirm'))),
+    ];
+  }
+  // A Steam branch: Steam switches it. An older release swapped in goes back first, so Steam updates its own files.
+  const b = v.branches.find((x) => x.name === id) ?? { name: id };
+  const choice = b.name === 'public' ? t('versionNoneChoice') : b.name;
+  const done = btn(t('done'), () => { S.versionPick = S.versionSel = null; S.gameVersions = null; refresh(); render(); }, 'pri', true);
+  const otherMajor = b.build && s.major && !b.build.startsWith(s.major + '.');
+  return [
+    label(t('versionBranchTitle', { branch: branchName(b) })),
+    h('div', { class: 'row branch-picker' }, h('span', {}, t('steamBranchPick')),
+      h('select', { class: 'build grow', 'aria-label': t('steamBranchPick'), onchange: (ev) => pickVersion('branch:' + ev.target.value) },
+        v.branches.filter((x) => x.name !== (v.branch ?? 'public')).map((x) => h('option', { value: x.name, selected: x.name === b.name }, branchName(x))))),
+    celestineWarning(b.build),
+    v.older
+      ? h('div', { class: 'box' }, h('div', {}, t('versionBackFirst', { older: v.older, steam: v.steam })), running)
+      : h('div', { class: 'box' },
+        h('ol', { class: 'steps' },
+          h('li', {}, t('branchStep1')),
+          h('li', {}, t('branchStep2')),
+          h('li', {}, t('branchStep3')),
+          h('li', {}, t('branchStep4', { choice })),
+          h('li', {}, t('branchStep5')),
+          h('li', {}, t('branchStep6'))),
+        otherMajor && h('div', { class: 'bad' }, t('versionOtherMajor', { build: b.build, other: b.build.split('.')[0], now: s.major })),
+        dim(t('versionBranchNote'))),
+    h('div', { class: 'row end' }, cancel,
+      v.older ? btn(t('versionBackButton', { steam: v.steam }), () => runJob('gameVersionBack', {}, 'gameVersion'), 'pri')
+        : [btn(t('openSteam'), () => request('openSteamGame'), '', true), done]),
   ];
 }
 
@@ -2211,6 +2843,7 @@ function drawModal() {
   };
   fill(m, h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true' },
     h('p', {}, c.text),
+    c.field?.(),
     c.hint && h('p', { class: 'dim' }, c.hint),
     h('div', { class: 'row end' },
       btn(t('cancel'), close, '', true),
@@ -2233,6 +2866,43 @@ function start() {
   for (const b of document.querySelectorAll('[data-tab]')) {
     b.onclick = () => openTab(b.dataset.tab);
   }
+  $('#back-instances').onclick = () => {
+    S.versionPick = null;
+    openTab('adofai');
+  };
+  $('#editing-build').onchange = (e) => {
+    if (!e.target.disabled) editInstance(e.target.value, S.tab);
+  };
+  const showProfileForm = (mode) => {
+    const form = $('#new-profile'), input = $('#profile-name');
+    const rename = mode === 'rename';
+    form.dataset.mode = mode;
+    form.dataset.original = $('#profile').value;
+    $('#profile-hint').dataset.t = mode + 'ProfileHint';
+    form.querySelector('[type=submit]').dataset.t = rename ? 'renameProfile' : 'saveProfile';
+    for (const el of form.querySelectorAll('[data-t]')) setText(el, t(el.dataset.t));
+    form.hidden = false;
+    input.value = rename ? form.dataset.original : '';
+    input.setCustomValidity('');
+    input.focus();
+    if (rename) input.select();
+  };
+  $('#duplicate').onclick = () => showProfileForm('copy');
+  $('#create-profile').onclick = () => showProfileForm('blank');
+  $('#rename-profile').onclick = () => showProfileForm('rename');
+  $('#delete-profile').onclick = deleteProfile;
+  $('#profile-name').oninput = (e) => e.target.setCustomValidity('');
+  $('#profile-cancel').onclick = () => { $('#new-profile').hidden=true; };
+  $('#new-profile').onsubmit = (e) => {
+    e.preventDefault();
+    const {mode, original} = e.currentTarget.dataset;
+    switchProfile($('#profile-name').value.trim(), mode !== 'rename', mode === 'blank', mode === 'rename' ? original : null);
+  };
+  $('#profile').onchange = (e) => {
+    const name = e.target.value;
+    e.target.value = S.gameVersions.profiles[editorId(S.gameVersions)].active;
+    ask({text:t('profileAsk',{name}),hint:S.editorBuild ? '' : t('profileHint'),ok:t('useInstance'),onOk:()=>switchProfile(name,false)});
+  };
   $('#set-lang').value = lang;
   $('#set-lang').onchange = (e) => { save('lang', lang = e.target.value); render(); };
   $('#set-theme').value = theme;
@@ -2274,6 +2944,11 @@ function start() {
   });
   document.addEventListener('visibilitychange', render);
   $('#report-open').onclick = openReport;
+  // WebKit's native Edit menu can request a document-wide selection.
+  document.addEventListener('selectstart', (e) => {
+    const el = e.target.nodeType === Node.TEXT_NODE ? e.target.parentElement : e.target;
+    if (!el.closest?.('input, textarea, [contenteditable="true"], .log, details pre')) e.preventDefault();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (S.confirm) S.confirm = null;

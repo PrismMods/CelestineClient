@@ -120,6 +120,8 @@ class UmmLink {
   /// closed. Never throws: without it, switches wait for the game to close.
   static void ensure(String game, LoaderKind loader) {
     try {
+      // Profiles that need only the mods explicitly installed by the player.
+      if (File(p.join(game, '.amm', 'no-umm-link')).existsSync()) return;
       final d = Directory(dir(game));
       if (loader != LoaderKind.umm) {
         if (d.existsSync()) d.deleteSync(recursive: true);

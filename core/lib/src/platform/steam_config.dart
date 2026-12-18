@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../game_state.dart';
+import '../game_versions.dart';
+import 'app_manifest.dart';
 import '../install/neoumm_loader.dart';
 import '../pending.dart';
 import 'game_paths.dart';
@@ -29,6 +31,34 @@ enum SteamExit { closing, stuck }
 /// macOS Swift implementation (brace-matched, backed up, byte-preserving).
 ///
 /// Not needed on Windows (MelonLoader injects via a proxy version.dll there).
+/// Celestine's libcelestine_branch.dylib, which the hub inserts while a downloaded build is in place: it answers the
+/// game's Steam beta-branch question from CELESTINE_STEAM_BRANCH, under any loader or none.
+class BranchShim {
+  static const name = '.celestine-branch.dylib';
+
+  /// The copy this app carries (Contents/Resources); tests point it elsewhere.
+  static String? source;
+  static String get _source =>
+      source ?? p.join(p.dirname(p.dirname(Platform.resolvedExecutable)), 'Resources', 'libcelestine_branch.dylib');
+
+  /// Puts the library in [game]; false when this app has none (run from source).
+  static bool ensure(String game) {
+    final from = File(_source), to = File(p.join(game, name));
+    if (!from.existsSync()) return false;
+    final bytes = from.readAsBytesSync();
+    if (!to.existsSync() || !_same(to.readAsBytesSync(), bytes)) to.writeAsBytesSync(bytes, flush: true);
+    return true;
+  }
+
+  static bool _same(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
 class SteamConfig {
   static const appId = '977950';
 
@@ -276,13 +306,26 @@ class SteamConfig {
     return false;
   }
 
-  /// Starts Steam again, detached, after [closeSteam].
+  /// Background maintenance and Play never ask Launch Services for focus.
+  /// Only a cold start or a previously hidden client should be hidden.
+  static List<String> macOpenArgs({required bool hidden, String? url, List<String> args = const []}) => [
+    '-g',
+    if (hidden) '-j',
+    if (url != null) url else ...[
+      '-a', 'Steam',
+      if (hidden || args.isNotEmpty) '--args',
+      if (hidden) '-silent',
+      ...args,
+    ],
+  ];
+
+  /// Starts Steam again, detached and hidden, after [closeSteam]: the player opens its window when they want it.
   static Future<void> openSteam() async {
     if (_runningOverride != null) {
       _runningOverride = true;
       return;
     }
-    final cmd = Platform.isMacOS ? const ['open', '-a', 'Steam'] : const ['steam'];
+    final cmd = Platform.isMacOS ? ['open', ...macOpenArgs(hidden: true)] : const ['steam', '-silent'];
     try {
       await Process.start(cmd.first, cmd.sublist(1),
           mode: ProcessStartMode.detached);
@@ -396,6 +439,72 @@ class SteamConfig {
   // CamDisplay's launcher, which goes in front of the loader's script.
   static final _launcherRe = RegExp(r'(?:"[^"]*/CamDisplayLaunch"|\S*/CamDisplayLaunch)\s*');
 
+  // MARK: - The launch hub
+
+  /// The script Steam's launch options start, in the game folder: it runs the active instance's loader. Switching
+  /// instances or loaders rewrites it ([writeHub]) and leaves Steam's launch options alone, which Steam only takes
+  /// while it is closed. Instance profiles and version swaps don't move it (see InstanceProfiles.paths).
+  static const hubName = '.celestine-launch.sh';
+  static String get hubPath => p.join(GamePaths.gamePath, hubName);
+  static final _hubRe = RegExp(r'(?:"[^"]*/\.celestine-launch\.sh"|\S*/\.celestine-launch\.sh)\s*');
+
+  /// Points the hub at [setupHelperPath], behind [launcher] when one is given; with neither, it starts the game alone.
+  static void writeHub(String? setupHelperPath, {String? launcher}) {
+    String quoted(String s) => '"${s.replaceAllMapped(RegExp(r'[\\"$`]'), (m) => '\\${m[0]}')}"';
+    final run = [for (final x in [launcher, setupHelperPath]) if (x != null) quoted(x), r'"$@"'].join(' ');
+    // Steam on macOS passes the .app folder; with no loader to open it, run the executable inside, as Doorstop's run.sh does.
+    const app = r'case $1 in *.app|*.app/) a=${1%/}; shift; '
+        r'set -- "$a/Contents/MacOS/$(/usr/bin/defaults read "$a/Contents/Info" CFBundleExecutable)" "$@";; esac'
+        '\n';
+    final alone = launcher == null && setupHelperPath == null;
+    // Steam hands its own libraries (the overlay) over as STEAM_DYLD_INSERT_LIBRARIES: /bin/sh drops DYLD_*. A loader's
+    // script puts them back itself; the game alone needs the hub to. MelonLoader's helper reads the STEAM_ one first,
+    // Doorstop's run.sh the other, so the branch library goes into both.
+    final swap = VersionSwap.read(GamePaths.gamePath);
+    final shim = swap != null && BranchShim.ensure(GamePaths.gamePath);
+    final libs = [
+      if (shim || alone) r's=${STEAM_DYLD_INSERT_LIBRARIES:-$DYLD_INSERT_LIBRARIES}',
+      // Only while the build is still in place: Steam can replace it (an update, a verify) without this file changing,
+      // and its record's own build id (the one at the top, one tab in) then moves past the one the swap was made on.
+      if (shim) ...[
+        'if [ -f ${quoted(p.join(VersionSwap.dir(GamePaths.gamePath), 'state.json'))} ] && '
+            '/usr/bin/grep -q \'^\t"buildid"[[:space:]]*"${swap.steamBuild}"\' ${quoted(AppManifest.path(GamePaths.gamePath))}; then',
+        "  export CELESTINE_STEAM_BRANCH='${swap.branch == 'public' ? '' : swap.branch.replaceAll("'", r"'\''")}'",
+        '  s=${quoted(p.join(GamePaths.gamePath, BranchShim.name))}' r'"${s:+:$s}"',
+        r'  export STEAM_DYLD_INSERT_LIBRARIES="$s"',
+        'fi',
+      ],
+      if (shim || alone) r'[ -z "$s" ] || export DYLD_INSERT_LIBRARIES="$s"',
+    ];
+    final tmp = File('$hubPath.tmp')
+      ..writeAsStringSync('#!/bin/sh\n'
+          '# Celestine Client: Steam starts ADOFAI through this file. Switching instances or loaders changes this\n'
+          "# file, not Steam's launch options, so Steam can stay open.\n"
+          '${libs.map((l) => '$l\n').join()}'
+          '${alone ? app : ''}'
+          'exec $run\n');
+    if (!Platform.isWindows) Process.runSync('/bin/chmod', ['755', tmp.path]);
+    tmp.renameSync(hubPath);
+  }
+
+  /// Launch Options [value] with the hub replaced by what it runs, as if Steam started that itself.
+  static String resolveHub(String value) => value.replaceAllMapped(_hubRe, (m) {
+        try {
+          return RegExp(r'^exec (.*)"\$@"$', multiLine: true).firstMatch(File(hubPath).readAsStringSync())?[1] ?? m[0]!;
+        } catch (_) {
+          return m[0]!;
+        }
+      });
+
+  /// Whether Launch Options start the hub.
+  static bool startsHub() => localConfigPaths().any((path) {
+        try {
+          return _hubRe.hasMatch(readLaunchOptions(File(path).readAsStringSync()) ?? '');
+        } catch (_) {
+          return false;
+        }
+      });
+
   /// Whether Launch Options name a program called [name]; null when no
   /// `localconfig.vdf` exists.
   static bool? launchesWith(String name) {
@@ -403,7 +512,7 @@ class SteamConfig {
     if (paths.isEmpty) return null;
     return paths.any((path) {
       try {
-        return (readLaunchOptions(File(path).readAsStringSync()) ?? '').contains('/$name');
+        return resolveHub(readLaunchOptions(File(path).readAsStringSync()) ?? '').contains('/$name');
       } catch (_) {
         return false;
       }
@@ -452,6 +561,7 @@ class SteamConfig {
   static String withoutHelper(String existing) {
     final rest = existing
         .replaceAll(_launcherRe, '')
+        .replaceAll(_hubRe, '')
         .replaceAllMapped(_scriptRe, (m) => _loaderOf(m[1] ?? m[2]!) == null ? m[0]! : '')
         .trim();
     return rest == '%command%' ? '' : rest;
@@ -467,7 +577,7 @@ class SteamConfig {
   static LoaderKind? launchLoader() {
     for (final path in localConfigPaths()) {
       try {
-        final l = loaderIn(readLaunchOptions(File(path).readAsStringSync()) ?? '');
+        final l = loaderIn(resolveHub(readLaunchOptions(File(path).readAsStringSync()) ?? ''));
         if (l != null) return l;
       } catch (_) {}
     }
@@ -504,7 +614,7 @@ class SteamConfig {
     final vr = _launchOptionsValueRange(text, block[0], block[1]);
     if (vr == null) return null;
     final old = _unescape(text.substring(vr[0] + 1, vr[1] - 1));
-    if (loaderIn(old) == null && !_launcherRe.hasMatch(old)) return null;
+    if (loaderIn(old) == null && !_launcherRe.hasMatch(old) && !_hubRe.hasMatch(old)) return null;
     return text.replaceRange(vr[0], vr[1], '"${_escape(withoutHelper(old))}"');
   }
 

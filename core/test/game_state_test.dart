@@ -23,6 +23,27 @@ GameFacts facts({
 );
 
 void main() {
+  test('macOS 2.9.8 allows an explicit Celestine trial and keeps UMM by default', () {
+    const f = GameFacts(os: 'macos', found: true, gamePath: '/game', version: '2.9.8',
+        major: 2, appleSilicon: true, hasArm64Slice: true, loader: LoaderKind.none);
+    expect((resolveInstall(f, requested: Method.celestine, fallback: Method.ml) as Proceed).method, Method.celestine);
+    expect((resolveInstall(f, fallback: Method.celestine) as Proceed).method, Method.rosetta);
+    expect(resolveInstall(facts(major: 1), requested: Method.celestine, fallback: Method.ml), isA<Refuse>());
+  });
+
+  test('only explicit Celestine installs can use the macOS 1.8.0 and 1.16.0 trials', () {
+    // 1.8.0 is x86_64 only.
+    for (final (version, arm64) in [('1.8.0', false), ('1.16.0', true)]) {
+      final f = GameFacts(os: 'macos', found: true, gamePath: '/game', version: version,
+          major: 1, appleSilicon: true, hasArm64Slice: arm64, loader: LoaderKind.none);
+      expect(resolveInstall(f, requested: Method.celestine, fallback: Method.ml), isA<Proceed>(), reason: version);
+      expect(resolveInstall(f, fallback: Method.celestine), isA<Refuse>(), reason: version);
+    }
+    const other = GameFacts(os: 'macos', found: true, gamePath: '/game', version: '1.12.0',
+        major: 1, appleSilicon: true, hasArm64Slice: false, loader: LoaderKind.none);
+    expect(resolveInstall(other, requested: Method.celestine, fallback: Method.ml), isA<Refuse>());
+  });
+
   test('linux refuses native', () {
     final d = resolveInstall(
       facts(os: 'linux'),
