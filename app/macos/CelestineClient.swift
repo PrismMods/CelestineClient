@@ -7,9 +7,9 @@ let smoke = CommandLine.arguments.contains("--smoke")
 let env = ProcessInfo.processInfo.environment
 // One thin Dart backend per slice: lipo would break the snapshot appended to a Dart exe.
 #if arch(arm64)
-let helper = "Contents/Helpers/final-arm64"
+let helper = "Contents/Helpers/cmm-arm64"
 #else
-let helper = "Contents/Helpers/final-x86_64"
+let helper = "Contents/Helpers/cmm-x86_64"
 #endif
 
 // Drag the installed game as a Finder file URL, even while Settings is active.
@@ -86,10 +86,10 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     }
 
     func startBackend() {
-        backend.executableURL = env["FINAL_AMM"].map { URL(fileURLWithPath: $0) }
+        backend.executableURL = env["CMM_BACKEND"].map { URL(fileURLWithPath: $0) }
             ?? Bundle.main.bundleURL.appendingPathComponent(helper)
         backend.arguments = ["backend"]
-        backend.environment = env.merging(["FINAL_SHELL_PID": String(getpid())]) { $1 }
+        backend.environment = env.merging(["CMM_SHELL_PID": String(getpid())]) { $1 }
         backend.standardInput = toBackend
         backend.standardOutput = fromBackend
         backend.standardError = errBackend

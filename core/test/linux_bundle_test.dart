@@ -34,7 +34,7 @@ void main() {
     f('data/icudtl.dat');
     f('data/flutter_assets/AssetManifest.bin');
     f('data/flutter_assets/version.json').writeAsStringSync('{}');
-    if (window) f('final-window');
+    if (window) f('cmm-window');
   }
 
   test('cleanFlutterLeftovers keeps version.json and removes lib', () {
@@ -50,10 +50,10 @@ void main() {
       File('${tmp.path}/data/flutter_assets/version.json').existsSync(),
       isTrue,
     );
-    expect(File('${tmp.path}/final-window').existsSync(), isTrue);
+    expect(File('${tmp.path}/cmm-window').existsSync(), isTrue);
   });
 
-  test('cleanFlutterLeftovers does nothing without final-window', () {
+  test('cleanFlutterLeftovers does nothing without cmm-window', () {
     flutterApp(window: false);
     LinuxBundle.cleanFlutterLeftovers(tmp.path);
     expect(File('${tmp.path}/lib/libapp.so').existsSync(), isTrue);
@@ -61,7 +61,7 @@ void main() {
   });
 
   test('cleanFlutterLeftovers does nothing without flutter_assets', () {
-    f('final-window');
+    f('cmm-window');
     f('lib/keep.so');
     LinuxBundle.cleanFlutterLeftovers(tmp.path);
     expect(File('${tmp.path}/lib/keep.so').existsSync(), isTrue);
@@ -69,7 +69,7 @@ void main() {
 
   test('cleanFlutterLeftovers leaves a Celestine Client folder alone', () {
     // Every release tarball ships the version.json stub, but no libapp.so.
-    f('final-window');
+    f('cmm-window');
     f('data/flutter_assets/version.json').writeAsStringSync('{}');
     f('lib/keep.so');
     f('data/keep.dat');
@@ -79,11 +79,11 @@ void main() {
   });
 
   test('maintain only acts on an app bundle and never throws', () {
-    f('final');
+    f('cmm');
     LinuxBundle.maintain(tmp.path, env: env());
     expect(Directory('${tmp.path}/share').existsSync(), isFalse);
     f('adofai_mod_installer');
-    f('final-window');
+    f('cmm-window');
     LinuxBundle.maintain(tmp.path, env: env());
     expect(entry(), contains('Path=${tmp.path}\n'));
     // An unwritable data home is swallowed.

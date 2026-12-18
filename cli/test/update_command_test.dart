@@ -314,8 +314,8 @@ void main() {
     final dir = Directory('${env.tmp.path}/app')..createSync();
     for (final n in [
       'adofai_mod_installer',
-      'final-window',
-      'final',
+      'cmm-window',
+      'cmm',
       'icon.png',
     ]) {
       File('${dir.path}/$n').createSync();
@@ -454,9 +454,9 @@ void main() {
 
   /// The backend inside the GUI at [app].
   String backendIn(String app) =>
-      Platform.isMacOS ? '$app/Contents/Helpers/final-arm64' : '$app/final';
+      Platform.isMacOS ? '$app/Contents/Helpers/cmm-arm64' : '$app/cmm';
 
-  for (final old in ['adofai_mod_installer.app', 'FINAL.app', 'CelestineClient.app']) {
+  for (final old in ['adofai_mod_installer.app', 'CelestineClient.app']) {
     test(
       'an app still named $old becomes Celestine Client.app',
       () async {
@@ -482,7 +482,7 @@ void main() {
     () async {
       final apps = '${env.tmp.path}/Apps';
       Directory('$apps/Celestine Client.app').createSync(recursive: true);
-      for (final old in ['adofai_mod_installer.app', 'FINAL.app', 'CelestineClient.app']) {
+      for (final old in ['adofai_mod_installer.app', 'CelestineClient.app']) {
         expect(guiDestination('$apps/$old'), '$apps/$old');
       }
       expect(guiDestination('$apps/My GUI.app'), '$apps/My GUI.app');
@@ -610,7 +610,7 @@ void main() {
     final copy = started.single.first;
     addTearDown(() => File(copy).parent.deleteSync(recursive: true));
     expect(File(copy).parent.parent.path, Directory.systemTemp.path);
-    expect(copy, endsWith('/final-update-bin'));
+    expect(copy, endsWith('/cmm-update-bin'));
     expect(File(copy).readAsStringSync(), 'old');
     expect(started.single, [
       copy,
@@ -710,9 +710,9 @@ void main() {
 }
 
 void moveThenUpdate() {
-  test('update right after the move writes cmm, not a new final', () async {
+  test('update right after the move writes cmm, not a new amm', () async {
     final env = testEnv();
-    final amm = File('${env.tmp.path}/bin/final')
+    final amm = File('${env.tmp.path}/bin/amm')
       ..createSync(recursive: true)
       ..writeAsStringSync('old');
     final exe = ammExecutable, apps = appFolders;
@@ -744,6 +744,6 @@ void moveThenUpdate() {
     });
     expect(await update(env.ctx()), 0);
     expect(File('${env.tmp.path}/bin/cmm').readAsStringSync(), runs);
-    expect(File('${env.tmp.path}/bin/final').existsSync(), isFalse);
+    expect(File('${env.tmp.path}/bin/amm').existsSync(), isFalse);
   });
 }

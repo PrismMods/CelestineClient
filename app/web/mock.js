@@ -292,7 +292,7 @@
     },
     reportPreview: (id) => reply(id, {
       meta: {
-        final: '3.0.0', gui: '3.0.0', os: 'macos', osVersion: 'Version 15.1 (Build 24B83)', arch: 'macos_arm64',
+        gui: '3.0.0', os: 'macos', osVersion: 'Version 15.1 (Build 24B83)', arch: 'macos_arm64',
         game: { version: state.version, path: '~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice', found: true },
         loader: state.loader, launchOptions: '"~/…/setup_helper.sh" %command%',
         mods: installed.on.map((m) => ({ name: m.name, version: m.version })),
@@ -563,7 +563,7 @@
         }
         break;
       case 'reportSave':
-        log('ok', `Report saved to ${home}/Downloads/final-report-20261210-142233.json.gz`);
+        log('ok', `Report saved to ${home}/Downloads/cmm-report-20261210-142233.json.gz`);
         break;
       default:
         log('error', `unknown op: ${op}`);

@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/uninstall.sh | bash
 #   ... | bash -s -- --keep-config    # keep ~/.config/amm
 #
-# Undoes install.sh: removes cmm, cmmtui and cmmgui (and the old final, amm and their links) from ~/.local/bin (or
+# Undoes install.sh: removes cmm, cmmtui and cmmgui (and the old amm and ammtui) from ~/.local/bin (or
 # AMM_INSTALL_DIR, or wherever amm is on PATH), the PATH line it added to the
 # shell profile, and the settings in ~/.config/amm. Mod loaders, mods and the GUI app stay;
 # remove a loader first with `cmm uninstall` if you want it gone.
@@ -22,13 +22,13 @@ done
 # The folders cmm may be in: the one asked for, the installer's default, and
 # the one PATH finds it in.
 dirs=("${AMM_INSTALL_DIR:-$HOME/.local/bin}")
-if found="$(command -v cmm 2>/dev/null || command -v final 2>/dev/null)" && [ -n "$found" ] && [ "${found#/}" != "$found" ]; then
+if found="$(command -v cmm 2>/dev/null || command -v amm 2>/dev/null)" && [ -n "$found" ] && [ "${found#/}" != "$found" ]; then
     dirs+=("$(dirname "$found")")
 fi
 
 removed=false
 for dir in "${dirs[@]}"; do
-    for name in cmm cmmtui cmmgui final finaltui finalgui amm ammtui; do
+    for name in cmm cmmtui cmmgui amm ammtui; do
         f="$dir/$name"
         if [ -e "$f" ] || [ -L "$f" ]; then
             rm -f "$f"

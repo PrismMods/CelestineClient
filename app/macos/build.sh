@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds "build/Celestine Client.app".
-#   build.sh --amm-arm64 <final binary> [--amm-x64 <final binary>]
-# The backends ship as thin Helpers/final-arm64 and Helpers/final-x86_64 (never lipo a Dart exe:
+#   build.sh --amm-arm64 <cmm binary> [--amm-x64 <cmm binary>]
+# The backends ship as thin Helpers/cmm-arm64 and Helpers/cmm-x86_64 (never lipo a Dart exe:
 # it breaks the appended snapshot). Without --amm-x64 only the arm64 one ships (local development;
 # CI passes both).
 set -euo pipefail
@@ -28,11 +28,10 @@ for a in arm64 x86_64; do
 done
 lipo -create "$tmp/CelestineClient-arm64" "$tmp/CelestineClient-x86_64" -output "$app/Contents/MacOS/CelestineClient"
 
-# Helpers/, not MacOS/: the backends aren't the app's executable. Their name stays final-*, which
-# older updaters and the Linux bundle know.
-cp "$arm" "$app/Contents/Helpers/final-arm64"
-[ -z "$x64" ] || cp "$x64" "$app/Contents/Helpers/final-x86_64"
-chmod +x "$app"/Contents/Helpers/final-*
+# Helpers/, not MacOS/: the backends aren't the app's executable.
+cp "$arm" "$app/Contents/Helpers/cmm-arm64"
+[ -z "$x64" ] || cp "$x64" "$app/Contents/Helpers/cmm-x86_64"
+chmod +x "$app"/Contents/Helpers/cmm-*
 
 cp -R "$root/app/web" "$app/Contents/Resources/web"
 # Celestine's branch library (Celestine native/celestine_branch.c; refresh this copy when that changes): the launch
@@ -48,6 +47,6 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$set" -o "$app/Contents/Resources/AppIcon.icns"
 
-for h in "$app"/Contents/Helpers/final-*; do codesign --force -s - "$h"; done   # Helpers/ is not covered by --deep
+for h in "$app"/Contents/Helpers/cmm-*; do codesign --force -s - "$h"; done   # Helpers/ is not covered by --deep
 codesign --force --deep -s - "$app"
 echo "built $app ($version)"

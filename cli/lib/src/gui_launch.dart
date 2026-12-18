@@ -46,21 +46,19 @@ class MoveResult {
 }
 
 /// The command's names before `cmm`, and their links.
-const _oldNames = {'amm', 'final'};
-const _oldLinks = ['ammtui', 'finaltui', 'finalgui'];
+const _oldNames = {'amm'};
+const _oldLinks = ['ammtui'];
 
-/// One-time move of an old install: a binary named `amm` or `final` becomes
-/// `cmm`, with `cmmtui` and `cmmgui` links beside it and the old links gone.
-/// Null when [exePath] has no old name, is the Linux app's backend, `cmm` is
-/// already there, or something failed ([onError] hears why); then nothing is
-/// left half done and the old name keeps working. The rename comes last, so a
-/// failure never costs the user their command.
+/// One-time move of an old install: a binary named `amm` becomes `cmm`, with
+/// `cmmtui` and `cmmgui` links beside it and the old link gone. Null when
+/// [exePath] has no old name, `cmm` is already there, or something failed
+/// ([onError] hears why); then nothing is left half done and the old name keeps
+/// working. The rename comes last, so a failure never costs the user their
+/// command.
 MoveResult? moveToCmmName(String exePath, {void Function(String)? onError}) {
   final old = p.basename(exePath);
   if (!_oldNames.contains(old)) return null;
   final dir = p.dirname(exePath), to = p.join(dir, 'cmm');
-  // The Linux app's window starts its backend as `final` (window.c).
-  if (File(p.join(dir, 'final-window')).existsSync()) return null;
   if (FileSystemEntity.typeSync(to, followLinks: false) !=
       FileSystemEntityType.notFound) {
     return null;

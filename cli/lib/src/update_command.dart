@@ -34,7 +34,6 @@ const guiLinuxExe = 'adofai_mod_installer';
 /// [_macName].
 const _oldMacNames = {
   'adofai_mod_installer.app',
-  'FINAL.app',
   'CelestineClient.app',
 };
 const _macName = 'Celestine Client.app';
@@ -53,8 +52,8 @@ String guiDestination(String app) {
 /// old Flutter app's, and `data` keeps the version stub).
 const _linuxBundle = {
   guiLinuxExe,
-  'final-window',
-  'final',
+  'cmm-window',
+  'cmm',
   'web',
   'icon.png',
   'data',
@@ -181,8 +180,8 @@ Future<int> startGuiUpdate(Ctx c, {String? shellPid}) async {
   }
   try {
     // A fresh folder: a fixed /tmp path could be another user's file.
-    final dir = Directory.systemTemp.createTempSync('final-update-');
-    final copy = File(p.join(dir.path, 'final-update-bin'));
+    final dir = Directory.systemTemp.createTempSync('cmm-update-');
+    final copy = File(p.join(dir.path, 'cmm-update-bin'));
     File(ammExecutable()).copySync(copy.path);
     await Process.run('chmod', ['755', copy.path]);
     await spawn(copy.path, [
@@ -264,7 +263,7 @@ Future<({int code, bool replacedAmm})> runUpdate(
 }
 
 bool _isInstalledAmm(String exe) =>
-    const ['cmm', 'final', 'amm'].any(p.basename(exe).startsWith);
+    const ['cmm', 'amm'].any(p.basename(exe).startsWith);
 
 /// The newest release when it is newer than amm or a GUI app, else null.
 Future<GithubRelease?> availableUpdate() async {
@@ -282,7 +281,7 @@ Future<GithubRelease?> availableUpdate() async {
 Future<bool> autoUpdate(Ctx c) async {
   final cfg = c.config;
   if (!cfg.autoUpdate ||
-      Platform.environment.containsKey('FINAL_NO_AUTO_UPDATE') ||
+      Platform.environment.containsKey('CMM_NO_AUTO_UPDATE') ||
       Platform.environment.containsKey('AMM_NO_AUTO_UPDATE') ||
       !_isInstalledAmm(ammExecutable())) {
     return false;
@@ -317,7 +316,7 @@ Future<int> relaunch(List<String> args) async {
     ammExecutable(),
     args,
     mode: ProcessStartMode.inheritStdio,
-    environment: {'FINAL_NO_AUTO_UPDATE': '1'},
+    environment: {'CMM_NO_AUTO_UPDATE': '1'},
   );
   return proc.exitCode;
 }

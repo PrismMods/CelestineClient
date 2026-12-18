@@ -138,7 +138,6 @@ class Report {
     }
 
     final meta = <String, Object?>{
-      'final': appVersion,
       'gui': appVersion,
       'os': facts.os,
       'osVersion': Platform.operatingSystemVersion,

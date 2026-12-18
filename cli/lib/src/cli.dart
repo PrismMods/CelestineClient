@@ -51,7 +51,7 @@ or umm. --umm is the classic UMM patch, another name for --rosetta. Only an Appl
 Silicon Mac runs it under Rosetta.
 
 cmm updates itself and the GUI once a day before a command; turn that off
-with `cmm auto-update off` or FINAL_NO_AUTO_UPDATE=1.
+with `cmm auto-update off` or CMM_NO_AUTO_UPDATE=1.
 
 Global flags: -y/--yes (skip confirmations), -h/--help''';
 

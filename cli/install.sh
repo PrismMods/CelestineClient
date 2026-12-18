@@ -37,8 +37,8 @@ mv "$tmp" "$dir/$name"
 ln -sf "$name" "$dir/${name}tui"
 if [ "$name" = cmm ]; then
     ln -sf cmm "$dir/cmmgui"
-    # The old names, from before the renames.
-    rm -f "$dir/amm" "$dir/ammtui" "$dir/final" "$dir/finaltui" "$dir/finalgui"
+    # The old name, from before the rename.
+    rm -f "$dir/amm" "$dir/ammtui"
 fi
 
 echo "Installed $name to $dir"

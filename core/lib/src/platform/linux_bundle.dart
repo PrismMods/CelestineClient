@@ -30,13 +30,13 @@ class LinuxBundle {
 
   /// Removes the old Flutter `lib/` and `data/` (but not the `version.json`
   /// stub old updaters read), only when Flutter's `lib/libapp.so` and
-  /// `data/flutter_assets/` are there and the new `final-window` sits beside
+  /// `data/flutter_assets/` are there and the new `cmm-window` sits beside
   /// them. Every release tarball ships the stub, so it alone proves nothing.
   static void cleanFlutterLeftovers(String appDir) {
     final assets = Directory(p.join(appDir, 'data', 'flutter_assets'));
     if (!File(p.join(appDir, 'lib', 'libapp.so')).existsSync() ||
         !assets.existsSync() ||
-        !File(p.join(appDir, 'final-window')).existsSync()) {
+        !File(p.join(appDir, 'cmm-window')).existsSync()) {
       return;
     }
     final lib = Directory(p.join(appDir, 'lib'));
@@ -54,7 +54,7 @@ class LinuxBundle {
   static void maintain(String dir, {Map<String, String>? env}) {
     try {
       if (!File(p.join(dir, 'adofai_mod_installer')).existsSync() ||
-          !File(p.join(dir, 'final-window')).existsSync()) {
+          !File(p.join(dir, 'cmm-window')).existsSync()) {
         return;
       }
       writeDesktopEntry(dir, env: env);

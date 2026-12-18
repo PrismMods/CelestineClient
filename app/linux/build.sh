@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds build/adofai-mod-installer/ and build/Installer-linux.tar.gz.
-#   build.sh --amm <final binary for linux-x64>
+#   build.sh --amm <cmm binary for linux-x64>
 # Needs gcc, pkg-config, and the GTK 3 and WebKitGTK 4.1 headers.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -29,12 +29,12 @@ mkdir -p "$out/data/flutter_assets"
 gcc -O2 -Wall -Wextra -Wno-unused-parameter -o "$out/adofai_mod_installer" "$here/launcher.c" \
   $(pkg-config --cflags --libs gtk+-3.0) -ldl
 # shellcheck disable=SC2046
-gcc -O2 -Wall -Wextra -Wno-unused-parameter -o "$out/final-window" "$here/window.c" \
+gcc -O2 -Wall -Wextra -Wno-unused-parameter -o "$out/cmm-window" "$here/window.c" \
   $(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1)
-strip "$out/adofai_mod_installer" "$out/final-window"
+strip "$out/adofai_mod_installer" "$out/cmm-window"
 
-cp "$amm" "$out/final"
-chmod +x "$out/final"
+cp "$amm" "$out/cmm"
+chmod +x "$out/cmm"
 cp -R "$root/app/web" "$out/web"
 rm -f "$out/web/mock.js"
 cp "$root/icon.png" "$out/icon.png"

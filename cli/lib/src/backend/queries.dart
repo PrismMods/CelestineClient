@@ -268,10 +268,10 @@ final Map<String, Query> queries = {
       final tag = (await GithubRelease.latest()).tag;
       // Only offer what the update job can apply: the running app, swapped
       // in a folder it can write (not translocated, not read-only), and not
-      // a test build from app/macos/dev.sh, which sets FINAL_NO_AUTO_UPDATE.
+      // a test build from app/macos/dev.sh, which sets CMM_NO_AUTO_UPDATE.
       bool applies() =>
-          !Platform.environment.containsKey('FINAL_NO_AUTO_UPDATE') &&
-          switch (runningApp(Platform.environment['FINAL_SHELL_PID'])) {
+          !Platform.environment.containsKey('CMM_NO_AUTO_UPDATE') &&
+          switch (runningApp(Platform.environment['CMM_SHELL_PID'])) {
             final app? => canSwap(app),
             null => false,
           };

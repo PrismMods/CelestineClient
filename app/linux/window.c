@@ -67,12 +67,12 @@ static void exited(GObject *src, GAsyncResult *res, gpointer u) {
 }
 
 static void start_backend(const char *dir) {
-  const char *env = g_getenv("FINAL_AMM");
-  g_autofree char *path = env ? g_strdup(env) : g_build_filename(dir, "final", NULL);
+  const char *env = g_getenv("CMM_BACKEND");
+  g_autofree char *path = env ? g_strdup(env) : g_build_filename(dir, "cmm", NULL);
   g_autofree char *pid = g_strdup_printf("%d", (int)getpid());
   GSubprocessLauncher *l = g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_STDIN_PIPE |
                                                      G_SUBPROCESS_FLAGS_STDOUT_PIPE);   // stderr inherited
-  g_subprocess_launcher_setenv(l, "FINAL_SHELL_PID", pid, TRUE);
+  g_subprocess_launcher_setenv(l, "CMM_SHELL_PID", pid, TRUE);
   GError *err = NULL;
   backend = g_subprocess_launcher_spawn(l, &err, path, "backend", NULL);
   g_object_unref(l);

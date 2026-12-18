@@ -1,6 +1,6 @@
-// Celestine Client's Linux launcher: becomes final-window when WebKitGTK 4.1 is installed,
+// Celestine Client's Linux launcher: becomes cmm-window when WebKitGTK 4.1 is installed,
 // otherwise names the package to install. execv keeps this pid, the one the
-// updater waits on (FINAL_SHELL_PID).
+// updater waits on (CMM_SHELL_PID).
 #include <dlfcn.h>
 #include <errno.h>
 #include <gtk/gtk.h>
@@ -18,13 +18,13 @@
 
 int main(int argc, char **argv) {
   char path[PATH_MAX];
-  ssize_t n = readlink("/proc/self/exe", path, sizeof path - 16);   // room for "/final-window"
+  ssize_t n = readlink("/proc/self/exe", path, sizeof path - 16);   // room for "/cmm-window"
   if (n < 0) { perror("/proc/self/exe"); return 1; }
   path[n] = '\0';
-  strcpy(strrchr(path, '/'), "/final-window");
+  strcpy(strrchr(path, '/'), "/cmm-window");
 
   void *webkit = dlopen("libwebkit2gtk-4.1.so.0", RTLD_LAZY);
-  // 2.36 and 2.38 lack evaluate_javascript, and final-window would die on the missing symbol.
+  // 2.36 and 2.38 lack evaluate_javascript, and cmm-window would die on the missing symbol.
   if (webkit && dlsym(webkit, "webkit_web_view_evaluate_javascript")) {
     dlclose(webkit);
     execv(path, argv);

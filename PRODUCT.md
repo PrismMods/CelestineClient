@@ -14,7 +14,7 @@ ADOFAI players on macOS and Linux, newcomers to modding and players who already 
 
 ## Product Purpose
 
-Celestine Client (formerly FINAL) installs a mod loader and mods for A Dance of Fire and Ice, on both the legacy Unity 2022 build (v2.x) and the Unity 6 build (v3.x+). Success is a player going from no mods to a working, up-to-date set without learning how loaders, launch options or Rosetta work.
+Celestine Client installs a mod loader and mods for A Dance of Fire and Ice, on both the legacy Unity 2022 build (v2.x) and the Unity 6 build (v3.x+). Success is a player going from no mods to a working, up-to-date set without learning how loaders, launch options or Rosetta work.
 
 ## Positioning
 

@@ -7,33 +7,17 @@ import 'helpers.dart';
 
 void main() {
   moveTests();
-  for (final old in ['amm', 'final']) {
-    test('moveToCmmName renames $old to cmm and links cmmtui and cmmgui', () {
-      final dir = testEnv().tmp;
-      File('${dir.path}/$old').writeAsStringSync('bin');
-      for (final l in ['ammtui', 'finaltui', 'finalgui']) {
-        Link('${dir.path}/$l').createSync(old);
-      }
-      final r = moveToCmmName('${dir.path}/$old');
-      expect(r?.exe, '${dir.path}/cmm');
-      expect(File('${dir.path}/cmm').readAsStringSync(), 'bin');
-      expect(File('${dir.path}/$old').existsSync(), isFalse);
-      for (final l in ['ammtui', 'finaltui', 'finalgui']) {
-        expect(Link('${dir.path}/$l').existsSync(), isFalse, reason: l);
-      }
-      expect(Link('${dir.path}/cmmtui').targetSync(), 'cmm');
-      expect(Link('${dir.path}/cmmgui').targetSync(), 'cmm');
-    });
-  }
-
-  test('moveToCmmName leaves the Linux app backend named final', () {
+  test('moveToCmmName renames amm to cmm and links cmmtui and cmmgui', () {
     final dir = testEnv().tmp;
-    File('${dir.path}/final').writeAsStringSync('bin');
-    File('${dir.path}/final-window').writeAsStringSync('window');
-    expect(moveToCmmName('${dir.path}/final'), isNull);
-    expect(File('${dir.path}/final').existsSync(), isTrue);
-    expect(File('${dir.path}/cmm').existsSync(), isFalse);
-    expect(Link('${dir.path}/cmmgui').existsSync(), isFalse);
+    File('${dir.path}/amm').writeAsStringSync('bin');
+    Link('${dir.path}/ammtui').createSync('amm');
+    final r = moveToCmmName('${dir.path}/amm');
+    expect(r?.exe, '${dir.path}/cmm');
+    expect(File('${dir.path}/cmm').readAsStringSync(), 'bin');
+    expect(File('${dir.path}/amm').existsSync(), isFalse);
+    expect(Link('${dir.path}/ammtui').existsSync(), isFalse);
+    expect(Link('${dir.path}/cmmtui').targetSync(), 'cmm');
+    expect(Link('${dir.path}/cmmgui').targetSync(), 'cmm');
   });
 
   test('moveToCmmName does nothing for a file named cmm', () {
@@ -46,27 +30,27 @@ void main() {
 }
 
 void moveTests() {
-  test('a failed move leaves final working and prints why', () {
+  test('a failed move leaves amm working and prints why', () {
     final dir = testEnv().tmp;
-    File('${dir.path}/final').writeAsStringSync('bin');
+    File('${dir.path}/amm').writeAsStringSync('bin');
     Directory('${dir.path}/cmmgui').createSync(); // blocks the link
     final said = <String>[];
-    expect(moveToCmmName('${dir.path}/final', onError: said.add), isNull);
-    expect(File('${dir.path}/final').existsSync(), isTrue);
+    expect(moveToCmmName('${dir.path}/amm', onError: said.add), isNull);
+    expect(File('${dir.path}/amm').existsSync(), isTrue);
     expect(File('${dir.path}/cmm').existsSync(), isFalse);
     expect(Link('${dir.path}/cmmtui').existsSync(), isFalse);
-    expect(said.single, contains('still running as final'));
+    expect(said.single, contains('still running as amm'));
   });
 
-  test('a read-only folder leaves final working', () {
+  test('a read-only folder leaves amm working', () {
     final dir = testEnv().tmp;
-    File('${dir.path}/final').writeAsStringSync('bin');
+    File('${dir.path}/amm').writeAsStringSync('bin');
     Process.runSync('chmod', ['555', dir.path]);
     addTearDown(() => Process.runSync('chmod', ['755', dir.path]));
     if (Process.runSync('id', ['-u']).stdout.toString().trim() == '0') return;
     final said = <String>[];
-    expect(moveToCmmName('${dir.path}/final', onError: said.add), isNull);
-    expect(File('${dir.path}/final').existsSync(), isTrue);
+    expect(moveToCmmName('${dir.path}/amm', onError: said.add), isNull);
+    expect(File('${dir.path}/amm').existsSync(), isTrue);
     expect(said, hasLength(1));
   });
 
@@ -76,10 +60,10 @@ void moveTests() {
       (String p) => File(p).writeAsStringSync('x'),
     ]) {
       final dir = testEnv().tmp;
-      File('${dir.path}/final').writeAsStringSync('bin');
+      File('${dir.path}/amm').writeAsStringSync('bin');
       make('${dir.path}/cmm');
-      expect(moveToCmmName('${dir.path}/final'), isNull);
-      expect(File('${dir.path}/final').existsSync(), isTrue);
+      expect(moveToCmmName('${dir.path}/amm'), isNull);
+      expect(File('${dir.path}/amm').existsSync(), isTrue);
       expect(Link('${dir.path}/cmmgui').existsSync(), isFalse);
     }
   });

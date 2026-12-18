@@ -599,7 +599,7 @@ final Map<String, Job> jobs = {
   ),
   'update': _job(
     (c, a) =>
-        startGuiUpdate(c, shellPid: Platform.environment['FINAL_SHELL_PID']),
+        startGuiUpdate(c, shellPid: Platform.environment['CMM_SHELL_PID']),
   ),
   'reportSend': _job(
     (c, a) => reportSend(

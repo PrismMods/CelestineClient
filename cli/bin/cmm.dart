@@ -10,9 +10,9 @@ Future<void> main(List<String> args) async {
   // `backend` speaks JSON on stdout; the move must not print there.
   if (args.firstOrNull != 'backend') moveToCmm(stderr.writeln);
   switch (p.basenameWithoutExtension(Platform.executable)) {
-    case 'cmmtui' || 'finaltui' || 'ammtui':
+    case 'cmmtui' || 'ammtui':
       exit(await runTui(Ctx()));
-    case 'cmmgui' || 'finalgui':
+    case 'cmmgui':
       exit(await launchGui(Ctx()));
   }
   exit(await runCli(args));

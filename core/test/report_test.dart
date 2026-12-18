@@ -68,7 +68,7 @@ void main() {
     expect(lines.length, 2000);
     expect(lines.first, 'line 500 ~');
     expect(r.meta['note'], 'hi ~');
-    expect(r.meta['final'], appVersion);
+    expect(r.meta['gui'], appVersion);
     expect(jsonEncode(r.meta), isNot(contains(home)));
   });
 

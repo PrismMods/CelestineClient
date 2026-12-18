@@ -7,23 +7,22 @@
 #   app/macos/dev.sh status
 #
 # The first deploy moves the installed copy (found by bundle id in /Applications or ~/Applications) to
-# ~/Library/Application Support/FINAL-dev/ and the test build goes in beside it as Celestine Client.app (Spotlight finds
-# it by bundle id; a Dock icon for an old name needs re-adding); restore moves the old copy back. Test builds run with FINAL_NO_AUTO_UPDATE=1
+# ~/Library/Application Support/Celestine Client-dev/ and the test build goes in beside it as Celestine Client.app (Spotlight finds
+# it by bundle id; a Dock icon for an old name needs re-adding); restore moves the old copy back. Test builds run with CMM_NO_AUTO_UPDATE=1
 # (LSEnvironment), so they never offer to replace themselves with a release. Quit Celestine Client before each command.
-# The backup folder and FINAL_DEV_* keep their old names, so a deploy made before the rename still restores.
-# Overrides: FINAL_DEV_APPS=<folders to look in, colon-separated>, FINAL_DEV_STATE=<backup folder>.
+# Overrides: CMM_DEV_APPS=<folders to look in, colon-separated>, CMM_DEV_STATE=<backup folder>.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-state=${FINAL_DEV_STATE:-"$HOME/Library/Application Support/FINAL-dev"}
-IFS=: read -r -a apps <<<"${FINAL_DEV_APPS:-/Applications:$HOME/Applications}"
+state=${CMM_DEV_STATE:-"$HOME/Library/Application Support/Celestine Client-dev"}
+IFS=: read -r -a apps <<<"${CMM_DEV_APPS:-/Applications:$HOME/Applications}"
 bid=com.sbrothers.adofaiModInstaller
 out=$root/build/dev
 app="$root/build/Celestine Client.app"
 
 die() { echo "dev: $*" >&2; exit 1; }
 plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null || true; }
-is_test_build() { [ "$(plist "$1" LSEnvironment:FINAL_NO_AUTO_UPDATE)" = 1 ]; }
+is_test_build() { [ "$(plist "$1" LSEnvironment:CMM_NO_AUTO_UPDATE)" = 1 ]; }
 running() { [ "$(osascript -e "application id \"$bid\" is running" 2>/dev/null)" = true ]; }
 need_closed() { if running; then die "Celestine Client is running; quit it first"; fi; }
 
@@ -54,10 +53,10 @@ cmd_deploy() {
     need_closed
     mkdir -p "$out"
     echo "== building"
-    (cd "$root/cli" && dart pub get >/dev/null && dart compile exe -DCMM_LOCAL_COMPAT=true bin/cmm.dart -o "$out/final-arm64" >/dev/null)
-    "$root/app/macos/build.sh" --amm-arm64 "$out/final-arm64" | tail -1
+    (cd "$root/cli" && dart pub get >/dev/null && dart compile exe -DCMM_LOCAL_COMPAT=true bin/cmm.dart -o "$out/cmm-arm64" >/dev/null)
+    "$root/app/macos/build.sh" --amm-arm64 "$out/cmm-arm64" | tail -1
     cp "$root/compat/mod-compat.json" "$app/Contents/Resources/mod-compat.json"
-    /usr/libexec/PlistBuddy -c 'Add :LSEnvironment dict' -c 'Add :LSEnvironment:FINAL_NO_AUTO_UPDATE string 1' \
+    /usr/libexec/PlistBuddy -c 'Add :LSEnvironment dict' -c 'Add :LSEnvironment:CMM_NO_AUTO_UPDATE string 1' \
         "$app/Contents/Info.plist"
     codesign --force --deep -s - "$app" 2>/dev/null || die "could not re-sign $app"
 
@@ -79,7 +78,7 @@ cmd_deploy() {
     # Test builds go in as Celestine Client.app; a test build left under an older name goes.
     local inst; inst=$(installed)
     local old
-    for old in "$dest" "$(dirname "$inst")/CelestineClient.app" "$(dirname "$inst")/FINAL.app"; do
+    for old in "$dest" "$(dirname "$inst")/CelestineClient.app"; do
         if [ "$old" != "$inst" ] && [ -d "$old" ] && is_test_build "$old"; then rm -rf "$old"; fi
     done
     if [ -d "$inst" ]; then

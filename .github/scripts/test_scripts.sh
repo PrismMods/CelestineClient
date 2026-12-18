@@ -193,7 +193,7 @@ for t in $targets; do
     case "$t" in *.zip) fail "$t is a zip" ;; esac
 done
 mkdir "$TMP/bin2" "$TMP/inst" "$TMP/home" "$TMP/inst2"
-touch "$TMP/inst/final"; ln -s final "$TMP/inst/finaltui"; ln -s final "$TMP/inst/finalgui" # an install from before the rename
+touch "$TMP/inst/amm"; ln -s amm "$TMP/inst/ammtui" # an install from before the rename
 printf '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done\nprintf "#!/bin/sh\\necho Usage: ${STUB_NAME:-cmm}\\n" > "$out"\n' > "$TMP/bin2/curl"
 printf '#!/bin/sh\n[ "$1" = -s ] && echo Linux || echo x86_64\n' > "$TMP/bin2/uname"
 chmod +x "$TMP/bin2/curl" "$TMP/bin2/uname"
@@ -205,7 +205,7 @@ done
 # Until 3.0 is out the latest release is 2.x, which only knows the old names.
 STUB_NAME=amm PATH="$TMP/bin2:$PATH" HOME="$TMP/home" SHELL=/bin/bash AMM_INSTALL_DIR="$TMP/inst2" bash "$ROOT/cli/install.sh" >/dev/null
 [ -x "$TMP/inst2/amm" ] && [ -L "$TMP/inst2/ammtui" ] && [ ! -e "$TMP/inst2/cmm" ] || fail "a 2.x binary not installed as amm"
-[ ! -e "$TMP/inst/final" ] && [ ! -L "$TMP/inst/finaltui" ] && [ ! -L "$TMP/inst/finalgui" ] || fail "install left the old final names"
+[ ! -e "$TMP/inst/amm" ] && [ ! -L "$TMP/inst/ammtui" ] || fail "install left the old amm names"
 [ -L "$TMP/inst/cmmtui" ] && [ -L "$TMP/inst/cmmgui" ] || fail "cmmtui or cmmgui link"
 [ "$(grep -cxF "export PATH=\"$TMP/inst:\$PATH\"" "$TMP/home/.bashrc")" = 1 ] || fail "PATH line in .bashrc"
 
@@ -220,9 +220,9 @@ echo '{}' > "$UH/.config/amm/config.json"
 SANDBOX_PATH="$TMP/bin2:/usr/bin:/bin"
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" SHELL=/bin/bash AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/install.sh" >/dev/null
 grep -q "$UI" "$UH/.bashrc" || fail "install didn't add PATH"
-touch "$UI/final"; ln -s final "$UI/finaltui" # old names left by an update from before the rename
+touch "$UI/amm"; ln -s amm "$UI/ammtui" # old names left by an update from before the rename
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/uninstall.sh" --keep-config >/dev/null
-for n in cmm cmmtui cmmgui final finaltui; do [ ! -e "$UI/$n" ] && [ ! -L "$UI/$n" ] || fail "uninstall left $n"; done
+for n in cmm cmmtui cmmgui amm ammtui; do [ ! -e "$UI/$n" ] && [ ! -L "$UI/$n" ] || fail "uninstall left $n"; done
 cmp -s "$UH/.bashrc" "$TMP/bashrc.orig" || { diff "$TMP/bashrc.orig" "$UH/.bashrc" >&2; fail "uninstall changed .bashrc beyond the installer's lines"; }
 [ -f "$UH/.config/amm/config.json" ] || fail "--keep-config removed the settings"
 PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" AMM_INSTALL_DIR="$UI" bash "$ROOT/cli/uninstall.sh" >/dev/null || fail "second uninstall failed"
