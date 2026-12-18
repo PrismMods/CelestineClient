@@ -220,6 +220,11 @@ test('a mod report names its mod instead of the app', async () => {
   assert.equal(p.embeds[0].title, `Report ${id} · Topaz 1.4.0`);
   const v = Object.fromEntries(p.embeds[0].fields.map((x) => [x.name, x.value]));
   assert.equal(v.Loader, 'celestine');
+  // A suggestion from the mod's menu: its own title, and no logs is fine.
+  const r3 = await handle(post(gz({ meta: { mod: 'Topaz 1.4.0', os: 'macos', kind: 'suggestion', note: 'idea' }, logs: {} })), env(), f);
+  assert.equal(r3.status, 200);
+  const p3 = JSON.parse(calls[1].init.body.get('payload_json'));
+  assert.equal(p3.embeds[0].title, `Suggestion ${(await r3.json()).id} · Topaz 1.4.0`);
   // Neither an app nor a mod: not a report.
   const r2 = await handle(post(gz({ meta: { os: 'macos' }, logs: {} })), env(), f);
   assert.equal(r2.status, 400);

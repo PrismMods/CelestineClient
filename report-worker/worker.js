@@ -77,7 +77,8 @@ export async function handle(request, env, fetchImpl = fetch, limits = {}) {
   const payload = {
     allowed_mentions: { parse: [] },
     embeds: [{
-      title: (str(meta.mod) ? `Report ${id} · ${meta.mod}` : `Report ${id}`).slice(0, 256),
+      // A mod menu's Suggest sends meta.kind "suggestion": an idea, no logs.
+      title: (`${meta.kind === 'suggestion' ? 'Suggestion' : 'Report'} ${id}` + (str(meta.mod) ? ` · ${meta.mod}` : '')).slice(0, 256),
       fields: [
         field('OS', os),
         field('Game version', meta.game?.version),
