@@ -131,7 +131,7 @@ Decision resolveInstall(
             'which needs mono and expect. It is untested. Continue?',
       ),
       Method.native =>
-        const Refuse('On Linux use --ml (MelonLoader) or --umm (UMM).'),
+        const Refuse('On Linux use --celestine, --ml (MelonLoader), --neoumm or --umm (UMM).'),
     };
   }
   if (f.major == 1 && m == Method.celestine) {

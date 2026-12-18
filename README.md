@@ -4,7 +4,7 @@ English | [한국어](README.kr.md)
 
 Celestine Client is a small mod manager for [A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/) (ADOFAI). It installs a mod loader ([Celestine](https://github.com/PrismMods/Celestine), [MelonLoader](https://melonwiki.xyz/), [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) or [NeoUMM](https://github.com/modlist-org/NeoUMM)) and manages your mods. It works with game versions 2.x and 3.x. The app is about 16 MB on macOS and 8 MB on Linux.
 
-On macOS, Celestine is the default loader for game v3.x and later. It is not available for Linux yet, where the default is MelonLoader.
+On macOS and Linux, Celestine is the default loader for game v3.x and later.
 
 > [!Note]
 > Windows support is in progress. No Windows build is available yet.
@@ -28,11 +28,11 @@ On macOS, Celestine is the default loader for game v3.x and later. It is not ava
 | Problem reports | Sends logs and setup details to the developers, without personal information. |
 | Settings | Language, light or dark theme, animation speed, and hiding the app while you play. With Celestine, also the loading screen and whether its menu opens on startup. |
 | App, terminal and command line | All three manage the same mods and loaders. The app is in English and Korean. |
-| Platforms | macOS 12 or later (Apple Silicon and Intel) and Linux x64. Only tested on a Mac so far. |
+| Platforms | macOS 12 or later (Apple Silicon and Intel) and Linux x64. Tested mainly on a Mac; Linux has had a first round of testing on Arch Linux. |
 
 ## Celestine
 
-[Celestine](https://github.com/PrismMods/Celestine) is our own mod loader for ADOFAI, available for macOS.
+[Celestine](https://github.com/PrismMods/Celestine) is our own mod loader for ADOFAI, available for macOS and Linux.
 
 - Runs Unity Mod Manager and MelonLoader mods side by side, from one `Mods` folder.
 - Has an in-game menu (Ctrl + F10) with every mod and its settings. You can turn mods on or off there.
@@ -44,7 +44,7 @@ On macOS, Celestine is the default loader for game v3.x and later. It is not ava
 
 | | Celestine | MelonLoader | Unity Mod Manager | BepInEx 5 | NeoUMM |
 |---|:-:|:-:|:-:|:-:|:-:|
-| Available to download | macOS | ✓ | ✓ | ✓ | ✓ |
+| Available to download | macOS, Linux | ✓ | ✓ | ✓ | ✓ |
 | Works with other Unity games | X | ✓ | ✓ | ✓ | ✓ |
 | Loads UMM mods | ✓ | Plugin | ✓ | Plugin | ✓ |
 | Loads MelonLoader mods | ✓ | ✓ | X | Plugin | ✓ |
@@ -92,7 +92,7 @@ curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/
 |---|---|
 | `cmm install` | Install the default loader (or show what is installed) |
 | `cmm install --ml` / `--native` / `--rosetta` | Install MelonLoader / UMM native / UMM Rosetta |
-| `cmm install --celestine` | Install Celestine (macOS) |
+| `cmm install --celestine` | Install Celestine (macOS and Linux) |
 | `cmm install --neoumm` | Install [NeoUMM](https://github.com/modlist-org/NeoUMM) with its own installer, downloaded from its releases |
 | `cmm install --umm` | Install UMM with the classic patch (the same as `--rosetta`; Rosetta only on an Apple Silicon Mac) |
 | `cmm reinstall` | Reinstall the current loader |
@@ -119,7 +119,7 @@ curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/
 | `cmm update` | Update the CLI, TUI and GUI app (in Applications, or on Linux the copy in your app menu) to the latest release |
 | `cmm auto-update [on\|off]` | Show or set automatic updates (on by default: `cmm` checks once a day before a command) |
 
-`cmmtui` opens the terminal UI (press `c` to check for updates), and `cmmgui` opens the app. Add `-y` to skip confirmations. On Linux (x64), MelonLoader, NeoUMM and UMM (`--umm`) are supported; UMM requires `mono` and `expect` (for example, `sudo apt install mono-complete expect`).
+`cmmtui` opens the terminal UI (press `c` to check for updates), and `cmmgui` opens the app. Add `-y` to skip confirmations. On Linux (x64), Celestine, MelonLoader, NeoUMM and UMM (`--umm`) are supported; UMM requires `mono` and `expect` (for example, `sudo apt install mono-complete expect`).
 
 ## Problem reports
 
@@ -145,7 +145,7 @@ Your home folder, user name and Steam IDs are removed before sending. **What wil
 - macOS 12 or later (Apple Silicon or Intel), with ADOFAI installed through Steam at the default location (`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)
 - Linux x64 with GTK 3 and WebKitGTK 4.1 (version 2.40 or later): `libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora, `webkit2gtk-4.1` on Arch
 
-Celestine Client has only been tested on a Mac so far.
+Celestine Client has been tested mainly on a Mac. On Linux it has had a first round of testing on Arch Linux (x64).
 
 The `cmm` command installs `mono`, `expect` and `wget` as needed, using [Homebrew](https://brew.sh) on macOS.
 

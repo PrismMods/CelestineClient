@@ -4,7 +4,7 @@
 
 Celestine Client는 [A Dance of Fire and Ice](https://store.steampowered.com/app/977950/A_Dance_of_Fire_and_Ice/)(ADOFAI)용 작은 모드 매니저입니다. 모드 로더([Celestine](https://github.com/PrismMods/Celestine), [MelonLoader](https://melonwiki.xyz/), [Unity Mod Manager](https://www.nexusmods.com/site/mods/21), [NeoUMM](https://github.com/modlist-org/NeoUMM))를 설치하고 모드를 관리합니다. 게임 2.x와 3.x 버전에서 쓸 수 있습니다. 앱 크기는 macOS 약 16 MB, Linux 약 8 MB입니다.
 
-macOS에서 게임 v3.x 이상의 기본 로더는 Celestine입니다. Linux는 아직 지원하지 않으므로 MelonLoader가 기본 로더입니다.
+macOS와 Linux에서 게임 v3.x 이상의 기본 로더는 Celestine입니다.
 
 > [!Note]
 > Windows 지원은 현재 개발 중이며, 아직 Windows용 빌드는 제공되지 않습니다.
@@ -28,11 +28,11 @@ macOS에서 게임 v3.x 이상의 기본 로더는 Celestine입니다. Linux는 
 | 문제 보고 | 개인 정보를 뺀 로그와 설정 정보를 개발자에게 보냅니다. |
 | 설정 | 언어, 라이트/다크 테마, 애니메이션 속도, 게임 중 앱 숨기기. Celestine이 있으면 로딩 화면과 시작할 때 메뉴 열기도 설정합니다. |
 | 앱, 터미널, 커맨드 라인 | 셋 다 같은 모드와 로더를 관리합니다. 앱은 영어와 한국어를 지원합니다. |
-| 플랫폼 | macOS 12 이상(Apple Silicon, Intel), Linux x64. 지금까지 Mac에서만 테스트했습니다. |
+| 플랫폼 | macOS 12 이상(Apple Silicon, Intel), Linux x64. 주로 Mac에서 테스트했으며, Linux는 Arch Linux에서 1차 테스트를 마쳤습니다. |
 
 ## Celestine
 
-[Celestine](https://github.com/PrismMods/Celestine)은 직접 만든 ADOFAI 모드 로더이며 macOS에서 쓸 수 있습니다.
+[Celestine](https://github.com/PrismMods/Celestine)은 직접 만든 ADOFAI 모드 로더이며 macOS와 Linux에서 쓸 수 있습니다.
 
 - Unity Mod Manager 모드와 MelonLoader 모드를 하나의 `Mods` 폴더에서 함께 불러옵니다.
 - 게임 내 메뉴(Ctrl + F10)에서 모든 모드와 설정을 보고, 모드를 켜고 끕니다.
@@ -44,7 +44,7 @@ macOS에서 게임 v3.x 이상의 기본 로더는 Celestine입니다. Linux는 
 
 | | Celestine | MelonLoader | Unity Mod Manager | BepInEx 5 | NeoUMM |
 |---|:-:|:-:|:-:|:-:|:-:|
-| 다운로드 가능 | macOS | ✓ | ✓ | ✓ | ✓ |
+| 다운로드 가능 | macOS, Linux | ✓ | ✓ | ✓ | ✓ |
 | 다른 Unity 게임 지원 | X | ✓ | ✓ | ✓ | ✓ |
 | UMM 모드 로드 | ✓ | 플러그인 | ✓ | 플러그인 | ✓ |
 | MelonLoader 모드 로드 | ✓ | ✓ | X | 플러그인 | ✓ |
@@ -92,7 +92,7 @@ curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/
 |---|---|
 | `cmm install` | 기본 로더 설치 (이미 설치되어 있으면 상태 표시) |
 | `cmm install --ml` / `--native` / `--rosetta` | MelonLoader / UMM 네이티브 / UMM Rosetta 설치 |
-| `cmm install --celestine` | Celestine 설치 (macOS) |
+| `cmm install --celestine` | Celestine 설치 (macOS, Linux) |
 | `cmm install --neoumm` | [NeoUMM](https://github.com/modlist-org/NeoUMM) 설치 (공식 릴리스에서 받은 자체 설치 프로그램 사용) |
 | `cmm install --umm` | 기존 패치 방식으로 UMM 설치 (`--rosetta`와 같음, Apple Silicon Mac에서만 Rosetta 사용) |
 | `cmm reinstall` | 현재 로더 재설치 |
@@ -119,7 +119,7 @@ curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/
 | `cmm update` | CLI, TUI, GUI 앱(응용 프로그램 폴더, Linux는 앱 메뉴에 있는 것)을 최신 릴리스로 업데이트 |
 | `cmm auto-update [on\|off]` | 자동 업데이트 확인 또는 설정 (기본값은 켜짐: 하루에 한 번 명령 실행 전에 확인) |
 
-`cmmtui`는 터미널 UI를 열고(`c`를 누르면 업데이트 확인), `cmmgui`는 앱을 엽니다. `-y`를 붙이면 확인 절차를 건너뜁니다. Linux(x64)에서는 MelonLoader, NeoUMM, UMM(`--umm`)을 지원하며, UMM에는 `mono`와 `expect`가 필요합니다(예: `sudo apt install mono-complete expect`).
+`cmmtui`는 터미널 UI를 열고(`c`를 누르면 업데이트 확인), `cmmgui`는 앱을 엽니다. `-y`를 붙이면 확인 절차를 건너뜁니다. Linux(x64)에서는 Celestine, MelonLoader, NeoUMM, UMM(`--umm`)을 지원하며, UMM에는 `mono`와 `expect`가 필요합니다(예: `sudo apt install mono-complete expect`).
 
 ## 문제 보고
 
@@ -145,7 +145,7 @@ curl -fsSL https://raw.githubusercontent.com/PrismMods/CelestineClient/main/cli/
 - macOS 12 이상(Apple Silicon 또는 Intel), 기본 위치(`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)에 Steam으로 설치된 ADOFAI
 - GTK 3과 WebKitGTK 4.1(2.40 이상)이 설치된 Linux x64: Debian과 Ubuntu는 `libwebkit2gtk-4.1-0`, Fedora는 `webkit2gtk4.1`, Arch는 `webkit2gtk-4.1`
 
-Celestine Client는 지금까지 Mac에서만 테스트했습니다.
+Celestine Client는 주로 Mac에서 테스트했습니다. Linux(x64)는 Arch Linux에서 1차 테스트를 마쳤습니다.
 
 `cmm` 명령어는 필요에 따라 `mono`, `expect`, `wget`을 설치합니다(macOS에서는 [Homebrew](https://brew.sh) 사용).
 
