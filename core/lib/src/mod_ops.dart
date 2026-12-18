@@ -249,10 +249,12 @@ class ModOps {
   static Future<List<int>> _fetch(CatalogEntry e, ModTarget t,
       void Function(double)? onProgress, [ModlistBranch? branch, ModVersion? version]) async {
     // JALib's patcher needs the fork UMMBridge's detour redirect, which the
-    // installer ships (and was tested) on macOS only.
+    // installer ships (and was tested) on macOS only; Celestine and NeoUMM
+    // run it anywhere.
     if (e.jalib && !t.celestine && !t.neoumm && !(t.melon && t.platform == 'macos')) {
-      throw ModOpsException('${e.slug} depends on JALib, which works only under '
-          'MelonLoader on macOS. Switch with `cmm reinstall --ml`.');
+      throw ModOpsException('${e.slug} depends on JALib, which works under Celestine or NeoUMM'
+          '${t.platform == 'macos' ? ', or MelonLoader on macOS' : ''}. '
+          'Switch with `cmm reinstall --celestine`.');
     }
     if (!e.visibleOn(t.major)) {
       throw ModOpsException("${e.slug} isn't available for game v${t.major}.");

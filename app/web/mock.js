@@ -141,7 +141,8 @@
     const need = ['none', 'celestine', 'neoumm'].includes(state.loader) ? null
       : e.jalib ? (ml && state.os === 'macos' ? null : 'melonloader')
         : e.mlOnly && !ml ? 'melonloader' : null;
-    return { ...e, needsLoader: need, loaderFixable: need != null && (!e.jalib || state.os === 'macos') };
+    return { ...e, needsLoader: need, loaderFixable: need != null && (!e.jalib || state.os === 'macos'),
+      celestineFixes: need != null && (state.methods ?? []).includes('celestine') };
   };
 
   const installed = state.found && !fresh ? {

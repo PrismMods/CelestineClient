@@ -515,21 +515,25 @@ final Map<String, Query> queries = {
     final cat = await c.catalog();
     final major = f.found ? f.major : null;
     // A mod the loader can't take is listed with the loader it needs, and
-    // whether switching to MelonLoader, where this machine offers it, makes
-    // it installable. Without a loader there is nothing to switch from.
+    // whether switching to MelonLoader or to Celestine, where this machine
+    // offers them, makes it installable. The page switches to Celestine when
+    // it has a release, else to MelonLoader. Without a loader there is
+    // nothing to switch from.
     final now = f.found && f.loader != LoaderKind.none ? targetFor(f) : null;
     final awc = Awc.matches(build);
-    final ml =
-        !awc && now != null &&
-            methodChoices(f, preselect: Method.ml).methods.contains(Method.ml)
+    final offered = !awc && now != null ? methodChoices(f, preselect: Method.ml).methods : const <Method>[];
+    ModTarget? switched(Method m) => offered.contains(m)
         ? ModTarget(
             gameRoot: f.gamePath,
             isV2: f.isV2,
             gameVersion: f.version,
-            melon: true,
+            melon: m == Method.ml,
+            celestine: m == Method.celestine,
             platform: f.os,
           )
         : null;
+    final ml = switched(Method.ml);
+    final celestine = switched(Method.celestine);
     String? need(CatalogEntry e, ModTarget? t) =>
         t == null ? null : ModOps.neededLoader(e, t);
     final scans = await compat;
@@ -566,6 +570,9 @@ final Map<String, Query> queries = {
             'needsLoader': need(e, now),
             'loaderFixable':
                 need(e, now) != null && ml != null && need(e, ml) == null,
+            'celestineFixes':
+                need(e, now) != null && celestine != null && need(e, celestine) == null,
+            'jalib': e.jalib,
             'advice': advice(e),
           },
       ],

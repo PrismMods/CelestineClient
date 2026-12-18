@@ -283,6 +283,7 @@ void main() {
         e['slug'] as String: e,
     };
     String need(Map e) => '${e['needsLoader']}/${e['loaderFixable']}';
+    String celestineFixes(Map e) => '${e['celestineFixes']}';
 
     // UMM on macOS v3: switching to MelonLoader fixes both.
     var es = await entries(env.facts(loader: LoaderKind.umm));
@@ -297,12 +298,19 @@ void main() {
     expect(need(es['j']!), 'null/false');
     expect(need(es['ml']!), 'null/false');
 
-    // Linux: MelonLoader fixes a MelonLoader-only mod, never a JALib one.
+    expect(celestineFixes(es['j']!), 'false', reason: 'nothing to fix');
+
+    // Linux: MelonLoader fixes a MelonLoader-only mod, never a JALib one; Celestine fixes both.
     es = await entries(env.facts(os: 'linux', loader: LoaderKind.umm));
     expect(need(es['j']!), 'melonloader/false');
     expect(need(es['ml']!), 'melonloader/true');
+    expect(celestineFixes(es['j']!), 'true');
+    expect(celestineFixes(es['ml']!), 'true');
     es = await entries(env.facts(os: 'linux', loader: LoaderKind.melonLoader));
     expect(need(es['j']!), 'melonloader/false');
+    expect(celestineFixes(es['j']!), 'true');
+    expect(es['j']!['jalib'], true);
+    expect(es['ml']!['jalib'], false);
 
     // v2 on macOS offers no MelonLoader.
     es = await entries(env.facts(loader: LoaderKind.umm, major: 2));

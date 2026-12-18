@@ -243,7 +243,7 @@ const STRINGS = {
 
     switchAsk: '{mod} requires {to}. Switch from {from} to {to} and install {mod}?',
     switchAndInstall: 'Switch and install',
-    needsMelonMac: 'Requires MelonLoader on macOS',
+    needsJalib: 'Requires Celestine or NeoUMM',
     cardAuthor: 'Author',
     cardDownloads: 'Downloads',
     cardCategories: 'Categories',
@@ -825,7 +825,7 @@ const STRINGS = {
 
     switchAsk: '{mod}에는 {to}이(가) 필요합니다. {from}에서 {to}(으)로 변경한 뒤 {mod}을(를) 설치할까요?',
     switchAndInstall: '변경 후 설치',
-    needsMelonMac: 'macOS의 MelonLoader 필요',
+    needsJalib: 'Celestine 또는 NeoUMM 필요',
     cardAuthor: '제작자',
     cardDownloads: '다운로드',
     cardCategories: '카테고리',

@@ -1484,10 +1484,11 @@ function browseAction(e, mine, isOff) {
   // The row names the newest release; when that one doesn't fit, yours may be an older one that does.
   if (mine) return h('span', { class: 'ok' }, adviceWarns(e.advice) && mine.version ? t('installedVersion', { version: mine.version }) : t('installedTag'));
   if (isOff) return h('span', { class: 'dim' }, t('offTag'));
-  // needsLoader is only ever 'melonloader'. Where switching can't help
-  // (JALib off macOS, or no MelonLoader for this build), say so instead.
-  if (e.needsLoader && !e.loaderFixable) {
-    return h('span', { class: 'dim' }, S.state?.os === 'linux' ? t('needsMelonMac') : t('needs', { names: 'MelonLoader' }));
+  // needsLoader is only ever 'melonloader'. Where switching can't help (JALib
+  // with no Celestine release for this system, or no MelonLoader for this
+  // build), say so instead.
+  if (e.needsLoader && !fixable(e)) {
+    return h('span', { class: 'dim' }, e.jalib ? t('needsJalib') : t('needs', { names: 'MelonLoader' }));
   }
   // The card says what it is and installs it.
   return btn(t('install'), () => openCard(e.slug), 'pri');
@@ -1501,10 +1502,14 @@ function installedOf(e) {
   return { mine: inst.on.find((m) => m.slug?.toLowerCase() === slug), isOff: inst.off.some((a) => a.slug?.toLowerCase() === slug) };
 }
 
+// Whether switching loaders lets [e] install: the switch goes to Celestine when
+// it has a release here (switchThenInstall), else to MelonLoader.
+const fixable = (e) => hasCelestine(S.state) ? e.celestineFixes : e.loaderFixable;
+
 // Whether the card installs [e]: it isn't there yet, and its loader is or can be.
 function installable(e) {
   const { mine, isOff } = installedOf(e);
-  return !mine && !isOff && !(e.needsLoader && !e.loaderFixable);
+  return !mine && !isOff && !(e.needsLoader && !fixable(e));
 }
 
 function cardAction(e) {

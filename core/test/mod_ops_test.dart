@@ -376,13 +376,23 @@ void main() {
           ModOps.install(catalog.find('j')!, target()),
           throwsA(predicate((e) =>
               e.toString() ==
-              'j depends on JALib, which works only under MelonLoader on macOS. '
-                  'Switch with `cmm reinstall --ml`.')));
+              'j depends on JALib, which works under Celestine or NeoUMM, or MelonLoader on macOS. '
+                  'Switch with `cmm reinstall --celestine`.')));
     });
 
-    test('refuses jalib under MelonLoader on Linux', () {
-      expect(ModOps.install(catalog.find('j')!, target(melon: true, platform: 'linux')),
-          throwsA(predicate((e) => e.toString().contains('MelonLoader on macOS'))));
+    // Not "switch to MelonLoader": that is the loader it is already under.
+    test('refuses jalib under MelonLoader on Linux, pointing at Celestine', () {
+      expect(
+          ModOps.install(catalog.find('j')!, target(melon: true, platform: 'linux')),
+          throwsA(predicate((e) =>
+              e.toString() ==
+              'j depends on JALib, which works under Celestine or NeoUMM. '
+                  'Switch with `cmm reinstall --celestine`.')));
+    });
+
+    test('installs jalib under Celestine on Linux', () async {
+      final e = await ModOps.install(catalog.find('j')!, target(celestine: true, platform: 'linux'));
+      expect(e.paths, isNotEmpty);
     });
 
     test('installs jalib under MelonLoader into UMMMods', () async {
