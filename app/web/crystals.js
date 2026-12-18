@@ -298,7 +298,8 @@ void main() {
   float grazing = pow(1.0 - abs(facing), 3.0);
   // Play's glint: a band of light crossing the glass from lower left to upper right, [sweep] along it, in parts of the
   // crystal's reach; none far outside.
-  float glint = exp(-pow((dot(vp.xy / reach, vec2(0.8, 0.6)) - sweep) / 0.14, 2.0));
+  float offset = (dot(vp.xy / reach, vec2(0.8, 0.6)) - sweep) / 0.14;
+  float glint = exp(-offset * offset);
   if ((pass < 0.5) == (facing > 0.0)) discard;
   vec3 c; float a;
   // Glowing glass is pushed toward a deep electric blue and whitens only
@@ -547,12 +548,16 @@ const tick = (now) => {
   raf = 0;
   // Stopped: a turn ends where it began.
   if (!moves()) { shown.forEach((it, i) => { if (it.spin) { it.spin = null; frame(it, i, now); } }); return; }
-  if (!floats && !shown.some((it) => it.spin)) return; // still, and drawn
+  const playing = shown.some((it) => it.spin);
+  if (!floats && !playing) return;
   raf = requestAnimationFrame(tick);
-  if (now - last < 30) return; // 30 a second are smooth at this speed, at half the work
+  // Only idle floating is capped. Play needs every display frame for the fast turn and narrow glint.
+  if (!playing && now - last < 30) return;
   if (floats) clock += Math.min(now - last, 50); // on from where it stopped
   last = now;
-  shown.forEach((it, i) => frame(it, i, now));
+  shown.forEach((it, i) => {
+    if (floats || it.stale || (it.spin && now >= it.spin.at)) frame(it, i, now);
+  });
 };
 // Still ones are drawn once, and again only when they couldn't be or the colours change.
 const run = () => {
