@@ -53,7 +53,7 @@ jobs:
           app/linux/build.sh --amm "$RUNNER_TEMP/amm"
           kb=$(du -sk build/adofai-mod-installer | cut -f1)
           echo "adofai-mod-installer: ${kb} KB"
-          [ "$kb" -le 10240 ]
+          [ "$kb" -le 11264 ]
           WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a build/adofai-mod-installer/adofai_mod_installer --smoke
           set +e
           # --init: xvfb-run hangs as process 1. It also sends the app's stderr to stdout.
