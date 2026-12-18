@@ -1,7 +1,8 @@
 'use strict';
 // Loaded only with ?mock: a fake backend so every screen renders in a plain
 // browser. ?mock=fresh (no loader), ?mock=arm64 (no loader, arm64 slice
-// gone), ?mock=nogame, ?mock=offline (the catalog fails), ?mock=closes (the
+// gone), ?mock=nogame (Choose game folder… picks a folder without the game, then
+// one on another drive), ?mock=offline (the catalog fails), ?mock=closes (the
 // game closes after 8 s, so the queued change applies by itself),
 // ?mock=queued (the game is closed and a change is still queued),
 // ?mock=closed (the game is closed and Play starts it), ?mock=stuck (Play
@@ -230,10 +231,16 @@
     ],
   };
 
+  let picks = 0;
   const queries = {
     gameVersions: (id) => reply(id, gameVersions),
     gameVersionStop: (id) => reply(id, true),
     openSteamGame: (id) => reply(id, null),
+    chooseGameFolder: (id) => {
+      if (!picks++) return reply(id, { path: `${home}/Downloads`, found: false });
+      Object.assign(state, { found: true, gamePath: '/Volumes/Games/SteamLibrary/steamapps/common/A Dance of Fire and Ice' });
+      reply(id, { path: state.gamePath, found: true });
+    },
     state: (id) => reply(id, { ...state, pendingCount: pending.length }),
     waitGame: (id, a) => {
       const timer = setInterval(() => {
@@ -539,6 +546,9 @@
           installed.on.push({ slug: 'keyviewer', ref: 'keyviewer', name: 'KeyViewer', version: '4.2.0', recorded: true });
         };
         break;
+      case 'pendingCancel':
+        after = () => { if (a.n) pending.splice(a.n - 1, 1); else pending = []; };
+        break;
       case 'update':
         progress('Downloading Celestine Client 3.0.1');
         log('info', 'Celestine Client will restart to finish the update.');
@@ -570,7 +580,7 @@
 
   const jobs = new Set([
     'doctorFix', 'loaderInstall', 'loaderReinstall', 'loaderUpdate', 'loaderUninstall', 'modInstall', 'modFollow', 'modUpgrade', 'modRemove',
-    'play', 'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply', 'quitGame', 'restartSteam',
+    'play', 'modOff', 'modOn', 'modDelete', 'revert', 'update', 'reportSend', 'reportSave', 'pendingApply', 'pendingCancel', 'quitGame', 'restartSteam',
     'gameVersion', 'gameVersionBack', 'gameVersionRemove', 'gameVersionKeep', 'gameVersionProfile',
   ]);
   let running = false;

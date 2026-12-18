@@ -36,7 +36,7 @@ Commands:
   upgrade [<name>...]                         Upgrade mods
   history                                     List undoable mod changes
   revert <number>                             Undo a change (and later ones)
-  pending [apply [--wait|--restart] | clear]  Changes queued while the game ran
+  pending [apply [--wait|--restart] | clear | cancel <n>]  Changes queued while the game ran
   quit                                        Quit the game
   doctor [--fix]                              Check the installation; --fix repairs it
   failed                                      Mods that failed in the last launch
@@ -236,6 +236,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
       'pending' => pending(
         c,
         cmd.rest.firstOrNull,
+        which: cmd.rest.elementAtOrNull(1),
         wait: cmd['wait'] as bool,
         restart: cmd['restart'] as bool,
       ),

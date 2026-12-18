@@ -143,6 +143,32 @@ Future<GameFacts> _game(Ctx c) async {
   return f;
 }
 
+/// The system's folder dialog, titled [prompt]; null when cancelled. The
+/// backend asks for it itself, so the window shells need no reply channel.
+Future<String?> _pickFolder(String prompt) async {
+  final dialogs = Platform.isMacOS
+      ? [
+          // activate: the dialog opens in front of Celestine Client, not behind it.
+          ['osascript', '-e', 'on run argv', '-e', 'activate', '-e',
+            'POSIX path of (choose folder with prompt (item 1 of argv))', '-e', 'end run', prompt],
+        ]
+      : [
+          ['zenity', '--file-selection', '--directory', '--title=$prompt'],
+          ['kdialog', '--getexistingdirectory', '.', '--title', prompt],
+        ];
+  for (final [cmd, ...args] in dialogs) {
+    final ProcessResult r;
+    try {
+      r = await Process.run(cmd, args);
+    } on ProcessException {
+      continue; // not installed
+    }
+    final dir = (r.stdout as String).trim();
+    return r.exitCode != 0 || dir.isEmpty ? null : p.normalize(dir);
+  }
+  throw 'No folder dialog found. Install zenity, then try again.';
+}
+
 /// What the first scanned of [ids] at exactly [version] means for the installed game build, or `unchecked` when
 /// nobody scanned that release. Null without a Steam appmanifest or mod-compat.json: nothing to say either way.
 Map<String, Object?>? _advice(
@@ -385,6 +411,18 @@ final Map<String, Query> queries = {
   'openSteamGame': (c, _) async {
     await openWith([Platform.isMacOS ? 'open' : 'xdg-open', 'steam://nav/games/details/977950']);
     return null;
+  },
+  // A game no Steam library has: the player picks its folder, which detection then tries first.
+  // Null when they cancel; found is false when the folder has no game in it.
+  'chooseGameFolder': (c, a) async {
+    final dir = await _pickFolder(a['prompt'] as String? ?? '');
+    if (dir == null) return null;
+    final game = GamePaths.gameFolderIn(dir);
+    if (game == null) return {'path': dir, 'found': false};
+    c.config
+      ..gamePath = game
+      ..save();
+    return {'path': game, 'found': true};
   },
   // Stops a gameVersion download; false when none runs.
   'gameVersionStop': (c, _) async => stopGameVersion(),

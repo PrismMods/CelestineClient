@@ -17,6 +17,9 @@ class Config {
   /// When amm last looked for a release on its own.
   DateTime? lastUpdateCheck;
 
+  /// The game folder the player chose, searched before Steam's libraries.
+  String? gamePath;
+
   /// Where [load] read from, so [save] writes back to the same place.
   Map<String, String>? _env;
 
@@ -45,6 +48,7 @@ class Config {
       c.lastUpdateCheck = DateTime.tryParse(
         j['lastUpdateCheck'] as String? ?? '',
       );
+      c.gamePath = j['gamePath'] as String?;
     } catch (_) {}
     return c;
   }
@@ -58,6 +62,7 @@ class Config {
         'autoUpdate': autoUpdate,
         if (lastUpdateCheck != null)
           'lastUpdateCheck': lastUpdateCheck!.toUtc().toIso8601String(),
+        'gamePath': ?gamePath,
       }),
     );
   }

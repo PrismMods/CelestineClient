@@ -18,10 +18,32 @@ class GamePaths {
       Platform.environment['USERPROFILE'] ??
       '';
 
-  /// Discovers the game directory across Steam libraries. Call once at startup.
-  static Future<void> detect() async {
+  /// Discovers the game directory: [custom] (the folder the player chose)
+  /// first, then every Steam library. A chosen folder that is gone stays the
+  /// path, so "not found" names it rather than Steam's default.
+  static Future<void> detect({String? custom}) async {
     if (editor != null) return;
-    _cachedGamePath = await _detectGamePath();
+    _cachedGamePath = (custom == null ? null : gameFolderIn(custom)) ??
+        await _detectGamePath() ??
+        custom;
+  }
+
+  /// [dir] when it holds the game, else the game folder inside it when [dir]
+  /// is a Steam library or its `steamapps/common`; null when neither.
+  static String? gameFolderIn(String dir) {
+    for (final d in [
+      dir,
+      p.join(dir, _gameDirName),
+      p.join(dir, 'steamapps', 'common', _gameDirName),
+    ]) {
+      final ok = Platform.isMacOS
+          ? Directory(p.join(d, 'ADanceOfFireAndIce.app')).existsSync()
+          : Platform.isWindows
+              ? File(p.join(d, _gameExeWindows)).existsSync()
+              : findDataDir(d) != null;
+      if (ok) return d;
+    }
+    return null;
   }
 
   /// Sets the cached game path (for tests); null clears it.
@@ -34,10 +56,10 @@ class GamePaths {
   static T inProfile<T>(String game, String path, InstalledBuild build, T Function() body) =>
       runZoned(body, zoneValues: {_scope: (game: game, path: path, build: build)});
 
-  static String get gamePath => editor?.path ?? _cachedGamePath ?? _defaultGamePath;
+  static String get gamePath => editor?.path ?? _cachedGamePath ?? defaultGamePath;
 
   /// Best-guess default used before [detect] runs or if discovery fails.
-  static String get _defaultGamePath {
+  static String get defaultGamePath {
     if (Platform.isMacOS) {
       return p.join(_home, 'Library/Application Support/Steam', 'steamapps',
           'common', _gameDirName);
@@ -53,7 +75,11 @@ class GamePaths {
 
   static Future<String?> _detectGamePath() async {
     if (Platform.isMacOS) {
-      return Directory(_defaultGamePath).existsSync() ? _defaultGamePath : null;
+      for (final lib in _steamLibraries(p.join(_home, 'Library/Application Support/Steam'))) {
+        final candidate = p.join(lib, 'steamapps', 'common', _gameDirName);
+        if (Directory(p.join(candidate, 'ADanceOfFireAndIce.app')).existsSync()) return candidate;
+      }
+      return null;
     }
     if (Platform.isWindows) return _detectWindows();
     return _detectLinux();

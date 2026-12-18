@@ -19,10 +19,12 @@ bool queueIfRunning(Ctx c, String gameRoot, PendingOp op) {
   return true;
 }
 
-/// `cmm pending [apply [--wait | --restart] | clear]`.
+/// `cmm pending [apply [--wait | --restart] | clear | cancel <n>]`; [which]
+/// is cancel's number, as the list shows it.
 Future<int> pending(
   Ctx c,
   String? sub, {
+  String? which,
   bool wait = false,
   bool restart = false,
 }) async {
@@ -39,6 +41,19 @@ Future<int> pending(
     case 'clear':
       PendingQueue.save(f.gamePath, []);
       c.out.line('Cleared ${ops.length} queued change(s).');
+      return 0;
+    case 'cancel':
+      final n = int.tryParse(which ?? '');
+      if (n == null || n < 1 || n > ops.length) {
+        c.out.log(
+          LogLevel.error,
+          'No queued change number ${which ?? '(none)'}; `cmm pending` lists them.',
+        );
+        return 1;
+      }
+      final gone = ops[n - 1];
+      PendingQueue.save(f.gamePath, [...ops]..removeAt(n - 1));
+      c.out.line('Cancelled `$gone`.');
       return 0;
     case 'apply':
       if (ops.isEmpty) {

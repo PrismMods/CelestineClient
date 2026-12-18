@@ -23,6 +23,10 @@ class ScriptRunner {
     final ext = isPs ? 'ps1' : 'sh';
     final tmp = p.join(Directory.systemTemp.path,
         'adofai-script-${DateTime.now().millisecondsSinceEpoch}.$ext');
+    // An instance being edited, or a Mac game outside Steam's main library.
+    // Linux scripts take the folder as an argument instead.
+    final retarget = GamePaths.editor != null ||
+        (Platform.isMacOS && !p.equals(GamePaths.gamePath, GamePaths.defaultGamePath));
 
     try {
       final resp =
@@ -31,14 +35,16 @@ class ScriptRunner {
         onLog(LogLevel.error, 'Failed to download script (HTTP ${resp.statusCode}).');
         return -1;
       }
-      if (GamePaths.editor != null) {
-        // Older macOS scripts hard-code the live Steam folder. Require the
+      if (retarget) {
+        // The macOS scripts hard-code Steam's main library. Require the
         // known assignment and pass the target as data, never shell source.
         const live = r'$HOME/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice';
         const assignment = 'GAME_PATH="$live"';
         final script = utf8.decode(resp.bodyBytes);
         if (!script.split('\n').contains(assignment) || script.split(live).length != 2) {
-          onLog(LogLevel.error, 'Installer does not support inactive instances.');
+          onLog(LogLevel.error, GamePaths.editor != null
+              ? 'Installer does not support inactive instances.'
+              : "Installer does not support a game outside Steam's main library folder.");
           return -1;
         }
         await File(tmp).writeAsString(script.replaceFirst(assignment, r'GAME_PATH="${CELESTINE_PROFILE:?}"'));
@@ -58,7 +64,7 @@ class ScriptRunner {
             ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tmp, ...call.args]);
       } else {
         proc = await Process.start('/bin/bash', [tmp, ...call.args],
-            environment: GamePaths.editor == null ? null : {'CELESTINE_PROFILE': GamePaths.gamePath});
+            environment: retarget ? {'CELESTINE_PROFILE': GamePaths.gamePath} : null);
       }
     } catch (e) {
       onLog(LogLevel.error, 'Failed to start script.');

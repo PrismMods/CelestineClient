@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cmm/src/config.dart';
+import 'package:cmm/src/context.dart';
 import 'package:cmm_core/cmm_core.dart';
 import 'package:test/test.dart';
 
@@ -61,5 +62,25 @@ void main() {
 
   test('path falls back to ~/.config', () {
     expect(Config.path(env: {'HOME': '/h'}), '/h/.config/amm/config.json');
+  });
+
+  test('detection tries the chosen game folder first', () async {
+    // A Steam library on another drive: choosing its root finds the game in it.
+    final library = '${tmp.path}/Drive/SteamLibrary';
+    final game = '$library/steamapps/common/A Dance of Fire and Ice';
+    if (Platform.isMacOS) {
+      Directory('$game/ADanceOfFireAndIce.app').createSync(recursive: true);
+    } else {
+      File('$game/ADanceOfFireAndIce_Data/globalgamemanagers').createSync(recursive: true);
+    }
+    expect(GamePaths.gameFolderIn('${tmp.path}/Drive'), isNull);
+    expect(GamePaths.gameFolderIn(game), game);
+    Config.load(env: env)
+      ..gamePath = GamePaths.gameFolderIn(library)
+      ..save();
+    addTearDown(() => GamePaths.overrideGamePath(null));
+    final f = await Ctx(config: Config.load(env: env)).facts();
+    expect(f.gamePath, game);
+    expect(f.found, isTrue);
   });
 }

@@ -629,4 +629,10 @@ final Map<String, Job> jobs = {
   'pendingApply': _job(
     (c, a) => pending(c, 'apply', restart: _optBool(a, 'restart') ?? false),
   ),
+  // One queued change by its number in the `pending` list (from 1), or all.
+  'pendingCancel': _job((c, a) => switch (a['n']) {
+    null => pending(c, 'clear'),
+    final int n => pending(c, 'cancel', which: '$n'),
+    _ => throw _BadArg('"n" must be a number.'),
+  }),
 };

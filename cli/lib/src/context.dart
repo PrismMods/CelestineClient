@@ -31,8 +31,8 @@ class Ctx {
     this.yes = false,
     this.moveMods,
   }) : out = out ?? Out.std(),
-       config = config ?? Config.load(),
-       facts = facts ?? GameFacts.detect,
+       config = config ??= Config.load(),
+       facts = facts ?? (() => GameFacts.detect(custom: config!.gamePath)),
        runScript = runScript ?? ScriptRunner.run,
        catalog = catalog ?? Catalog.load;
 

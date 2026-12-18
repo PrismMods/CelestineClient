@@ -18,10 +18,12 @@
   </button>
   <nav class="tabs">
     <button data-tab="home" data-t="tabHome"></button>
+    <!-- The active game's mods: the editor's Installed tab, which returns here. -->
+    <button data-tab="installed" data-t="tabMods"></button>
     <button data-tab="adofai" data-t="tabAdofai"></button>
     <button data-tab="settings" data-t="tabSettings"></button>
   </nav>
-  <button class="btn" id="report-open" data-t="report"></button>
+  <button class="btn report-open" data-t="report"></button>
 </header>
 <header id="editor" class="bar" hidden>
   <button id="back-instances" class="btn">
@@ -37,10 +39,12 @@
       <button data-tab="browse" data-t="tabBrowse"></button>
       <button data-tab="profiles" data-t="tabProfiles" hidden></button>
     </nav>
+  <button class="btn report-open" data-t="report"></button>
 </header>
 
 <main>
   <div id="notice" class="row" hidden></div>
+  <div id="banner" class="row" role="status" hidden></div>
   <!-- Static, so a redraw never takes the focus off Play or repeats its status to a screen reader. -->
   <section id="home" aria-labelledby="home-title">
     <div id="light" aria-hidden="true"></div>
@@ -63,7 +67,8 @@
       <div id="awc-list" class="dim"></div>
   </details>
   <section id="profiles" class="body" hidden>
-    <div class="label" data-t="tabProfiles"></div>
+    <h2 class="label" data-t="tabProfiles"></h2>
+    <p class="dim intro" data-t="profilesIntro"></p>
     <div class="box">
       <div class="row" id="profile-controls" hidden>
         <label class="dim" for="profile" data-t="profile"></label>
@@ -82,11 +87,12 @@
         </div>
       </form>
     </div>
+    <div id="profile-preview"></div>
     <div id="profile-status" class="dim"></div>
   </section>
   <section id="browse" hidden>
     <div class="row head">
-      <input id="search" type="text" autocomplete="off" spellcheck="false" data-tp="searchMods">
+      <input id="search" type="search" autocomplete="off" spellcheck="false" data-tp="searchMods">
       <select id="browse-sort" class="build">
         <option value="downloads" data-t="sortDownloads"></option>
         <option value="updated" data-t="sortUpdated"></option>
@@ -103,7 +109,7 @@
   <section id="loader" class="body" hidden></section>
   <!-- Static, so a redraw never takes the focus off a setting. -->
   <section id="settings" class="body" hidden>
-    <div class="label" data-t="interface"></div>
+    <h2 class="label" data-t="interface"></h2>
     <div class="box kv">
       <label for="set-lang" class="dim" data-t="language"></label>
       <select id="set-lang" class="build"><option value="en">English</option><option value="ko">한국어</option></select>
@@ -118,13 +124,20 @@
       </span>
       <label for="set-motion" class="dim" data-t="animation"></label>
       <span class="row"><input id="set-motion" type="range" min="0" max="400" step="50" aria-describedby="motion-hint"><span id="motion-ms"></span><span id="motion-hint" class="dim" data-t="animationHint"></span></span>
-      <label for="set-effect" class="dim" data-t="effect"></label>
-      <span class="row"><select id="set-effect" class="build"><option value="gems" data-t="effectGems"></option><option value="line" data-t="effectLine"></option><option value="rays" data-t="effectRays"></option><option value="off" data-t="off"></option></select>
-        <label id="float-row" class="row"><input id="set-float" type="checkbox" role="switch"><span data-t="floating"></span></label></span>
-      <label id="play-label" for="set-play" class="dim" data-t="onPlay"></label>
-      <span id="play-row" class="row"><select id="set-play" class="build"><option value="glint" data-t="onPlayGlint"></option><option value="both" data-t="onPlayBoth"></option><option value="turn" data-t="onPlayTurn"></option><option value="off" data-t="off"></option></select></span>
     </div>
-    <div class="label" data-t="game"></div>
+    <!-- How Home draws the Prism mods: only looks, so folded away. -->
+    <details id="home-art" class="section">
+      <summary class="label" data-t="homeArt"></summary>
+      <div class="box kv">
+        <label for="set-effect" class="dim" data-t="effect"></label>
+        <span class="row"><select id="set-effect" class="build" aria-describedby="effect-hint"><option value="gems" data-t="effectGems"></option><option value="line" data-t="effectLine"></option><option value="rays" data-t="effectRays"></option><option value="off" data-t="off"></option></select>
+          <label id="float-row" class="row"><input id="set-float" type="checkbox" role="switch"><span data-t="floating"></span></label></span>
+        <span></span><span id="effect-hint" class="dim" data-t="effectHint"></span>
+        <label id="play-label" for="set-play" class="dim" data-t="onPlay"></label>
+        <span id="play-row" class="row"><select id="set-play" class="build"><option value="glint" data-t="onPlayGlint"></option><option value="both" data-t="onPlayBoth"></option><option value="turn" data-t="onPlayTurn"></option><option value="off" data-t="off"></option></select></span>
+      </div>
+    </details>
+    <h2 class="label" data-t="game"></h2>
     <div class="list">
       <label class="row"><input id="set-focus" type="checkbox" role="switch">
         <span><span data-t="focusGame"></span><span class="dim" data-t="focusGameHint"></span></span></label>
@@ -145,7 +158,7 @@
     <h2 id="report-title" data-t="reportTitle"></h2>
     <label><span data-t="whatWrong"></span><textarea id="note" rows="4"></textarea></label>
     <label><span data-t="discordName"></span><input id="discord" type="text" autocomplete="off" spellcheck="false"></label>
-    <div class="label" data-t="willBeSent"></div>
+    <h3 class="label" data-t="willBeSent"></h3>
     <div id="report-preview"></div>
     <div id="report-status"></div>
     <div id="report-actions" class="row end"></div>

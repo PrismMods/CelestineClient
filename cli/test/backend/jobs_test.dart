@@ -544,6 +544,18 @@ void main() {
       expect(ModStore.scanArchived(), hasLength(1));
     });
 
+    test('pendingCancel drops one queued change by number, or all', () async {
+      GameProcess.overrideRunning(true);
+      await run('modOff', {'slug': 'foo'});
+      await run('modRemove', {'slug': 'foo'});
+      expect(PendingQueue.load(game), hasLength(2));
+      expect((await run('pendingCancel', {'n': 3})).last['code'], 1);
+      expect((await run('pendingCancel', {'n': 1})).last['code'], 0);
+      expect(PendingQueue.load(game).single.command, 'remove');
+      expect((await run('pendingCancel', {})).last['code'], 0);
+      expect(PendingQueue.load(game), isEmpty);
+    });
+
     test('quitGame quits, and forces only when asked to', () async {
       GameProcess.overrideRunning(true);
       expect((await run('quitGame', {})).last['code'], 0);

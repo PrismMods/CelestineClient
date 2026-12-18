@@ -12,6 +12,8 @@
   --acc: #4a8cf0;
   --acc-fill: #2f6fe2; /* under white text */
   --bad: #ef6a50;
+  --bad-fill: #c93a22;      /* under white text: a destructive confirm, a count badge */
+  --warn: #e3a33b;          /* may not work: amber, apart from what won't */
   --ok: #5fb36a;
   --hover: #232323;
   --raised: #2a2a2a;        /* buttons, chips */
@@ -21,6 +23,7 @@
   --chosen: #1f3354;        /* the chosen row, chip or option */
   --bad-tint: rgba(239, 106, 80, .12);
   --track: #383838;         /* a slider's */
+  --switch-off: #555555;    /* a switch's track when off */
   --knob: #e6e6e6;
   --beam: #ffffff;          /* Home's light */
   --r: 4px;                 /* controls */
@@ -34,10 +37,12 @@
     --panel: #ffffff;
     --line: #e0e0e0;
     --text: #1f1f1f;
-    --dim: #6e6e6e;
+    --dim: #666666;
     --acc: #2a66d4;
     --acc-fill: #2a66d4;
-    --bad: #c93a22;
+    --bad: #b8321c;
+    --bad-fill: #b8321c;
+    --warn: #8a5a00;
     --ok: #2a7f38;
     --hover: #f2f2f2;
     --raised: #ececec;
@@ -47,6 +52,7 @@
     --chosen: #dce6fa;
     --bad-tint: rgba(201, 58, 34, .09);
     --track: #c8c8c8;
+    --switch-off: #b5b5b5;
     --knob: #ffffff;
     --beam: #2a2d33;
   }
@@ -69,9 +75,10 @@ body {
   flex-direction: column;
   background: var(--bg);
   color: var(--text);
-  font: 12px/1.4 -apple-system, system-ui, "Segoe UI", "Noto Sans CJK KR", "Noto Sans KR", NanumGothic, sans-serif;
+  font: 13px/1.45 -apple-system, system-ui, "Segoe UI", "Noto Sans CJK KR", "Noto Sans KR", NanumGothic, sans-serif;
   cursor: default;
 }
+html:lang(ko) body { line-height: 1.55; } /* Hangul needs more room between lines */
 
 button, input, select, textarea { font: inherit; color: inherit; margin: 0; }
 
@@ -86,6 +93,7 @@ input, textarea, select {
 }
 input:hover, textarea:hover, select:hover { border-color: var(--line); }
 input:focus, textarea:focus, select:focus { border-color: var(--acc); }
+::placeholder { color: var(--dim); opacity: 1; }
 textarea { resize: vertical; }
 /* An arrow, or a list looks like a text. */
 select, .version-input {
@@ -98,10 +106,10 @@ select, .version-input {
 select.build { width: 150px; text-overflow: ellipsis; }
 
 :focus { outline: none; }
-/* One line round what has the focus: a field's own border, else a ring, apart from a control that is blue itself. */
-:focus-visible { outline: 1px solid var(--acc); }
-.pri:focus-visible, [type="checkbox"]:focus-visible { outline-offset: 2px; }
-input:not([type="checkbox"], [type="range"]):focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+/* A 2px ring a little outside what has the focus; a field instead thickens its own border to the same 2px. */
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+input:not([type="checkbox"], [type="range"]):focus-visible, textarea:focus-visible, select:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--acc); }
+.list > :focus-visible { outline-offset: -2px; }
 
 .row { display: flex; align-items: center; gap: 10px; }
 .grow { flex: 1; min-width: 0; }
@@ -110,8 +118,9 @@ input:not([type="checkbox"], [type="range"]):focus-visible, textarea:focus-visib
 .dim { color: var(--dim); }
 .ok { color: var(--ok); }
 .bad { color: var(--bad); }
+.warn { color: var(--warn); }
 .acc { color: var(--acc); }
-.small { font-size: 11px; }
+.small { font-size: 12px; }
 .big { font-size: 15px; font-weight: 400; }
 
 /* Until the first scene is ready: see arrive(). */
@@ -148,12 +157,13 @@ input:not([type="checkbox"], [type="range"]):focus-visible, textarea:focus-visib
 .tabs button.on { color: var(--text); font-weight: 500; border-bottom-color: var(--acc); }
 .badge {
   display: inline-block; min-width: 16px; height: 16px; padding: 0 4px; margin-left: 6px; border-radius: 8px;
-  background: var(--bad); color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center;
+  background: var(--bad-fill); color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center;
 }
 
 /* Buttons */
 .btn {
   display: inline-block;
+  min-height: 26px;           /* every target 24px or more (WCAG 2.5.8) */
   border: 1px solid transparent;
   border-radius: var(--r);
   padding: 4px 12px;
@@ -169,12 +179,15 @@ input:not([type="checkbox"], [type="range"]):focus-visible, textarea:focus-visib
 .btn.pri { background: var(--acc-fill); border-color: var(--acc-fill); color: #fff; }
 .btn.pri:hover:not(:disabled) { filter: brightness(.92); }
 .btn.pri:active:not(:disabled) { filter: brightness(.84); }
-.btn.warn { color: var(--bad); background: var(--bad-tint); }
-.btn.link { background: none; color: var(--dim); padding: 4px 2px; }
+/* A destructive confirm, in its dialog only: the buttons that open one stay plain. */
+.btn.danger { background: var(--bad-fill); border-color: var(--bad-fill); color: #fff; }
+.btn.danger:hover:not(:disabled) { filter: brightness(.92); }
+.btn.link { background: none; color: var(--dim); padding: 4px 2px; min-height: 0; }
 .btn.link:hover:not(:disabled) { background: none; color: var(--text); }
 .btn.link:active:not(:disabled) { background: none; }
-.btn.small { padding: 1px 8px; }
-body:not(.flipping) :is(.btn, select):disabled { opacity: .45; }
+.btn.link.acc, .btn.link.acc:hover:not(:disabled) { color: var(--acc); }
+.btn.small { min-height: 24px; padding: 2px 10px; }
+body:not(.flipping) :is(.btn, select):disabled { opacity: .55; }
 
 /* Body */
 main { isolation: isolate; flex: 1; overflow: hidden auto; display: flex; flex-direction: column; }
@@ -185,9 +198,12 @@ main > * { flex: none; }
 #browse-list { padding: 0 18px 14px; }
 #notice { margin: 10px 18px 0; padding: 8px 12px; border-radius: var(--r-box); background: var(--bad-tint); }
 #notice > span { white-space: pre-wrap; }
+/* What holds things up (drawBanner): at the top of the page, where it isn't cut off, and stays while it scrolls. */
+#banner { position: sticky; top: 0; z-index: 2; margin: 10px 18px 0; padding: 6px 8px 6px 12px; gap: 12px; border-radius: var(--r-box); background: var(--chosen); }
+#banner + * { margin-top: 0; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 10px; }
-.chip { background: var(--raised); border: 0; border-radius: var(--r); padding: 3px 10px; color: var(--dim); }
+.chip { min-height: 26px; background: var(--raised); border: 0; border-radius: var(--r); padding: 3px 12px; color: var(--dim); }
 .chip:hover:not(.on) { background: var(--raised-hover); color: var(--text); }
 .chip.on { background: var(--chosen); color: var(--text); }
 
@@ -213,7 +229,7 @@ main > * { flex: none; }
 .gem img { display: block; width: 100%; aspect-ratio: 1; } /* its size before it loads, too */
 /* 8px under the crystal, its 16px line ending 8px above the title (#home h1). */
 .gem span { position: absolute; top: calc(100% + 8px); font-size: 12px; line-height: 16px; white-space: nowrap; visibility: hidden; }
-.gem:hover span { visibility: visible; }
+.gem:hover span, .gems-new #light .gem span { visibility: visible; }
 /* Turning and floating: the drawing is larger than the crystal, and takes the place of its picture (crystals.js). */
 picture.live { position: relative; }
 .live img { visibility: hidden; }
@@ -231,11 +247,26 @@ picture.live { position: relative; }
 #play[aria-disabled="true"] { background: var(--raised); border-color: transparent; color: var(--text); filter: none; }
 #play[aria-disabled="true"] svg { display: none; }
 #play-status { margin-top: 10px !important; min-height: 1.4em; max-width: 56ch; color: var(--dim); }
-#home-rows { width: min(460px, 100%); margin-top: 18px; text-align: left; }
+#home-rows { width: min(640px, 100%); margin-top: 18px; text-align: left; }
+#home-rows > .labelrow { margin-top: 0; }
+#home-state .btn.link { padding: 0; color: var(--acc); font: inherit; }
+#home-state .btn.link:hover { text-decoration: underline; color: var(--acc); }
 #home-rows > .box, .findings > .box { padding: 8px 8px 8px 14px; margin-bottom: 2px; }
 
 /* Section headings: sentence case, as written in strings.js. */
-.label { font-weight: 600; color: var(--dim); margin: 14px 0 6px; }
+.label { font-size: inherit; line-height: inherit; font-weight: 600; color: var(--dim); margin: 14px 0 6px; }
+/* The installation check's groups, by how much they matter. */
+h3.group { margin: 12px 0 4px; font-size: 12px; font-weight: 600; }
+h3.group.dim { font-weight: 500; }
+.footnote { max-width: 72ch; margin-top: 22px; }
+.footnote p { margin: 0 0 4px; }
+#profiles .intro { max-width: 72ch; margin: 0 0 10px; }
+#profile-preview:not(:empty) { margin-top: 2px; }
+/* The loader to take on a first install: a badge, and its box outlined. */
+.tag { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: var(--r); background: var(--chosen); color: var(--text); font-size: 12px; font-weight: 600; }
+.findings > .box.best { box-shadow: inset 0 0 0 1px var(--acc); }
+.findings > .box > .grow > * + * { margin-top: 2px; }
+.box.empty > * + * { margin-top: 8px; }
 .labelrow { display: flex; align-items: center; gap: 10px; margin: 10px 0 6px; }
 .labelrow .label { flex: 1; margin: 0; }
 .note { margin: 0 0 8px; }
@@ -243,7 +274,6 @@ picture.live { position: relative; }
 /* Rows: no lines, two pixels apart; hover a half step, the chosen one an accent tint. */
 .list > :is(div, label) { padding: 9px 12px; border-radius: var(--r-box); margin-bottom: 2px; }
 .list > .row { min-height: 42px; }
-.mod-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; flex: none; }
 :where(.list > .row):hover { background: var(--hover); } /* the chosen tint below still wins */
 /* Keyboard focus only: a dropdown hands focus back to its select after a click, and the row must not look chosen. */
 .list > div.sel, .list > div:focus-visible, .list > :is(div, label):has(:focus-visible) { background: var(--chosen); }
@@ -254,6 +284,7 @@ picture.live { position: relative; }
 .kv { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 6px 12px; }
 .box.kv { align-items: center; }
 .alert { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-box); background: var(--bad-tint); }
+.alert details.section > summary { margin-top: 2px; }
 .alert > * + * { margin-top: 4px; }
 .end { justify-content: flex-end; margin-top: 12px; }
 
@@ -276,11 +307,11 @@ ol.steps li + li { margin-top: 3px; }
 .seg button { border: 0; padding: 3px 12px; border-radius: calc(var(--r) - 2px); background: none; color: var(--dim); }
 .seg button:hover:not(.on) { color: var(--text); }
 .seg button.on { background: var(--raised); color: var(--text); }
-.card .side .md { flex: 1 1 0; height: auto; min-height: 300px; white-space: normal; }
+.card .side .md { flex: 0 1 auto; height: auto; min-height: 0; max-height: 440px; white-space: normal; }
 .card .side .ph { opacity: .4; }
 @media (max-width: 720px) {
   .dialog.card.wide { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
-  .card .side .md { min-height: 200px; }
+  .card .side .md { max-height: 240px; }
 }
 /* Markdown from the sites, as text: spacing like the page's own. */
 .md { white-space: normal; line-height: 1.5; }
@@ -319,10 +350,18 @@ ol.steps li + li { margin-top: 3px; }
 b[data-card] { cursor: pointer; }
 b[data-card]:hover { text-decoration: underline var(--acc); }
 
-/* On/off: the row is the switch; a dot shows it, filled when on. */
-.dot { flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--dim); }
-.dot.on { background: var(--acc-fill); border-color: var(--acc-fill); }
-[aria-disabled="true"] > .dot { opacity: .45; }
+/* On/off: a switch, a track with a knob that sits right and turns blue when on. Settings' checkboxes look the same. */
+.dot, #settings [type="checkbox"] {
+  flex: none; position: relative; box-sizing: border-box; width: 34px; height: 20px; padding: 0;
+  border: 0; border-radius: 10px; background: var(--switch-off);
+}
+.dot::after, #settings [type="checkbox"]::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--knob); box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+}
+.dot.on, #settings [type="checkbox"]:checked { background: var(--acc-fill); }
+.dot.on::after, #settings [type="checkbox"]:checked::after { left: 17px; }
+[aria-disabled="true"] > .dot, .dot[aria-disabled="true"] { opacity: .45; }
 /* Multi-select rows use the same checked state for the mark and screen readers. */
 .tick {
   flex: none; display: grid; place-items: center; box-sizing: border-box;
@@ -344,8 +383,9 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
 #set-icon input:not(:checked) ~ span { color: var(--dim); }
 #set-icon input:hover + img { border-color: var(--line); }
 #set-icon input:checked + img, #set-icon input:focus-visible + img { border-color: var(--acc); }
-#settings [type="checkbox"] { flex: none; width: 12px; height: 12px; padding: 0; border: 2px solid var(--dim); border-radius: 50%; background: none; }
-#settings [type="checkbox"]:checked { background: var(--acc-fill); border-color: var(--acc-fill); }
+#home-art { margin-top: 4px; }
+#home-art > summary { cursor: pointer; }
+#home-art > summary:hover { color: var(--text); }
 #set-motion { width: 220px; height: 18px; padding: 0; border: 0; background: none; }
 #set-motion::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--track); }
 #set-motion::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 18px; margin-top: -7px; border-radius: 1px; background: var(--acc-fill); }
@@ -366,12 +406,12 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 30px;
+  height: 38px;
   padding: 0 18px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dim);
 }
-.foot .btn { padding: 0 8px; }
+.foot .btn { min-height: 26px; padding: 2px 10px; }
 
 /* A select's list */
 .menu { position: fixed; z-index: 10; max-width: min(360px, calc(100% - 16px)); overflow-y: auto; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-box); box-shadow: 0 6px 20px rgba(0, 0, 0, .25); }
@@ -389,7 +429,7 @@ b[data-card]:hover { text-decoration: underline var(--acc); }
 
 /* Dialogs */
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-.overlay::before { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: .85; }
+.overlay::before { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: .94; } /* Home's art mustn't show through */
 .dialog {
   position: relative;
   width: min(560px, calc(100% - 36px));
@@ -420,17 +460,28 @@ details pre {
   max-height: 220px;
   overflow: auto;
   border-top: 1px solid var(--hover);
-  font: 11px/1.4 ui-monospace, Menlo, monospace;
+  font: 12px/1.4 ui-monospace, Menlo, monospace;
   white-space: pre-wrap;
   word-break: break-all;
   -webkit-user-select: text;
   user-select: text;
 }
-/* Checked against the game build and fits: a tick after a mod's name and version. */
-.check { display: inline-block; width: 4px; height: 8px; margin: 0 2px 2px 6px; border: solid var(--ok); border-width: 0 2px 2px 0; transform: rotate(45deg); vertical-align: middle; }
-/* An installed row's switch: its dot, now a button of its own. */
-button.dot { padding: 0; background: none; cursor: pointer; }
-button.dot.on { background: var(--acc-fill); }
+/* Checked against the game build and fits: says so after a mod's name and version, with a tick. */
+.fits { color: var(--ok); white-space: nowrap; }
+.fits::before { content: "✓ "; }
+/* An installed row's switch is a button of its own. */
+button.dot { cursor: pointer; }
+/* A "⋯" button with a short menu under it (moreMenu). */
+details.more { position: relative; margin: 0; background: none; }
+details.more > summary { list-style: none; }
+details.more > summary::-webkit-details-marker { display: none; }
+.more .pop {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; gap: 1px;
+  min-width: 180px; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-box);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
+}
+.more .pop .btn { text-align: left; background: none; }
+.more .pop .btn:hover { background: var(--raised-hover); }
 .sortdir { min-width: 28px; }
 .btn.on { background: var(--chosen); color: var(--text); }
 /* A card's release pickers: as wide as what they say, and a placeholder while they load. */

@@ -70,9 +70,9 @@ class GameFacts {
   bool get canTestCelestine => os == 'macos' &&
       ((major == 1 && (version == '1.8.0' || version == '1.16.0')) || (isV2 && version == '2.9.8'));
 
-  /// Runs game discovery, then reads the current state from [GamePaths].
-  static Future<GameFacts> detect() async {
-    await GamePaths.detect();
+  /// Runs game discovery ([custom] first, see [GamePaths.detect]), then reads the current state from [GamePaths].
+  static Future<GameFacts> detect({String? custom}) async {
+    await GamePaths.detect(custom: custom);
     final version = await GamePaths.detectGameVersion();
     final saved = GamePaths.editor == null ? null : AmmRecord.load(GamePaths.gamePath, readOnly: true).method;
     return GameFacts(
