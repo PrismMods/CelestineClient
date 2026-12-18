@@ -158,6 +158,11 @@ void main() {
       ..add(req(1, 'catalog'))
       ..add(req(2, 'state'))
       ..add(req(3, 'work'));
+    // state reads files, so a slow runner needs more than a few event-loop turns
+    final until = DateTime.now().add(const Duration(seconds: 10));
+    while (!out.any((m) => m['id'] == 2) && DateTime.now().isBefore(until)) {
+      await Future.delayed(const Duration(milliseconds: 10));
+    }
     await pumpEventQueue();
     final ids = [for (final m in out) m['id']];
     expect(ids, containsAll([2, 3]));
