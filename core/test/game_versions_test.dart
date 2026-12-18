@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 void main() {
+  // Tests build the macOS layout unless they say otherwise, on a Linux runner too.
+  GamePaths.linuxBuild = false;
   // The real index: what players get.
   final c = ModCompat.parse(File('../compat/mod-compat.json').readAsStringSync());
   Build byId(String id) => c.builds.firstWhere((b) => b.id == id);
@@ -259,7 +261,7 @@ void main() {
         ..writeAsStringSync('"AppState"\n{\n\t"buildid"\t\t"26397875"\n}\n');
     });
     tearDown(() {
-      GamePaths.linuxBuild = Platform.isLinux;
+      GamePaths.linuxBuild = false;
       tmp.deleteSync(recursive: true);
     });
 

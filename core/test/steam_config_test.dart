@@ -5,6 +5,8 @@ import 'package:cmm_core/cmm_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  // Tests build the macOS layout unless they say otherwise, on a Linux runner too.
+  GamePaths.linuxBuild = false;
   test('macOS launch option restart stays behind the current app and preserves visibility', () {
     expect(SteamConfig.macOpenArgs(hidden: false), ['-g', '-a', 'Steam']);
     expect(SteamConfig.macOpenArgs(hidden: true), ['-g', '-j', '-a', 'Steam', '--args', '-silent']);
@@ -354,7 +356,7 @@ void main() {
 
     test('on Linux a downloaded build drops -force-wayland: older Unity gets no keyboard there', () {
       GamePaths.linuxBuild = true;
-      addTearDown(() => GamePaths.linuxBuild = Platform.isLinux);
+      addTearDown(() => GamePaths.linuxBuild = false);
       String args() {
         final text = File(SteamConfig.hubPath).readAsStringSync().replaceFirst(RegExp(r'^exec ', multiLine: true), r"printf '%s\n' ");
         return '${Process.runSync('/bin/sh', ['-c', text, 'hub', '$game/ADanceOfFireAndIce', '-force-wayland', 'a b']).stdout}';

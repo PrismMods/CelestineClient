@@ -54,6 +54,8 @@ Future<void> _steam(List<String> args) async {
 }
 
 void main() {
+  // Tests build the macOS layout unless they say otherwise, on a Linux runner too.
+  GamePaths.linuxBuild = false;
   late TestEnv env;
   late String game;
   setUp(() {
@@ -304,7 +306,7 @@ void main() {
   test('on Linux Steam downloads the Linux depot by its own manifest; the player files swap in and back', () async {
     GamePaths.linuxBuild = true;
     addTearDown(() {
-      GamePaths.linuxBuild = Platform.isLinux;
+      GamePaths.linuxBuild = false;
       ModCompat.cache = null;
     });
     File(AppManifest.overridePath!).writeAsStringSync('"AppState"\n{\n\t"buildid"\t\t"26397875"\n}\n');

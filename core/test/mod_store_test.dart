@@ -4,6 +4,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 void main() {
+  // Tests build the macOS layout unless they say otherwise, on a Linux runner too.
+  GamePaths.linuxBuild = false;
   late Directory game;
   setUp(() {
     game = Directory.systemTemp.createTempSync('amm_store');

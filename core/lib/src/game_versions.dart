@@ -466,7 +466,7 @@ class SteamDepot {
     final content = _Tail(File(p.join(steam, 'logs', 'content_log.txt')));
     // Where Steam writes it, file by file as the data comes, up to the total its content log states.
     // ponytail: Linux Steam from before 2025 used ubuntu12_32; only the progress bar reads this.
-    final folder = p.join(steam, Platform.isLinux ? 'steamrt64' : 'Steam.AppBundle/Steam/Contents/MacOS',
+    final folder = p.join(steam, GamePaths.linuxBuild ? 'steamrt64' : 'Steam.AppBundle/Steam/Contents/MacOS',
         'steamapps/content/app_$app/depot_$depot');
     int? total;
     _stop = false;
