@@ -475,6 +475,13 @@ class SteamConfig {
         'fi',
       ],
       if (shim || alone) r'[ -z "$s" ] || export DYLD_INSERT_LIBRARIES="$s"',
+      // ponytail: every downloaded build runs on X11, though only older ones need it: 3.1.0's Unity (6000.3.10) gets no
+      // keyboard under -force-wayland, 3.4.0's (6000.3.25) does. Pick by Unity version if X11 ever falls short.
+      if (swap != null && GamePaths.linuxBuild) ...[
+        'if [ -f ${quoted(p.join(VersionSwap.dir(GamePaths.gamePath), 'state.json'))} ]; then',
+        r'  for a do shift; [ "$a" = -force-wayland ] || set -- "$@" "$a"; done',
+        'fi',
+      ],
     ];
     final tmp = File('$hubPath.tmp')
       ..writeAsStringSync('#!/bin/sh\n'

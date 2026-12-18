@@ -352,6 +352,22 @@ void main() {
       expect(exported(), isNot(contains('CELESTINE_STEAM_BRANCH')), reason: "alpha's nested buildid 9 is not Steam's");
     });
 
+    test('on Linux a downloaded build drops -force-wayland: older Unity gets no keyboard there', () {
+      GamePaths.linuxBuild = true;
+      addTearDown(() => GamePaths.linuxBuild = Platform.isLinux);
+      String args() {
+        final text = File(SteamConfig.hubPath).readAsStringSync().replaceFirst(RegExp(r'^exec ', multiLine: true), r"printf '%s\n' ");
+        return '${Process.runSync('/bin/sh', ['-c', text, 'hub', '$game/ADanceOfFireAndIce', '-force-wayland', 'a b']).stdout}';
+      }
+      SteamConfig.writeHub('$game/run.sh');
+      expect(args(), contains('-force-wayland'), reason: "Steam's own build keeps it");
+      swapped('public');
+      SteamConfig.writeHub('$game/run.sh');
+      expect(args(), '$game/run.sh\n$game/ADanceOfFireAndIce\na b\n');
+      Directory('$game/.celestine-version').deleteSync(recursive: true);
+      expect(args(), contains('-force-wayland'), reason: 'Steam has its build back');
+    });
+
     test('a public build in place reports no branch', () {
       swapped('public');
       SteamConfig.writeHub(null);
