@@ -63,7 +63,7 @@ enum Msg {
   versionKept('Kept a copy of ADOFAI {build} ({branch}). It stays on this Mac when Steam changes branch.'),
   versionKeepUseFirst("Steam won't let anyone download this branch's build again. To keep a copy, click Use on the Steam instance first, then Keep a copy."),
   launchDirectFailed('Could not start ADOFAI without Steam. Open Steam, then try again.'),
-  modsCanCrash('Mods and mod loaders may cause the game to crash or become unstable. After a game update, uninstall the mod loader and reinstall it once your mods support the new version. If you run into problems, try playing without mods, reinstall the mod loader, or contact the mod\'s developers.');
+  modsCanCrash('Mods and mod loaders may cause the game to crash or become unstable. If you run into problems, try playing without mods, reinstall the mod loader, or contact the mod\'s developers.');
 
   const Msg(this.template);
   final String template;
