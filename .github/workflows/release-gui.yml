@@ -138,6 +138,12 @@ jobs:
           rc=$?
           echo "exit $rc"; echo "$err" | tail -5
           [ "$rc" = 1 ] && grep -q WebKitGTK <<<"$err"
+      # A hand-started run has no release to attach to: keep the tarball as a test build.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          name: Installer-linux
+          path: build/Installer-linux.tar.gz
       - name: Attach to the draft release
         if: startsWith(github.ref, 'refs/tags/')
         env:
