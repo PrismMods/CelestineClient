@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:cmm_core/cmm_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -53,6 +54,21 @@ void main() {
         everyElement('rwxr-xr-x'));
   });
 
+  test("install also takes Linux's tarball", () {
+    final tar = Archive();
+    for (final MapEntry(key: name, value: text) in {
+      'celestine/Celestine.Core.dll': 'new',
+      'libdoorstop.so': 'd',
+      'run.sh': '#!/bin/bash',
+      'Play without Steam.sh': '#!/bin/bash',
+    }.entries) {
+      tar.addFile(ArchiveFile.string(name, text));
+    }
+    CelestineLoader.install(root.path, GZipEncoder().encodeBytes(TarEncoder().encodeBytes(tar)));
+    expect(file('celestine/Celestine.Core.dll').readAsStringSync(), 'new');
+    expect(file('Play without Steam.sh').statSync().modeString(), 'rwxr-xr-x');
+  });
+
   test('install takes out the libraries the new version no longer has', () {
     for (final n in ['Old.dll', 'libold.dylib', 'Settings/A.json', 'load-report.json', 'mods-off.json']) {
       write('celestine/$n', 'x');
@@ -103,8 +119,8 @@ void main() {
     void serve(http.Response api) => httpClient = MockClient((r) async =>
         r.url.host == 'api.github.com' ? api : http.Response.bytes(package, 200));
 
-    test("takes this system's zip from the latest release", () async {
-      serve(http.Response(release('celestine-linux.zip', digest: 'sha256:${sha256Hex(package)}'), 200));
+    test("takes this system's package from the latest release", () async {
+      serve(http.Response(release('celestine-linux.tar.gz', digest: 'sha256:${sha256Hex(package)}'), 200));
       expect(await CelestineLoader.download('linux'), package);
       expect(await CelestineLoader.download('macos'), isNull);
     });

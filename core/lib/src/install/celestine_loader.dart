@@ -27,24 +27,32 @@ class CelestineLoader {
 
   static bool present(String gameRoot) => File(p.join(gameRoot, _core)).existsSync();
 
+  /// The release's package: a tarball on Linux, a zip elsewhere.
+  static String packageName(String os) => os == 'linux' ? 'celestine-linux.tar.gz' : 'celestine-$os.zip';
+
+  /// A zip, or a gzipped tarball (gzip's magic number 1f 8b).
+  static Archive _unpack(List<int> package) => package.length > 1 && package[0] == 0x1f && package[1] == 0x8b
+      ? TarDecoder().decodeBytes(GZipDecoder().decodeBytes(package))
+      : ZipDecoder().decodeBytes(package);
+
   /// An older package crashes Mono before Celestine starts on 1.16.
   static bool supportsLegacy(String gameRoot, List<int>? package) {
     const required = ['celestine/legacy/netstandard.dll', 'celestine/legacy/Newtonsoft.Json.dll'];
     if (package == null) return required.every((name) => File(p.join(gameRoot, name)).existsSync());
     try {
-      final archive = ZipDecoder().decodeBytes(package);
+      final archive = _unpack(package);
       return required.every((name) => (archive.findFile(name)?.size ?? 0) > 0);
     } on Exception {
       return false;
     }
   }
 
-  /// The newest release's zip for [os] and its SHA-256, or null when there is
-  /// no public one.
+  /// The newest release's package for [os] and its SHA-256, or null when
+  /// there is no public one.
   static Future<({String url, String? digest})?> _asset(String os) async {
     try {
       final r = await GithubRelease.latest(_repo);
-      final url = r.assets['celestine-$os.zip'];
+      final url = r.assets[packageName(os)];
       return url == null ? null : (url: url, digest: r.digests[url]);
     } on HttpException catch (e) {
       if (e.message == 'HTTP 404') return null;
@@ -66,17 +74,18 @@ class CelestineLoader {
     return bytes;
   }
 
-  /// Unpacks Celestine's zip over whatever copy is there, as one undoable
-  /// change. A zip holding anything else is refused and changes nothing.
-  static void install(String gameRoot, List<int> zip) {
+  /// Unpacks Celestine's package (zip or tarball) over whatever copy is
+  /// there, as one undoable change. A package holding anything else is
+  /// refused and changes nothing.
+  static void install(String gameRoot, List<int> package) {
     final Map<String, List<int>> files;
     try {
       files = {
-        for (final f in ZipDecoder().decodeBytes(zip))
+        for (final f in _unpack(package))
           if (f.isFile) f.name.replaceAll(r'\', '/'): f.content as List<int>,
       };
     } on FormatException catch (e) {
-      throw ModDownloadException('Not a valid zip: ${e.message}');
+      throw ModDownloadException('Not a valid Celestine package: ${e.message}');
     }
     if (!files.containsKey(_core) ||
         !files.containsKey('run.sh') ||
