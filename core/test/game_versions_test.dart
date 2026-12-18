@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cmm_core/cmm_core.dart';
@@ -169,6 +170,53 @@ void main() {
       Directory(app).deleteSync(recursive: true);
       VersionSwap.back(game);
       expect(read('ADanceOfFireAndIce.app/Contents/Resources/Data/Managed/Assembly-CSharp.dll'), 'r150');
+    });
+
+    group('per-device input offsets', () {
+      const mac = '{"outputType":"Speaker","deviceName":"MacBook Pro Speakers","inputOffset":82}';
+      const phones = '{"outputType":"Speaker","deviceName":"External Headphones","inputOffset":54}';
+      // The game's own layout: a BOM, one key per line.
+      String save(String presets, {int version = 150}) =>
+          '\uFEFF{\n"version":$version,\n"calibrationPresets":$presets,\n"useAsynchronousInput":true\n}';
+      Map saved() => jsonDecode(read('User/data.sav')!) as Map;
+      List<int> offsets() => [for (final m in saved()['calibrationPresets'] as List) (m as Map)['inputOffset'] as int];
+
+      test('an older build that empties them gets them put back on the way back', () {
+        current();
+        write(game, 'User/data.sav', save('[$mac,$phones]'));
+        older();
+        VersionSwap.swapIn(game, from, byId('24345264'), '26397875');
+        expect(offsets(), [82, 54], reason: 'nothing lost yet');
+        write(game, 'User/data.sav', save('[]', version: 51)); // what 1.8.0 r51 writes
+        VersionSwap.back(game);
+        expect(offsets(), [82, 54]);
+        expect(saved()['version'], 51, reason: 'only the offsets change');
+        expect(saved()['useAsynchronousInput'], isTrue);
+        expect(File(p.join(game, 'User', 'data.sav')).readAsBytesSync().take(3), [0xef, 0xbb, 0xbf]);
+        expect(read('User/data.sav')!.split('\n').length, 5, reason: "the game's line layout stays");
+      });
+
+      test("the save's offset wins for a device it has; the rest come from the newest backup", () {
+        write(game, 'User/data.sav', save('[${mac.replaceFirst('82', '90')}]'));
+        write(game, 'Save backups/old/data.sav', save('[{"outputType":"Speaker","deviceName":"External Headphones","inputOffset":10}]'));
+        write(game, 'Save backups/new/data.sav', save('[$mac,$phones]'));
+        File(p.join(game, 'Save backups/old/data.sav')).setLastModifiedSync(DateTime(2026));
+        File(p.join(game, 'Save backups/new/data.sav')).setLastModifiedSync(DateTime(2026, 2));
+        VersionSwap.keepCalibration(game);
+        expect(offsets(), [90, 54]);
+        expect(VersionSwap.calibration(game).existsSync(), isTrue);
+        // Once remembered, the backups are not read again.
+        Directory(VersionSwap.saveBackups(game)).deleteSync(recursive: true);
+        write(game, 'User/data.sav', save('[]'));
+        VersionSwap.keepCalibration(game);
+        expect(offsets(), [90, 54]);
+      });
+
+      test('a save it cannot read is left alone', () {
+        write(game, 'User/data.sav', 'save');
+        VersionSwap.keepCalibration(game);
+        expect(read('User/data.sav'), 'save');
+      });
     });
 
     test('Steam replacing the build ends the swap', () async {
