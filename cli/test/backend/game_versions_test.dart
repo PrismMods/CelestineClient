@@ -441,6 +441,29 @@ void main() {
     expect((await serveOne('gameVersions'))[1]['data']['retainedProfiles'], contains('1'));
   });
 
+  test('async input is opt-in, backed up and blocked during play', () async {
+    final save = File('$game/User/data.sav');
+    const original = '{"score":9007199254740993, "useAsynchronousInput" : false}';
+    final bytes = [0xef,0xbb,0xbf,...utf8.encode(original)];
+    save.writeAsBytesSync(bytes);
+    expect((await serveOne('state'))[1]['data']['asyncInput'], isNull);
+    File('$game/ADanceOfFireAndIce.app/Contents/Resources/Data/Managed/SkyHook.Unity.dll').createSync(recursive:true);
+    expect((await serveOne('state'))[1]['data']['asyncInput'], 'disabled');
+    GameProcess.overrideRunning(true);
+    expect((await serveOne('enableAsyncInput')).last['code'], 1);
+    expect(save.readAsBytesSync(), bytes);
+    GameProcess.overrideRunning(false);
+    expect((await serveOne('enableAsyncInput')).last['code'], 0);
+    expect(save.readAsBytesSync(), [0xef,0xbb,0xbf,...utf8.encode(original.replaceFirst('false','true'))]);
+    final backup = Directory(VersionSwap.saveBackups(game)).listSync(recursive:true).whereType<File>().single;
+    expect(backup.readAsBytesSync(), bytes);
+    expect((await serveOne('state'))[1]['data']['asyncInput'], 'enabled');
+    save.writeAsStringSync('[]');
+    expect((await serveOne('state'))[1]['data']['asyncInput'], 'unknown');
+    expect((await serveOne('enableAsyncInput')).last['code'], 1);
+    expect(save.readAsStringSync(), '[]');
+  });
+
   test('New profile starts clean on the same local build and restores the previous profile', () async {
     const create = {'name': 'Clean', 'create': true, 'blank': true};
     expect((await serveOne('gameVersionProfile', {...create, 'build': '4'})).last['code'], 1);

@@ -34,4 +34,5 @@ export 'src/platform/linux_bundle.dart';
 export 'src/platform/steam_config.dart';
 export 'src/version.dart';
 export 'src/instance_profiles.dart';
+export 'src/async_input.dart';
 export 'src/awc.dart';

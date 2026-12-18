@@ -259,6 +259,11 @@ final Map<String, Query> queries = {
     }
   },
   // The page can't follow file:// links outside its own folder.
+  'inputMonitoring': (c, _) async {
+    if (!Platform.isMacOS) throw 'macOS only';
+    await openWith(['open', 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent']);
+    return null;
+  },
   'verifySteam': (c, _) async {
     final game = (await _game(c)).gamePath;
     if (VersionSwap.hasState(game)) throw 'Use the local instance repair controls.';
@@ -386,6 +391,8 @@ final Map<String, Query> queries = {
   'state': (c, _) async {
     final f = await c.facts();
     final awc = f.found && await Awc.active(f.gamePath);
+    final input = AsyncInput(f.gamePath);
+    final inputStatus = f.found && GamePaths.editor == null ? input.status : null;
     final local = VersionSwap.read(f.gamePath);
     final info = loaderInfo(f);
     return {
@@ -398,6 +405,8 @@ final Map<String, Query> queries = {
         'localLabel': local.label,
         'localProfile': InstanceProfiles(f.gamePath, local.build).active,
       },
+      'asyncInput': ?inputStatus,
+      if (inputStatus == 'enabled' && input.denied) 'inputDenied': true,
       'hasArm64Slice': f.hasArm64Slice,
       'version': f.version,
       'major': f.major,

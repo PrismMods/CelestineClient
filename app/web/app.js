@@ -1347,6 +1347,24 @@ const nInstalled = () => t('nInstalled', { n: (S.installed?.on.length ?? 0) + (S
 // Only the updates on show: the backend lists none that doesn't fit the game.
 const updateAll = () => runJob('modUpgrade', { slugs: [...new Set(S.installed.on.filter((m) => m.latest).map((m) => m.slug))] }, '*');
 
+function inputSetup(s, details = false) {
+  if (!s.asyncInput || (!details && !s.inputDenied && s.asyncInput !== 'disabled')) return null;
+  const off = s.asyncInput === 'disabled';
+  const status = s.inputDenied ? 'inputDenied' : off ? 'inputOff' : s.asyncInput === 'enabled' ? 'inputOn' : 'inputUnknown';
+  const settings = async () => {
+    shell({action:'inputTray', gamePath:s.gamePath, title:t('inputMonitoring'), hint:t('inputDrag')});
+    const r = await request('inputMonitoring');
+    if (!r.ok) { S.notice = r.error; render(); }
+  };
+  return h('div', {class:details ? 'row' : 'box row'},
+    h('div', {class:'grow' + (off || s.inputDenied ? ' bad' : '')}, t(status),
+      off && s.gameRunning && dim(t('closeGame'))),
+    off && h('button', {class:'btn small pri', disabled:busy() || s.gameRunning || s.pendingCount > 0,
+      onclick: () => ask({text:t('inputAsk'),hint:t('inputShared'),ok:t('enable'),
+        onOk:() => runJob('enableAsyncInput',{},'asyncInput')})}, t('enable')),
+    s.os === 'macos' && (details || s.inputDenied) && btn(t('inputMonitoring'), settings, 'small'));
+}
+
 function drawHome() {
   const s = S.state;
   const p = playState();
@@ -1361,6 +1379,7 @@ function drawHome() {
   const ups = S.installed?.on.filter((m) => m.latest).length ?? 0;
   fill($('#home-rows'), s && !s.found ? notFound(s) : s && [
     s.loader === 'celestine' && celestineWarning(s.version),
+    inputSetup(s),
     s.loader === 'none' && row(t('homeNoLoader'), btn(t('installLoader'), () => openTab('loader'), '', true)),
     (S.doctor ?? []).filter((x) => x.problem).map((x) => row(t(x.key, x.args), remedy(x))),
     S.newer && row(t('homeLoaderUpdate', { name: loaderName(s.loader), v: S.newer }), slot('loader', btn(t('update'), updateLoader))),
@@ -2418,6 +2437,7 @@ function gameBox(s) {
       h('div', {class:'row'},
         h('span', {class:'grow'}, version, h('span', {class:'dim'}, ' · ' + [unity, nInstalled()].filter(Boolean).join(' · '))),
         local && !s.awc && btn(t('changeVersion'), () => { pickVersion('change:' + local); openTab('adofai'); }, 'small')),
+      inputSetup(s, true),
       h('details', {class:'section', open:S.filesOpen, ontoggle:e => { S.filesOpen = e.target.open; }},
         h('summary', {}, t('gameFiles')),
         h('div', {class:'row'},

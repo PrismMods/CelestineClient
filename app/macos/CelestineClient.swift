@@ -12,6 +12,30 @@ let helper = "Contents/Helpers/final-arm64"
 let helper = "Contents/Helpers/final-x86_64"
 #endif
 
+// Drag the installed game as a Finder file URL, even while Settings is active.
+final class GameDragIcon: NSImageView, NSDraggingSource {
+    let app: URL
+    init(app: URL) {
+        self.app = app
+        super.init(frame: NSRect(x: 16, y: 12, width: 56, height: 56))
+        image = NSWorkspace.shared.icon(forFile: app.path)
+        imageScaling = .scaleProportionallyUpOrDown
+        toolTip = app.path
+        setAccessibilityLabel(app.lastPathComponent)
+    }
+    required init?(coder: NSCoder) { return nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+    override func mouseDown(with event: NSEvent) {
+        let item = NSDraggingItem(pasteboardWriter: app as NSURL)
+        item.setDraggingFrame(bounds, contents: image)
+        beginDraggingSession(with: [item], event: event, source: self)
+    }
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .outsideApplication ? .copy : []
+    }
+}
+
 final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate,
                    WKUIDelegate, WKScriptMessageHandler {
     let web = Bundle.main.resourceURL!.appendingPathComponent("web")
@@ -211,6 +235,35 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         if NSWorkspace.shared.setIcon(image, forFile: app) { UserDefaults.standard.set(name, forKey: "icon") }
     }
 
+    private var inputTray: NSPanel?
+
+    func showInputTray(_ help: [String: String]) {
+        inputTray?.close()
+        guard let root = help["gamePath"], let screen = window.screen ?? NSScreen.main else { return }
+        let app = URL(fileURLWithPath: root).appendingPathComponent("ADanceOfFireAndIce.app")
+        guard FileManager.default.fileExists(atPath: app.path) else {
+            NSWorkspace.shared.open(app.deletingLastPathComponent())
+            return
+        }
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 410, height: 80),
+                            styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.title = help["title"] ?? "Input Monitoring"
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.contentView?.addSubview(GameDragIcon(app: app))
+        let hint = NSTextField(wrappingLabelWithString: help["hint"] ?? "")
+        hint.frame = NSRect(x: 84, y: 0, width: 310, height: 80)
+        let height = hint.cell!.cellSize(forBounds: hint.bounds).height.rounded(.up)
+        hint.frame = NSRect(x: 84, y: (80 - height) / 2, width: 310, height: height)
+        panel.contentView?.addSubview(hint)
+        let area = screen.visibleFrame
+        panel.setFrameOrigin(NSPoint(x: area.midX - panel.frame.width / 2, y: area.minY + 24))
+        inputTray = panel
+        panel.orderFrontRegardless()
+    }
+
     func shell(_ what: String) {
         switch what {
         case "theme-light", "theme-dark", "theme-system":
@@ -230,6 +283,8 @@ final class Shell: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     }
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        if m.name == "shell", m.frameInfo.isMainFrame, let help = m.body as? [String: String],
+           help["action"] == "inputTray" { return showInputTray(help) }
         if m.name == "shell" { return shell(m.body as? String ?? "") }
         posted = true
         if let s = m.body as? String, backend.isRunning {

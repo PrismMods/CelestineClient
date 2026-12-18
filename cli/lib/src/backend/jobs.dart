@@ -556,6 +556,17 @@ Future<int> _gameVersionBack(Ctx c, Map<String, Object?> a) async {
 
 /// The mutating operations the GUI can ask `serve` to run, one at a time.
 final Map<String, Job> jobs = {
+  'enableAsyncInput': _job((c, a) async {
+    final f = await c.facts();
+    if (!gameFound(c, f) || !_profileReady(c, f.gamePath)) return 1;
+    try {
+      AsyncInput(f.gamePath).enable();
+      return 0;
+    } catch (e) {
+      c.out.log(LogLevel.error, 'Could not enable async input: $e');
+      return 1;
+    }
+  }),
   'loaderInstanceFiles': _job(_instanceFiles),
   'loaderInstall': _job((c, a) => _loaderInstall(c, a, re: false)),
   'loaderReinstall': _job((c, a) => _loaderInstall(c, a, re: true)),
