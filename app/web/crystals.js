@@ -559,12 +559,14 @@ const tick = (now) => {
     if (floats || it.stale || (it.spin && now >= it.spin.at)) frame(it, i, now);
   });
 };
-// Still ones are drawn once, and again only when they couldn't be or the colours change.
-const run = () => {
+// Still ones are drawn once, and again only when they couldn't be, the colours change, or [again]: WebKitGTK forgets a
+// canvas's drawing while it is hidden, so Home opened from another tab asks for them all again.
+const run = (again) => {
+  if (again) for (const it of shown) it.stale = true;
   if (!floats) shown.forEach((it, i) => { if (it.stale) frame(it, i, performance.now()); });
   if (!raf && (floats ? shown.length : shown.some((it) => it.spin))) raf = requestAnimationFrame(tick);
 };
-onLight.addEventListener('change', () => { for (const it of shown) it.stale = true; run(); });
+onLight.addEventListener('change', () => run(true));
 
 const make = (mod) => {
   const el = document.createElement('canvas'), it = { el, mod, look: LOOKS[mod], draw: drawCrystal(el, CRYSTALS[mod]) };

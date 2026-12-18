@@ -1139,6 +1139,7 @@ function openTab(tab) {
   if (tab !== 'loader') S.switchOpen = false;
   if (tab !== 'profiles') $('#new-profile').hidden=true;
   light.enter = tab === 'home' && S.tab !== tab;
+  if (light.enter) Crystals.run(true); // drawn again once Home shows
   if (tab === 'adofai' && S.tab !== tab && S.gameVersions !== 'loading') S.gameVersions = null;
   S.tab = tab;
   S.card = S.mine = null;
