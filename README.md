@@ -21,7 +21,7 @@ On macOS and Linux, Celestine is the default loader for game v3.x and later.
 | Finding mods | Mods from modlist.org, TUF and our own `mods.json` in one list, with search, categories and sorting. |
 | Installing and removing mods | Picks the file for your game version. You can turn off or remove several mods at once. A mod that is off keeps its files and settings. |
 | Updates | Update one mod or all of them. You can also go back to an older version or try a beta. |
-| Game versions | Shows whether a mod works with your game version, and which version or Steam branch it needs otherwise. On macOS, the Instances tab keeps downloaded releases installed for reuse. Choose Edit to activate an instance and manage its mods and loader. Copy profile saves a named configuration and starts editing the copy. Profiles store mods, archived mods, loader files and their settings separately. Saves stay shared. Close the game and finish pending changes before switching. Steam may restart to update launch options. The Steam instance follows the selected branch. The Instances tab switches the game between Steam branches (alpha and AWC ones too, when your Steam account has them) and, on macOS, older public releases: Steam itself downloads them with the account it is signed in to, so there is nothing to sign in to and no phone needed. Nothing of the game is hosted by us. |
+| Game versions | Shows whether a mod works with your game version, and which version or Steam branch it needs otherwise. The Instances tab switches the game between Steam branches (alpha and AWC ones too, when your Steam account has them) and, on macOS, older public releases. Steam downloads them with the account it is signed in to, so there is nothing to sign in to and no phone needed. Nothing of the game is hosted by us. On macOS, downloaded releases stay installed for reuse, each with its own profiles of mods, archived mods, loader files and their settings. Saves stay shared. Choose Edit to manage an instance's mods and loader, and Copy profile to save a named copy. Close the game and finish pending changes before switching. Steam may restart to update its launch options. |
 | Undo | Lists your recent changes so you can undo them. Permanently deleted mods cannot be restored. |
 | Changes while playing | If the game is open, changes wait until it closes. The app can also restart the game for you. |
 | Fixing problems | Finds missing loader files, duplicate mods, mods made for another loader and similar problems, and fixes what it can. Also lists mods that failed to load last time. |
@@ -142,7 +142,7 @@ Your home folder, user name and Steam IDs are removed before sending. **What wil
 
 ## Requirements
 
-- macOS 12 or later (Apple Silicon or Intel), with ADOFAI installed through Steam at the default location (`~/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice`)
+- macOS 12 or later (Apple Silicon or Intel), with ADOFAI installed through Steam. The app looks in every Steam library; if it does not find the game, you can choose the game folder there.
 - Linux x64 with GTK 3 and WebKitGTK 4.1 (version 2.40 or later): `libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora, `webkit2gtk-4.1` on Arch
 
 Celestine Client has been tested mainly on a Mac. On Linux it has had a first round of testing on Arch Linux (x64).
