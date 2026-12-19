@@ -109,6 +109,9 @@ TestEnv testEnv() {
   GameProcess.overrideRunning(false);
   // Nor read this machine's game logs.
   LoadReport.pathsOverride = [];
+  // Nor sign a game with this machine's certificate, or touch its keychains.
+  GameSigning.dirOverride = '${env.tmp.path}/signing';
+  GameSigning.runOverride = (exe, args) => ProcessResult(0, 1, '', 'no signing in tests');
   httpClient = MockClient((req) async {
     env.httpCalls++;
     throw TestFailure('unexpected network call: ${req.url}');
@@ -119,6 +122,8 @@ TestEnv testEnv() {
     SteamConfig.overrideRunning(null);
     GameProcess.overrideRunning(null);
     LoadReport.pathsOverride = null;
+    GameSigning.dirOverride = null;
+    GameSigning.runOverride = null;
     httpClient = http.Client();
     env.tmp.deleteSync(recursive: true);
     expect(env.httpCalls, 0, reason: 'a test used the network');
