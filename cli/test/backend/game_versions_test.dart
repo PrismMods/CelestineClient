@@ -687,4 +687,32 @@ void main() {
     expect(foo['advice']['kind'], 'wait');
     expect(foo['advice']['older'], {'id': '2', 'build': '3.3.0 r147'});
   });
+
+  test("a switch signs the build it brings in, and going back signs Steam's, with this machine's certificate", () async {
+    final signed = <String>[];
+    GameSigning.runOverride = (exe, args) {
+      final tool = '${p.basename(exe)} ${args.first}';
+      if (tool == 'security create-keychain') File(args.last).createSync(recursive: true);
+      if (tool == 'codesign --force') {
+        signed.add('${args.last} ${File('${args.last}/Contents/build').readAsStringSync().trim()}');
+      }
+      return switch (tool) {
+        'security find-certificate' => ProcessResult(0, 0, 'SHA-1 hash: ${'AB' * 20}\n', ''),
+        'security list-keychains' when !args.contains('-s') => ProcessResult(0, 0, '    "/login.keychain-db"\n', ''),
+        _ => ProcessResult(0, 0, '', ''),
+      };
+    };
+    // Real programs, as Steam's builds have: a test game's text one is never signed.
+    void machO(String dir) => File('/usr/bin/true').copySync('$dir/ADanceOfFireAndIce.app/Contents/MacOS/ADanceOfFireAndIce');
+    machO(game);
+    SteamDepot.run = (args) async {
+      await _steam(args);
+      machO('${SteamDepot.steam}/$_content');
+    };
+    final app = '$game/ADanceOfFireAndIce.app';
+    expect((await serveOne('gameVersion', {'build': '2'})).last['code'], 0);
+    expect(signed, ['$app m2']);
+    expect((await serveOne('gameVersionBack')).last['code'], 0);
+    expect(signed, ['$app m2', '$app m4']);
+  }, skip: Platform.isMacOS ? false : 'signing is for macOS');
 }

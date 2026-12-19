@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'game_signing.dart';
 import 'mod_store.dart';
 import 'platform/game_paths.dart';
 import 'platform/steam_config.dart';
@@ -99,10 +100,23 @@ class CamDisplay {
     return r.exitCode == 0 ? null : '${r.stderr}'.trim();
   }
 
+  /// The camera patch on [app], any game build, unless it has it. Null when done, else what went wrong (the script
+  /// refuses a build that is ad hoc or unsigned).
+  static String? patch(String app) {
+    final script = _find(_script);
+    if (script == null) return '$_script is missing.';
+    if ('${_bash([script, 'status', app]).stdout}'.trim() != 'stock') return null;
+    final r = _bash([script, 'apply', app]);
+    return r.exitCode == 0 ? null : '${r.stderr}'.trim();
+  }
+
   // Dart has its children ignore SIGPIPE, which bash can't take back. The script
   // makes a password with `tr </dev/urandom | head`, and that would never end.
-  static ProcessResult _bash(List<String> args) => _run('/usr/bin/perl',
-      ['-e', r'$SIG{PIPE} = "DEFAULT"; exec @ARGV', '/bin/bash', ...args]);
+  // The script takes only a game signed by 7th Beat; one signed with the certificate it shares with [GameSigning] is
+  // as good: what it keeps for undo is then that.
+  static ProcessResult _bash(List<String> args) => Process.runSync(
+      '/usr/bin/perl', ['-e', r'$SIG{PIPE} = "DEFAULT"; exec @ARGV', '/bin/bash', ...args],
+      environment: {'CAMPATCH_STOCK_RE': '^Authority=\\(Developer ID Application\\|${GameSigning.name}\\)'});
 
   static ProcessResult _run(String exe, List<String> args) => Process.runSync(exe, args);
 }

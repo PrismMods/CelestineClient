@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cmm_core/cmm_core.dart';
+import 'package:path/path.dart' as p;
 
 import '../context.dart';
 import '../doctor.dart';
@@ -197,6 +198,8 @@ Future<int> _play(Ctx c, Map<String, Object?> a) async {
   if (!await Awc.active(f.gamePath)) UmmLink.ensure(f.gamePath, f.loader);
   // macOS would end it without a word.
   if (CamDisplay.signatureBroken && await repairSignature(c) != 0) return 1;
+  // A Steam update or verify brings 7th Beat's signature back.
+  _sign(c, f.gamePath, create: false);
   if (steam
       ? await GameProcess.launch()
       : await GameProcess.launchDirect(f.gamePath, f.loader)) {
@@ -462,6 +465,7 @@ Future<int> _gameVersion(Ctx c, Map<String, Object?> a) async {
     c.out.say(LogLevel.error, Msg.versionSwapFailed);
     return 1;
   }
+  _sign(c, f.gamePath);
   await _profileLaunch(c);
   // The old build goes only once its profiles live on in the new one.
   if (replaces != null && carried) {
@@ -501,6 +505,13 @@ Future<int> _gameVersionKeep(Ctx c, Map<String, Object?> a) async {
   }
   c.out.say(LogLevel.ok, Msg.versionKept, {'build': gameLabel(b), 'branch': steam.branch});
   return 0;
+}
+
+/// macOS ties the game's Input Monitoring grant to its signature: every build that comes into the game folder gets this
+/// machine's (see [GameSigning]), so switching never costs the grant. A failure only costs that, so the change stands.
+void _sign(Ctx c, String game, {bool create = true}) {
+  final error = GameSigning.ensure(p.join(game, GamePaths.appUnit), create: create);
+  if (error != null) c.out.log(LogLevel.detail, 'Could not sign the game: $error');
 }
 
 /// Stops waiting for a [_gameVersion] download; false when none runs.
@@ -549,6 +560,7 @@ Future<int> _gameVersionBack(Ctx c, Map<String, Object?> a) async {
   InstanceProfiles(f.gamePath,active.build).save();
   VersionSwap.back(f.gamePath);
   InstanceProfiles(f.gamePath,steam.buildId).restore();
+  _sign(c, f.gamePath);
   await _profileLaunch(c);
   c.out.say(LogLevel.ok, Msg.versionBack);
   return 0;

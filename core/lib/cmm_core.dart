@@ -2,6 +2,7 @@ export 'src/cam_display.dart';
 export 'src/catalog.dart';
 export 'src/celestine_off.dart';
 export 'src/compat.dart';
+export 'src/game_signing.dart';
 export 'src/game_state.dart';
 export 'src/game_versions.dart';
 export 'src/install/celestine_loader.dart';
