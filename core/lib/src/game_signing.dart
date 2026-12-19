@@ -64,6 +64,17 @@ class GameSigning {
     }
   }
 
+  /// For a game macOS blocks: signs [app], and says whether that was all it needed. With the certificate made before, a
+  /// Steam update or verify only replaced the signature the grant is for, so the grant holds again. False when the
+  /// grant itself has to be reset: the signature was already right, or there was no certificate until now.
+  static bool restore(String app) {
+    if (!hasIdentity) {
+      ensure(app); // the next grant is then for a signature that stays
+      return false;
+    }
+    return !_ours(app) && ensure(app) == null && _ours(app);
+  }
+
   /// Fake test games have a text file for a program: never sign those, nor touch a keychain for them.
   static bool _machO(String app) {
     final dir = Directory(p.join(app, 'Contents', 'MacOS'));

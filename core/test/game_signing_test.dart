@@ -57,6 +57,15 @@ void main() {
     });
   });
 
+  test('restore: signing is enough only when the certificate was there and the signature was not', () {
+    expect(GameSigning.restore(app), isFalse, reason: 'no certificate yet: the old grant is for another signature');
+    expect(signed, contains(app), reason: 'the next grant is for one that stays');
+    expect(GameSigning.restore(app), isFalse, reason: 'already right, so the grant itself is stale');
+    signed.clear(); // a Steam update
+    expect(GameSigning.restore(app), isTrue);
+    expect(signed, contains(app));
+  });
+
   List<String> named(String tool, String first) =>
       [for (final c in calls) if (c[0] == tool && c[1] == first) c.skip(1).join(' ')];
 

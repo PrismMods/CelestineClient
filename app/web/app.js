@@ -1452,6 +1452,8 @@ function inputSetup(s, details = false) {
       if (r.error !== 'cancelled') { S.notice = r.error; render(); }
       return;
     }
+    // Signing the game again was enough: macOS has nothing to ask.
+    if (r.data === true) return play();
     shell({action:'inputTray', gamePath:s.gamePath, title:t('inputMonitoring'), hint:t('inputAllow')});
     play();
     // macOS's own question is easy to miss: once the game has asked, show the list it is in.

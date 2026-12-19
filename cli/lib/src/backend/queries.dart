@@ -7,6 +7,7 @@ import '../context.dart';
 import '../doctor.dart';
 import '../loader_commands.dart';
 import '../mod_commands.dart' show targetFor;
+import '../msg.dart';
 import '../report_command.dart';
 import '../tui.dart';
 import '../update_command.dart';
@@ -291,9 +292,13 @@ final Map<String, Query> queries = {
     return null;
   },
   // A password instead of removing ADOFAI from the list and dragging it back by hand. Waits for the prompt, so a query.
+  // True when signing the game again was enough and nothing was reset.
   'resetInputMonitoring': (c, a) async {
     if (!Platform.isMacOS) throw 'macOS only';
-    final error = await AsyncInput((await _game(c)).gamePath)
+    final game = (await _game(c)).gamePath;
+    if (GameProcess.isRunning()) throw Msg.closeGame.template;
+    if (GameSigning.restore(p.join(game, GamePaths.appUnit))) return true;
+    final error = await AsyncInput(game)
         .forgetGrant(a['prompt'] as String? ?? 'Celestine Client wants to reset ADOFAI\'s Input Monitoring permission.');
     if (error != null) throw error;
     return null;
