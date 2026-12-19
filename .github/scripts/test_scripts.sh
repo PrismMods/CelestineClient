@@ -12,6 +12,9 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 for f in "$ROOT"/macos/*.sh "$ROOT"/linux/*.sh; do bash -n "$f"; done
 
+# With it dyld would load a mod's second copy of a library from the game folder.
+if grep -v '^ *#' "$ROOT/macos/adofai-melonloader.sh" | grep -q DYLD_LIBRARY_PATH; then fail "adofai-melonloader.sh sets DYLD_LIBRARY_PATH"; fi
+
 for s in umm.sh umm-uninstall.sh adofai-umm.sh adofai-umm-uninstall.sh; do
     eval "$(sed -n '/^pick_mode()/,/^}/p' "$ROOT/macos/$s")"
     [ "$(pick_mode "" 2)" = rosetta ] || fail "$s: '' 2"

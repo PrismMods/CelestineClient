@@ -126,7 +126,9 @@ fi
 
 BOOTSTRAP="\$DIR/MelonLoader.Bootstrap.dylib"
 
-export DYLD_LIBRARY_PATH="\$DIR\${DYLD_LIBRARY_PATH:+:\$DYLD_LIBRARY_PATH}"
+# No DYLD_LIBRARY_PATH: dyld would take any library from this folder before the
+# path a mod asks for. Overlayer puts a copy of its V8 here, and V8 aborts the
+# game when loaded twice.
 if [ -n "\$STEAM_DYLD_INSERT_LIBRARIES" ]; then
   export DYLD_INSERT_LIBRARIES="\$BOOTSTRAP:\$STEAM_DYLD_INSERT_LIBRARIES"
 else
