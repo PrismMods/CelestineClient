@@ -290,6 +290,14 @@ final Map<String, Query> queries = {
     await openWith(['open', 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent']);
     return null;
   },
+  // A password instead of removing ADOFAI from the list and dragging it back by hand. Waits for the prompt, so a query.
+  'resetInputMonitoring': (c, a) async {
+    if (!Platform.isMacOS) throw 'macOS only';
+    final error = await AsyncInput((await _game(c)).gamePath)
+        .forgetGrant(a['prompt'] as String? ?? 'Celestine Client wants to reset ADOFAI\'s Input Monitoring permission.');
+    if (error != null) throw error;
+    return null;
+  },
   'verifySteam': (c, _) async {
     final game = (await _game(c)).gamePath;
     if (VersionSwap.hasState(game)) throw 'Use the local instance repair controls.';

@@ -64,6 +64,31 @@ class AsyncInput {
     return false;
   }
 
+  /// For tests: runs a program.
+  static Future<ProcessResult> Function(String exe, List<String> args) run = Process.run;
+
+  /// macOS ties Input Monitoring to the exact build it allowed. Builds are
+  /// signed differently (7th Beat's ID, ad hoc, none, CamDisplay's re-sign),
+  /// so after a switch it still lists ADOFAI as on but blocks it until the
+  /// entry is removed. Removes it, once macOS has the user's password; the
+  /// next launch makes macOS ask again. Null when done, 'cancelled' when the
+  /// user closed the password prompt, else what went wrong.
+  Future<String?> forgetGrant(String prompt) async {
+    final plist = p.join(game, 'ADanceOfFireAndIce.app', 'Contents', 'Info.plist');
+    final id = '${(await run('/usr/bin/plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', plist])).stdout}'.trim();
+    if (!RegExp(r'^[A-Za-z0-9.-]+$').hasMatch(id)) return 'No game app in $game';
+    // Input Monitoring lives in the system's list; the user's own is reset too in case a macOS keeps it there.
+    await run('/usr/bin/tccutil', ['reset', 'ListenEvent', id]);
+    final r = await run('/usr/bin/osascript', [
+      '-e', 'on run argv',
+      '-e', 'do shell script ("/usr/bin/tccutil reset ListenEvent " & quoted form of (item 1 of argv)) '
+          'with prompt (item 2 of argv) with administrator privileges',
+      '-e', 'end run', id, prompt,
+    ]);
+    if (r.exitCode == 0) return null;
+    return '${r.stderr}'.contains('-128') ? 'cancelled' : '${r.stderr}'.trim();
+  }
+
   /// Keep the original encoding, BOM, line endings and unrelated save data.
   void enable() {
     final file = _save;
