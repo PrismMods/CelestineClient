@@ -325,6 +325,7 @@ class VersionSwap {
     _keep(game, from, b.id, gameLabel(b), files, branch: b.branch, follows: follows);
     final had = [for (final f in files) if (_exists(p.join(game, f))) f];
     _backUpSaves(game, gameLabel(b));
+    keepCalibration(game);
     // Written first, so an interrupted swap can still go back.
     VersionSwap(b.id, gameLabel(b), steamBuild, files, had, b.branch)._write(game);
     for (final f in files) {
@@ -350,6 +351,70 @@ class VersionSwap {
     }
   }
 
+  /// Every audio device's input offset the save has held (the game's "calibrationPresets"), kept outside the save.
+  static File calibration(String game) => File(p.join(_instances(game), 'calibration.json'));
+
+  /// Some older builds (1.8.0 r51, 1.10.0 r60) empty the save's per-device input offsets when they write it, so the
+  /// newer game would need calibrating again. Remembers each device's preset in [calibration] and puts back the ones
+  /// the save lost; for a device the save has, the save's offset wins. Never stops a swap.
+  static void keepCalibration(String game) {
+    try {
+      final save = File(p.join(game, 'User', 'data.sav'));
+      if (!save.existsSync() || Link(save.path).existsSync() || Link(save.parent.path).existsSync()) return;
+      final bytes = save.readAsBytesSync();
+      final text = utf8.decode(bytes); // drops a leading BOM
+      final data = jsonDecode(text);
+      if (data is! Map || data['calibrationPresets'] is! List) return;
+      final had = _presets(data['calibrationPresets']);
+      final store = calibration(game);
+      final stored = store.existsSync() ? _presets(jsonDecode(store.readAsStringSync())) : _presetsInBackups(game);
+      // The game takes the first preset of a device, so the first of each key stays.
+      String key(Map m) => '${m['outputType']}\n${m['deviceName']}';
+      final keys = had.map(key).toSet();
+      final lost = [for (final m in stored) if (keys.add(key(m))) m];
+      final merged = jsonEncode([...had, ...lost]);
+      (store..parent.createSync(recursive: true)).writeAsStringSync(merged);
+      if (lost.isEmpty) return;
+      // ponytail: a device name with [ or ] in a save that still has it fails the check below and is skipped; scan
+      // the JSON for the closing bracket if that ever matters.
+      final pattern = RegExp(r'("calibrationPresets"\s*:\s*)\[[^\[\]]*\]');
+      if (pattern.allMatches(text).length != 1) return;
+      final updated = text.replaceFirstMapped(pattern, (m) => '${m[1]}$merged');
+      if (jsonEncode((jsonDecode(updated) as Map)['calibrationPresets']) != merged) return;
+      final tmp = File('${store.path}.tmp')
+        ..writeAsBytesSync([if (bytes.length > 2 && bytes[0] == 0xef) ...[0xef, 0xbb, 0xbf], ...utf8.encode(updated)],
+            flush: true);
+      tmp.renameSync(save.path);
+    } on FileSystemException {
+      // A swap goes on without it.
+    } on FormatException {
+      // Not a save this can read.
+    }
+  }
+
+  static List<Map> _presets(Object? list) => [if (list is List) for (final m in list) if (m is Map) m];
+
+  // Before [calibration] existed: the backups' presets, newest first, so a device lost earlier comes back too.
+  static List<Map> _presetsInBackups(String game) {
+    final root = Directory(saveBackups(game));
+    if (!root.existsSync()) return [];
+    final saves = [
+      for (final d in root.listSync(followLinks: false).whereType<Directory>())
+        if (File(p.join(d.path, 'data.sav')) case final f when f.existsSync()) f
+    ]..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    return [
+      for (final f in saves)
+        ...() {
+          try {
+            final data = jsonDecode(f.readAsStringSync());
+            return data is Map ? _presets(data['calibrationPresets']) : const <Map>[];
+          } on FormatException {
+            return const <Map>[];
+          }
+        }()
+    ];
+  }
+
   /// Puts the replaced files back, deletes the older build's, then [dir]. Safe to run again after an interruption, and
   /// with no swap.
   static void back(String game) {
@@ -367,6 +432,7 @@ class VersionSwap {
       }
     }
     _delete(dir(game));
+    keepCalibration(game);
   }
 
   /// Steam replaced the older build (a game update, a verify, a branch switch): what [dir] keeps is out of date.

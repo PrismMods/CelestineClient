@@ -200,6 +200,12 @@ Future<int> _play(Ctx c, Map<String, Object?> a) async {
   if (CamDisplay.signatureBroken && await repairSignature(c) != 0) return 1;
   // A Steam update or verify brings 7th Beat's signature back.
   _sign(c, f.gamePath, create: false);
+  final legacy = LegacyOffset(f.gamePath);
+  try {
+    if (legacy.applies) legacy.beforeLaunch(await LegacyOffset.outputDevice());
+  } on FileSystemException {
+    // Plays with the offset the game has.
+  }
   if (steam
       ? await GameProcess.launch()
       : await GameProcess.launchDirect(f.gamePath, f.loader)) {
