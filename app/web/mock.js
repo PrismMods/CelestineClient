@@ -46,7 +46,7 @@
     loaderCopy: neoumm ? 'neoumm' : fresh ? null : linux ? 'official' : celestine ? 'prism' : 'kkorenn',
     copies: { ml: 'kkorenn', native: 'official', rosetta: 'official', celestine: 'prism', neoumm: 'neoumm' },
     method: 'ml',
-    gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle', 'sick', 'steam', 'nosteam', 'nosteamumm'].includes(mode),
+    gameRunning: !fresh && !['nogame', 'queued', 'closed', 'stuck', 'idle', 'sick', 'steam', 'nosteam', 'nosteamumm', 'denied'].includes(mode),
     steam: mode === 'steam' ? 'closing' : null,
     withoutSteam: { nosteam: 'mods', nosteamumm: 'noMods' }[mode] ?? null,
     pendingCount: 1,
@@ -54,6 +54,8 @@
     methods: linux ? ['celestine', 'ml', 'neoumm', 'rosetta'] : ['celestine', 'ml', 'neoumm', 'native', 'rosetta'],
     celestine: celestine || mode === 'idle' || mode === 'fresh',
     loaderSettings: celestine ? { animationMs: 150, loadingScreen: true, detailedLoading: false, openOnStart: true } : null,
+    asyncInput: 'enabled',
+    inputDenied: mode === 'denied',
   };
 
   // ?mock=neoumm and ?mock=celestine have a newer loader to update to.
@@ -259,6 +261,9 @@
     versions: (id, a) => reply(id, versions[a.slug] ?? []),
     branches: (id, a) => (branches[a.slug] ? reply(id, branches[a.slug]) : fail(id, `${a.slug}: not on modlist.org`)),
     openPath: (id) => reply(id, null),
+    inputMonitoring: (id) => reply(id, null),
+    // ?mock=denied: the password prompt; 'cancelled' when closed.
+    resetInputMonitoring: (id) => setTimeout(() => (state.inputDenied = false, reply(id, null)), 800),
     doctor: (id) => reply(id, doctor),
     setLoaderSetting: (id, a) => reply(id, state.loaderSettings = { ...state.loaderSettings, [a.key]: a.value }),
     celestineRelease: (id) => reply(id, false),

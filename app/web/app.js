@@ -1445,13 +1445,28 @@ function inputSetup(s, details = false) {
     const r = await request('inputMonitoring');
     if (!r.ok) { S.notice = r.error; render(); }
   };
+  // macOS forgets the stale grant (password), then the game asks again as it starts.
+  const fix = async () => {
+    const r = await request('resetInputMonitoring', {prompt:t('inputResetPrompt')});
+    if (!r.ok) {
+      if (r.error !== 'cancelled') { S.notice = r.error; render(); }
+      return;
+    }
+    shell({action:'inputTray', gamePath:s.gamePath, title:t('inputMonitoring'), hint:t('inputAllow')});
+    play();
+    // macOS's own question is easy to miss: once the game has asked, show the list it is in.
+    if ((await request('waitGame', {open:true})).ok) setTimeout(() => request('inputMonitoring'), 5000);
+  };
+  const denied = s.os === 'macos' && s.inputDenied;
   return h('div', {class:details ? 'row' : 'box row'},
     h('div', {class:'grow' + (off || s.inputDenied ? ' bad' : '')}, t(status),
-      off && s.gameRunning && dim(t('closeGame'))),
+      denied && dim(t('inputFixHint')),
+      (off || denied) && s.gameRunning && dim(t('closeGame'))),
+    denied && h('button', {class:'btn small pri', disabled:busy() || s.gameRunning, onclick:fix}, t('inputFix')),
     off && h('button', {class:'btn small pri', disabled:busy() || s.gameRunning || s.pendingCount > 0,
       onclick: () => ask({text:t('inputAsk'),hint:t('inputShared'),ok:t('enable'),
         onOk:() => runJob('enableAsyncInput',{},'asyncInput')})}, t('enable')),
-    s.os === 'macos' && (details || s.inputDenied) && btn(t('inputMonitoring'), settings, 'small'));
+    s.os === 'macos' && details && btn(t('inputMonitoring'), settings, 'small'));
 }
 
 function drawHome() {
