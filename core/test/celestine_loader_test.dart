@@ -149,6 +149,15 @@ void main() {
     expect(ModMove.forLoader(root.path, Method.native).names, ['Quartz', 'Topaz']);
   });
 
+  test("no warning for the folder that holds a loose DLL's own files", () {
+    write('Mods/Topaz.dll', '');
+    write('Mods/TopazFiles/PrismLib.UI.dll', '');
+    write('Mods/Own.dll', '');
+    write('Mods/Own/lib.dll', '');
+    write('Mods/Lost/lib.dll', '');
+    expect(ModMove.forLoader(root.path, Method.ml).melonDlls, ['Lost']);
+  });
+
   test('moves for Celestine bring UMMMods/ home; its own mods stay behind', () {
     write('UMMMods/A/Info.json', '{}');
     write('Mods/Melon.dll', '');

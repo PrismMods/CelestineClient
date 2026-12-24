@@ -46,11 +46,21 @@ class ModStore {
   }
 
   /// A UMM Info.json, a Celestine mod.json, or a DLL at the folder's top.
-  static bool _looksLikeMod(Directory d) => d.listSync().any((e) {
-        if (e is! File) return false;
-        final n = p.basename(e.path).toLowerCase();
-        return n == 'info.json' || n == 'mod.json' || n.endsWith('.dll');
-      });
+  static bool _looksLikeMod(Directory d) {
+    final names = [
+      for (final e in d.listSync())
+        if (e is File) p.basename(e.path).toLowerCase()
+    ];
+    return names.contains('info.json') ||
+        names.contains('mod.json') ||
+        names.any((n) => n.endsWith('.dll')) && !isFilesOfDll(d.path);
+  }
+
+  /// Whether [dir] is an `XFiles/` next to its `X.dll`: what our MelonLoader
+  /// builds ship beside the DLL.
+  static bool isFilesOfDll(String dir) =>
+      dir.endsWith('Files') &&
+      File('${dir.substring(0, dir.length - 'Files'.length)}.dll').existsSync();
 
   // Profile snapshots move on save. Archive metadata always uses the stable
   // game folder, and only the in-memory restore target follows the editor.

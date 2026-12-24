@@ -54,6 +54,16 @@ void main() {
         ['A', 'B', 'C']);
   });
 
+  test("scanInstalled skips a MelonLoader mod's own files folder", () {
+    file('Mods/Topaz.dll');
+    file('Mods/TopazFiles/PrismLib.UI.dll');
+    file('Mods/OtherFiles/x.dll'); // no Other.dll: a mod of its own
+    file('UMMMods/ProfileFiles/Info.json');
+    file('UMMMods/Profile.dll');
+    expect([for (final m in ModStore.scanInstalled()) p.basename(m.path)],
+        ['OtherFiles', 'Profile.dll', 'ProfileFiles', 'Topaz.dll']);
+  });
+
   test('moveMods moves and reports', () {
     file('Mods/A/info.json');
     final errs = <String>[];

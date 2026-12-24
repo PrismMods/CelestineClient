@@ -65,6 +65,7 @@ class ModMove {
             if (_dlls(p.join(gameRoot, 'Mods', n)).isNotEmpty &&
                 // Beside its own loose DLL it only holds that mod's files.
                 !File(p.join(gameRoot, 'Mods', '$n.dll')).existsSync() &&
+                !ModStore.isFilesOfDll(p.join(gameRoot, 'Mods', n)) &&
                 !['Info.json', 'info.json', 'mod.json', 'manifest.json'].any(
                     (f) => File(p.join(gameRoot, 'Mods', n, f)).existsSync()))
               n,
