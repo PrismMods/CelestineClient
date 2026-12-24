@@ -594,6 +594,12 @@ void main() {
       expect(Directory(p.join(game, 'Mods', 'Quartz')).existsSync(), isFalse);
     });
 
+    test("an unrecorded DLL goes with the folder of its name beside it", () {
+      File(p.join(game, 'Mods/X.dll')).createSync(recursive: true);
+      File(p.join(game, 'Mods/X/lib.dll')).createSync(recursive: true);
+      expect(ModOps.remove('x', AmmRecord(), game), unorderedEquals(['Mods/X', 'Mods/X.dll']));
+    });
+
     test('remove by folder name drops the owning record entry', () {
       mod('Mods/Quartz');
       final r = AmmRecord()
@@ -937,6 +943,99 @@ void main() {
       expect(e.paths, unorderedEquals(['Mods/Q.dll', 'UserData/Q']));
       expect(read('Mods/Q.dll'), 'new');
       expect(read('UserData/Q/config.json'), 'mine');
+    });
+
+    // PrismLib's PrismModHost layout: Mods/X.dll, Mods/XFiles/ (shipped), UserData/X/ (the player's).
+    group('upgrade from a UMM folder to a MelonLoader build', () {
+      const old = {
+        'Info.json': '{"Id":"X","Version":"0"}',
+        'X.dll': 'old',
+        'X.dll.123.cache': 'old',
+        'PrismLib.bundle': 'old',
+        'Resources/a.ttf': 'old',
+        'XLog.txt': 'log',
+        'Settings.xml.tmp': 'half',
+        'Settings.xml': '<mine/>',
+        'keycounts.txt': '9',
+        'Profiles/a.xml': 'a',
+      };
+      const build = {'Mods/X.dll': 'new', 'Mods/XFiles/Resources/a.ttf': 'new'};
+      Future<RecordEntry> go(List<String> oldPaths) => ModOps.upgrade(
+          Upgrade(entry: catalog.find('ours')!, from: '0', to: 'v1.0', oldPaths: oldPaths),
+          target(melon: true));
+      Map<String, String> under(String rel) => {
+            if (Directory(p.join(game, rel)).existsSync())
+              for (final f in Directory(p.join(game, rel)).listSync(recursive: true))
+                if (f is File)
+                  p.relative(f.path, from: p.join(game, rel)).replaceAll(r'\', '/'):
+                      f.readAsStringSync()
+          };
+      void installOld([String at = 'UMMMods/X']) =>
+          old.forEach((name, text) => write('$at/$name', text));
+
+      test("the player's files move to UserData, and nothing else", () async {
+        installOld();
+        serve(build);
+        final e = await go(['UMMMods/X']);
+        expect(e.paths, unorderedEquals(['Mods/X.dll', 'Mods/XFiles']));
+        expect(under('UserData/X'),
+            {'Settings.xml': '<mine/>', 'keycounts.txt': '9', 'Profiles/a.xml': 'a'});
+        expect(Directory(p.join(game, 'UMMMods/X')).existsSync(), isFalse);
+      });
+
+      test('found by the id in Info.json, whatever the folder is called', () async {
+        installOld('UMMMods/OldName');
+        serve(build);
+        await go(['UMMMods/OldName']);
+        expect(under('UserData/X')['Settings.xml'], '<mine/>');
+      });
+
+      test('settings already in UserData stay, unmixed', () async {
+        installOld();
+        write('UserData/X/Settings.xml', '<newer/>');
+        serve(build);
+        await go(['UMMMods/X']);
+        expect(under('UserData/X'), {'Settings.xml': '<newer/>'});
+      });
+
+      test("another file already in UserData isn't overwritten", () async {
+        installOld();
+        write('UserData/X/keycounts.txt', '50');
+        serve(build);
+        await go(['UMMMods/X']);
+        expect(under('UserData/X'),
+            {'Settings.xml': '<mine/>', 'keycounts.txt': '50', 'Profiles/a.xml': 'a'});
+      });
+
+      test('undo brings the old folder back complete', () async {
+        for (final had in [false, true]) {
+          installOld();
+          if (had) write('UserData/X/keycounts.txt', '50');
+          serve(build);
+          await go(['UMMMods/X']);
+          Journal.revert(game, Journal.list(game).first.id);
+          expect(under('UMMMods/X'), old);
+          expect(under('UserData/X'), had ? {'keycounts.txt': '50'} : isEmpty);
+          expect(under('Mods'), isEmpty);
+        }
+      });
+
+      test('a build that keeps its files elsewhere gets nothing', () async {
+        installOld();
+        serve({'Mods/X.dll': 'new', 'UserData/Other/x': 'y'});
+        await go(['UMMMods/X']);
+        expect(under('UserData'), {'Other/x': 'y'});
+      });
+
+      test("the next MelonLoader build's own files are the new ones", () async {
+        write('Mods/X.dll', 'old');
+        write('Mods/XFiles/Resources/a.ttf', 'old');
+        write('UserData/X/Settings.xml', '<mine/>');
+        serve(build);
+        await go(['Mods/X.dll', 'Mods/XFiles']);
+        expect(under('Mods'), {'X.dll': 'new', 'XFiles/Resources/a.ttf': 'new'});
+        expect(under('UserData/X'), {'Settings.xml': '<mine/>'});
+      });
     });
 
     test('upgrade rolls back when install throws', () async {

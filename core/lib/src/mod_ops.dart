@@ -737,8 +737,8 @@ class ModOps {
 
   /// Downloads first, then swaps in one undoable transaction: the old paths
   /// move into the undo history, the new version is placed, and the user's
-  /// files are copied back (see [_restoreUserFiles]). Any failure after the
-  /// download rolls the transaction back.
+  /// files are copied back (see [_restoreUserFiles] and [_carryToUserData]).
+  /// Any failure after the download rolls the transaction back.
   static Future<RecordEntry> upgrade(Upgrade u, ModTarget t,
       {void Function(double)? onProgress}) async {
     final olds = [for (final path in u.oldPaths) _inside(t.gameRoot, path)];
@@ -761,6 +761,7 @@ class ModOps {
       ];
       final e = _place(u.entry, t, bytes, tx, awc, u.branch, u.version);
       _restoreUserFiles(saved, t.gameRoot);
+      _carryToUserData(saved, e.paths, t.gameRoot, tx);
       return e;
     });
   }
@@ -791,5 +792,40 @@ class ModOps {
         f.copySync(to);
       }
     }
+  }
+
+  /// Our MelonLoader builds ship `Mods/<Id>.dll` with `Mods/<Id>Files/` and
+  /// keep the user's files in `UserData/<Id>/`. When one replaces that mod's
+  /// UMM folder, copies the user's files there: the build can't find them in
+  /// the undo history. Does nothing when it already has settings.
+  static void _carryToUserData(
+      List<(String, String)> saved, List<String> placed, String gameRoot, Tx tx) {
+    for (final (_, dst) in saved) {
+      final id = ModStore.infoField(dst, 'Id');
+      if (id == null || !placed.contains('Mods/${id}Files')) continue;
+      final home = p.join(gameRoot, 'UserData', id);
+      if (File(p.join(home, 'Settings.xml')).existsSync()) continue;
+      final fresh = !Directory(home).existsSync();
+      if (fresh) tx.track(home);
+      for (final f in Directory(dst).listSync(recursive: true, followLinks: false)) {
+        final rel = p.relative(f.path, from: dst);
+        final to = p.join(home, rel);
+        if (f is! File || !_isUsers(rel, id) || File(to).existsSync()) continue;
+        if (!fresh) tx.track(to);
+        Directory(p.dirname(to)).createSync(recursive: true);
+        f.copySync(to);
+      }
+    }
+  }
+
+  /// Whether [rel], in the UMM folder of our mod [id], is the user's: not
+  /// shipped, a log, or left by UMM or an updater. The same rule as
+  /// `IsPlayers` in PrismLib's `bootstrap/PrismModHost.cs`.
+  static bool _isUsers(String rel, String id) {
+    final name = p.basename(rel).toLowerCase();
+    return p.split(rel).first.toLowerCase() != 'resources' &&
+        !const {'info.json', 'info.json.disabled', 'prismlib.bundle'}.contains(name) &&
+        !(name.startsWith('${id.toLowerCase()}log') && name.endsWith('.txt')) &&
+        !const ['.dll', '.cache', '.log', '.tmp', '.old', '.new', '.sapnew'].any(name.endsWith);
   }
 }
