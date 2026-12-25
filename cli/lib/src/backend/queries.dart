@@ -14,6 +14,15 @@ import '../update_command.dart';
 import 'jobs.dart' show stopGameVersion;
 import 'protocol.dart';
 
+/// How long the instances were played; null when that can't be read, which costs the tab nothing else.
+Map<String, Object?>? _playtime(String game) {
+  try {
+    return Playtime.read(game).toJson();
+  } catch (_) {
+    return null;
+  }
+}
+
 // Use the same grouping and disabled entries as Installed, without fetching
 // the catalog or changing global game paths to inspect a saved profile.
 Map<String, Object> _instancePreview(String? root, LoaderKind? live, {required bool awc}) {
@@ -406,6 +415,7 @@ final Map<String, Query> queries = {
         for (final b in branchList) {'id': b.id, 'label': gameLabel(b), 'branch': b.branch},
       ],
       'replaced': replaced,
+      'playtime': ?_playtime(f.gamePath),
       'builds': compat == null || steam == null || !SteamDepot.supported
           ? null
           : [

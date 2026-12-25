@@ -7,6 +7,7 @@ import '../game_versions.dart';
 import 'app_manifest.dart';
 import '../install/neoumm_loader.dart';
 import '../pending.dart';
+import '../playtime.dart';
 import 'game_paths.dart';
 
 class SteamLaunchOptionsOutcome {
@@ -427,6 +428,33 @@ class SteamConfig {
     return _unescape(vdfText.substring(vr[0] + 1, vr[1] - 1));
   }
 
+  /// Steam's playtime of the game in seconds, from the account that played last; null when no account has one.
+  static int? playtime() {
+    int? seconds;
+    var newest = -1;
+    for (final path in localConfigPaths()) {
+      try {
+        final text = File(path).readAsStringSync();
+        final apps = _steamApps(text);
+        final block = apps == null ? null : _blockRange(text, appId, apps[0], apps[1]);
+        if (block == null) continue;
+        int? value(String key) {
+          final r = _valueRange(text, key, block[0], block[1]);
+          return r == null ? null : int.tryParse(text.substring(r[0] + 1, r[1] - 1));
+        }
+
+        final played = value('LastPlayed') ?? 0;
+        if (value('Playtime') case final minutes? when played > newest) {
+          newest = played;
+          seconds = minutes * 60;
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+    return seconds;
+  }
+
   static String _unescape(String raw) =>
       raw.replaceAllMapped(RegExp(r'\\(["\\])'), (m) => m[1]!);
 
@@ -450,8 +478,7 @@ class SteamConfig {
 
   /// Points the hub at [setupHelperPath], behind [launcher] when one is given; with neither, it starts the game alone.
   static void writeHub(String? setupHelperPath, {String? launcher}) {
-    String quoted(String s) => '"${s.replaceAllMapped(RegExp(r'[\\"$`]'), (m) => '\\${m[0]}')}"';
-    final run = [for (final x in [launcher, setupHelperPath]) if (x != null) quoted(x), r'"$@"'].join(' ');
+    final run = [for (final x in [launcher, setupHelperPath]) if (x != null) _quoted(x), r'"$@"'].join(' ');
     // Steam on macOS passes the .app folder; with no loader to open it, run the executable inside, as Doorstop's run.sh does.
     const app = r'case $1 in *.app|*.app/) a=${1%/}; shift; '
         r'set -- "$a/Contents/MacOS/$(/usr/bin/defaults read "$a/Contents/Info" CFBundleExecutable)" "$@";; esac'
@@ -464,13 +491,10 @@ class SteamConfig {
     final shim = swap != null && BranchShim.ensure(GamePaths.gamePath);
     final libs = [
       if (shim || alone) r's=${STEAM_DYLD_INSERT_LIBRARIES:-$DYLD_INSERT_LIBRARIES}',
-      // Only while the build is still in place: Steam can replace it (an update, a verify) without this file changing,
-      // and its record's own build id (the one at the top, one tab in) then moves past the one the swap was made on.
       if (shim) ...[
-        'if [ -f ${quoted(p.join(VersionSwap.dir(GamePaths.gamePath), 'state.json'))} ] && '
-            '/usr/bin/grep -q \'^\t"buildid"[[:space:]]*"${swap.steamBuild}"\' ${quoted(AppManifest.path(GamePaths.gamePath))}; then',
+        'if ${_inPlace(swap)}; then',
         "  export CELESTINE_STEAM_BRANCH='${swap.branch == 'public' ? '' : swap.branch.replaceAll("'", r"'\''")}'",
-        '  s=${quoted(p.join(GamePaths.gamePath, BranchShim.name))}' r'"${s:+:$s}"',
+        '  s=${_quoted(p.join(GamePaths.gamePath, BranchShim.name))}' r'"${s:+:$s}"',
         r'  export STEAM_DYLD_INSERT_LIBRARIES="$s"',
         'fi',
       ],
@@ -478,20 +502,53 @@ class SteamConfig {
       // ponytail: every downloaded build runs on X11, though only older ones need it: 3.1.0's Unity (6000.3.10) gets no
       // keyboard under -force-wayland, 3.4.0's (6000.3.25) does. Pick by Unity version if X11 ever falls short.
       if (swap != null && GamePaths.linuxBuild) ...[
-        'if [ -f ${quoted(p.join(VersionSwap.dir(GamePaths.gamePath), 'state.json'))} ]; then',
+        'if [ -f ${_quoted(p.join(VersionSwap.dir(GamePaths.gamePath), 'state.json'))} ]; then',
         r'  for a do shift; [ "$a" = -force-wayland ] || set -- "$@" "$a"; done',
         'fi',
       ],
     ];
-    final tmp = File('$hubPath.tmp')
-      ..writeAsStringSync('#!/bin/sh\n'
-          '# Celestine Client: Steam starts ADOFAI through this file. Switching instances or loaders changes this\n'
-          "# file, not Steam's launch options, so Steam can stay open.\n"
-          '${libs.map((l) => '$l\n').join()}'
-          '${alone ? app : ''}'
-          'exec $run\n');
+    _saveHub('#!/bin/sh\n'
+        '# Celestine Client: Steam starts ADOFAI through this file. Switching instances or loaders changes this\n'
+        "# file, not Steam's launch options, so Steam can stay open.\n"
+        '${libs.map((l) => '$l\n').join()}'
+        '${alone ? app : ''}'
+        '${_recording(swap)}'
+        'exec $run\n');
+  }
+
+  static String _quoted(String s) => '"${s.replaceAllMapped(RegExp(r'[\\"$`]'), (m) => '\\${m[0]}')}"';
+
+  static void _saveHub(String text) {
+    final tmp = File('$hubPath.tmp')..writeAsStringSync(text);
     if (!Platform.isWindows) Process.runSync('/bin/chmod', ['755', tmp.path]);
     tmp.renameSync(hubPath);
+  }
+
+  /// The hub's test for [swap]'s build being the one it starts. Steam can replace it (an update, a verify) without the
+  /// hub changing, and its record's own build id (the one at the top, one tab in) then moves past the one the swap was
+  /// made on.
+  static String _inPlace(VersionSwap swap) =>
+      '[ -f ${_quoted(p.join(VersionSwap.dir(GamePaths.gamePath), 'state.json'))} ] && '
+      '/usr/bin/grep -q \'^\t"buildid"[[:space:]]*"${swap.steamBuild}"\' ${_quoted(AppManifest.path(GamePaths.gamePath))}';
+
+  /// The hub's lines that record the session (see [Playtime]). Everything the hub starts replaces it in turn, so its own
+  /// process id is the game's.
+  static String _recording(VersionSwap? swap) => 'k=${Playtime.steamKey}\n'
+      '${swap == null ? '' : 'if ${_inPlace(swap)}; then k=${swap.build}; fi\n'}'
+      '${Playtime.watcher(GamePaths.gamePath, key: r'$k', how: 'steam', pid: r'$$')}\n';
+
+  /// Adds the recording to a hub an older version of this app wrote: only a switch of instance or loader writes a new one.
+  static void refreshHub() {
+    try {
+      final hub = File(hubPath);
+      if (!hub.existsSync()) return;
+      final text = hub.readAsStringSync();
+      if (text.contains(p.basename(Playtime.dir('')))) return;
+      _saveHub(text.replaceFirstMapped(RegExp(r'^exec ', multiLine: true),
+          (m) => '${_recording(VersionSwap.read(GamePaths.gamePath))}${m[0]}'));
+    } on FileSystemException {
+      // The game starts as before; it is only not recorded.
+    }
   }
 
   /// Launch Options [value] with the hub replaced by what it runs, as if Steam started that itself.
@@ -688,8 +745,11 @@ class SteamConfig {
     return null;
   }
 
-  static List<int>? _launchOptionsValueRange(String s, int lo, int hi) {
-    const needle = '"launchoptions"';
+  static List<int>? _launchOptionsValueRange(String s, int lo, int hi) => _valueRange(s, 'LaunchOptions', lo, hi);
+
+  /// Where [key]'s value is within [lo,hi), quotes included.
+  static List<int>? _valueRange(String s, String key, int lo, int hi) {
+    final needle = '"${key.toLowerCase()}"';
     final n = needle.length;
     var i = lo;
     while (i <= hi - n) {

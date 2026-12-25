@@ -260,6 +260,7 @@ Future<int> runCli(List<String> argv, {Ctx Function(bool yes)? makeCtx}) async {
           }
           // The link as the loader needs it, whoever changed the loader last.
           c.facts().then((f) async {
+            if (f.found && GamePaths.editor == null) SteamConfig.refreshHub();
             if (f.found && !await Awc.active(f.gamePath) && !GameProcess.isRunning()) UmmLink.ensure(f.gamePath, f.loader);
           }, onError: (_) {});
         },

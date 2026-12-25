@@ -216,6 +216,9 @@
   // The ADOFAI tab: a game on a private branch this account has, with older public releases to switch to.
   const gameVersions = {
     steamId: '27252795',
+    playtime: { overall: 6584400, untracked: 6541800, instances: {
+      steam: { seconds: 34800, last: new Date(Date.now() - 3 * 3600e3).toISOString() },
+      '23805287': { seconds: 7800, last: new Date(Date.now() - 4 * 86400e3).toISOString() } } },
     previews: {'27252795': {loader: 'umm', mods: 2}, '23805287': {loader: 'celestine', mods: 1}},
     supported: true, steam: '3.4.0 r150', branch: 'awc2027', older: null, olderId: null, replaced: null, keep: true,
     // 23805287 was the latest release once; the public branch has moved on since.

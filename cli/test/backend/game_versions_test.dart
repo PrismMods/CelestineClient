@@ -402,6 +402,56 @@ void main() {
     expect(Directory('$game/.celestine-profiles/2').existsSync(), isFalse);
   });
 
+  group('playtime', () {
+    void played(String key, int minutes, {String how = 'steam'}) => File('${Playtime.dir(game)}/$key.$how.100.9999999')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('.' * (minutes * 60 ~/ Playtime.tick))
+      ..setLastModifiedSync(DateTime.utc(2026, 12, 20, 18));
+    Future<Map> reported() async => (await serveOne('gameVersions'))[1]['data']['playtime'];
+
+    test('gameVersions says how long each instance was played, and in all', () async {
+      played('steam', 90);
+      played('2', 10, how: 'direct');
+      expect(await reported(), {
+        'overall': 6000,
+        'untracked': 0,
+        'instances': {
+          'steam': {'seconds': 5400, 'last': '2026-12-20T18:00:00.000Z'},
+          '2': {'seconds': 600, 'last': '2026-12-20T18:00:00.000Z'},
+        },
+      });
+    });
+
+    test('an update of the active instance keeps its time', () async {
+      expect((await serveOne('gameVersion', {'build': '2'})).last['code'], 0);
+      played('2', 10);
+      expect((await serveOne('gameVersion', {'build': '3', 'replaces': '2'})).last['code'], 0);
+      expect((await reported())['instances'].keys, ['3']);
+    });
+
+    test('an update of another instance keeps its time', () async {
+      expect((await serveOne('gameVersion', {'build': '2'})).last['code'], 0);
+      expect((await serveOne('gameVersion', {'build': '1'})).last['code'], 0);
+      played('2', 10);
+      expect((await serveOne('gameVersion', {'build': '3', 'replaces': '2'})).last['code'], 0);
+      expect((await reported())['instances'].keys, ['3']);
+    });
+
+    test('a removed instance leaves its time in the total', () async {
+      expect((await serveOne('gameVersion', {'build': '2'})).last['code'], 0);
+      expect((await serveOne('gameVersion', {'build': '1'})).last['code'], 0);
+      played('2', 10);
+      expect((await serveOne('gameVersionRemove', {'build': '2', 'active': false})).last['code'], 0);
+      expect((await reported())['overall'], 600);
+    });
+
+    test('a folder that cannot be read costs the playtime, not the instances', () async {
+      File(Playtime.dir(game)).writeAsStringSync('in the way');
+      final v = (await serveOne('gameVersions'))[1]['data'];
+      expect(v['steam'], '3.4.0 r150');
+    });
+  });
+
   test('an update to a build already here is not offered, and replacing onto its own profiles is refused', () async {
     expect((await serveOne('gameVersion', {'build': '3'})).last, containsPair('code', 0));
     expect((await serveOne('gameVersion', {'build': '2'})).last, containsPair('code', 0));

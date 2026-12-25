@@ -443,6 +443,7 @@ Future<int> _gameVersion(Ctx c, Map<String, Object?> a) async {
         rethrow;
       }
       VersionSwap.removeInstance(game, replaces, steam.buildId);
+      Playtime.rename(game, replaces, b.id);
       c.out.say(LogLevel.ok, Msg.versionKept, {...build, 'branch': follows ?? b.branch});
       return 0;
     }
@@ -475,6 +476,7 @@ Future<int> _gameVersion(Ctx c, Map<String, Object?> a) async {
   await _profileLaunch(c);
   // The old build goes only once its profiles live on in the new one.
   if (replaces != null && carried) {
+    Playtime.rename(f.gamePath, replaces, b.id);
     try {
       VersionSwap.removeInstance(f.gamePath, replaces, steam.buildId);
     } on FileSystemException catch (e) {

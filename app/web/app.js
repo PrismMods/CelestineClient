@@ -168,6 +168,13 @@ function plain(text) {
   return text;
 }
 
+// A playtime; nothing under a minute, and no minutes from 100 hours on.
+function hours(seconds) {
+  const m = Math.floor(seconds / 60), h = Math.floor(m / 60);
+  if (h >= 100) return t('timeHours', { h: h.toLocaleString(lang) });
+  return h > 0 ? t('timeHoursMinutes', { h, m: m % 60 }) : m > 0 ? t('timeMinutes', { m }) : '';
+}
+
 function ago(when) {
   const s = (Date.now() - new Date(when)) / 1000;
   if (s > 7 * 86400) return new Date(when).toLocaleDateString(lang);
@@ -233,7 +240,10 @@ function gotState(s) {
   S.state = s;
   if (s) closed = !s.gameRunning && (closed || !!wasRunning);
   if (s && wasRunning === false && s.gameRunning) gameOpened();
-  if (s && wasRunning && !s.gameRunning) shell('show');
+  if (s && wasRunning && !s.gameRunning) {
+    shell('show');
+    if (S.tab === 'adofai' && S.gameVersions !== 'loading' && !S.versionPick) S.gameVersions = null; // its playtime has grown
+  }
   watchGame();
   if (!S.editorBuild) sendSpeed();
   if (closed && S.stuck) {
@@ -2823,6 +2833,8 @@ function versionChooser(s, v) {
     // AWC branches start on the trophy; a picked icon wins.
     const key = steam ? 'steam' : build;
     const icon = instanceIcons()[key] ?? (/^awc/i.test(branch ?? '') ? 'trophy' : steam ? 'blue' : 'light');
+    const played = v.playtime?.instances[key];
+    const time = played && hours(played.seconds);
     const update = info.update && (v.branchBuilds?.find((b) => b.id === info.update)?.label ?? info.update);
     const edit = () => editInstance(build, 'installed');
     return h('article', { class:'box' + (active?' active':'') },
@@ -2834,7 +2846,8 @@ function versionChooser(s, v) {
       S.iconPick === key && iconPicker(key, icon),
       h('div', {},
         preview && h('div', {}, loaderShort(preview.loader), ' · ', tn('instanceMods', preview.mods)),
-        profile && h('div',{class:'dim ell', title:profile},t('profile')+' · '+profile)),
+        profile && h('div',{class:'dim ell', title:profile},t('profile')+' · '+profile),
+        time && dim(played.last ? t('playtime', { time, when: ago(played.last) }) : time)),
       update && h('div',{class:'acc'}, t('versionUpdateAvailable',{build:update})),
       steam && v.keep && dim(t(active ? 'versionKeepHint' : 'versionKeepUseFirst')),
       (update || (steam && v.keep)) && h('div',{class:'row end'},
@@ -2859,8 +2872,12 @@ function versionChooser(s, v) {
           // One blue button: the active instance's.
           h('button',{class:'btn small' + (active ? ' pri' : ''),disabled:busy(),onclick:edit},t('editInstance')))));
   };
+  const total = hours(v.playtime?.overall ?? 0);
+  const before = Object.keys(v.playtime?.instances ?? {}).length > 0 && hours(v.playtime.untracked);
   return [
-    label(t('tabAdofai')),
+    h('div', { class: 'labelrow' }, label(t('tabAdofai')),
+      total && h('span', { class: 'dim' }, t('playtimeTotal', { time: total }),
+        before && h('span', { title: t('playtimeBeforeTip') }, ' · ' + t('playtimeBefore', { time: before })))),
     h('div',{class:'instance-grid'},
       instance('branch:' + (v.branch ?? 'public'), 'ADOFAI ' + (v.steam ?? s.version ?? ''),v.steamId,goBack,true),
       [...local.values()].map((b) => instance('release:' + b.id, 'ADOFAI ' + b.label, b.id, () => pickVersion('release:' + b.id), false, b))),

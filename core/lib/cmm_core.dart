@@ -24,6 +24,7 @@ export 'src/mod_transfer.dart';
 export 'src/models.dart';
 export 'src/net.dart';
 export 'src/pending.dart';
+export 'src/playtime.dart';
 export 'src/record.dart';
 export 'src/release.dart';
 export 'src/report.dart';

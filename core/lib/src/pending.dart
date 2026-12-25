@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
@@ -5,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'game_state.dart';
 import 'platform/game_paths.dart';
 import 'platform/steam_config.dart';
+import 'playtime.dart';
 
 /// Whether ADOFAI is running, from the process list, and quitting or
 /// starting it.
@@ -207,16 +209,32 @@ class GameProcess {
       if (Platform.isMacOS) {
         final r = await Process.run(cmd.first, cmd.sublist(1),
             environment: env, includeParentEnvironment: false);
-        return r.exitCode == 0;
+        if (r.exitCode != 0) return false;
+        unawaited(_recordDirect(gameRoot));
+        return true;
       }
       await Process.start(cmd.first, cmd.sublist(1),
           workingDirectory: gameRoot,
           environment: env,
           includeParentEnvironment: false,
           mode: ProcessStartMode.detached);
+      unawaited(_recordDirect(gameRoot));
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Counts the playtime of a game [launchDirect] started, once its process is there.
+  static Future<void> _recordDirect(String gameRoot) async {
+    if (Platform.isWindows) return;
+    for (var i = 0; i < 60; i++) {
+      try {
+        if (_pids().firstOrNull case final pid?) return await Playtime.record(gameRoot, pid);
+      } catch (_) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
     }
   }
 
