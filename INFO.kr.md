@@ -1,29 +1,21 @@
 # 추가 정보
 
-## macOS — 터미널
+## 설치 스크립트
 
-```bash
-# macos/ 폴더에서 실행:
-./umm.sh             # 설치
-./umm-uninstall.sh   # 제거
-```
+Celestine Client는 Unity Mod Manager와 MelonLoader를 설치할 때 이 스크립트를 실행합니다. 직접 실행하면 Steam 실행 옵션은 설정되지 않습니다.
 
-설치 후, Steam을 통해 게임을 실행하고 UMM 메뉴를 열려면 **Ctrl+F10**을 누르세요.
+| 폴더 | 스크립트 |
+|---|---|
+| `macos/` | `umm.sh`, `umm-uninstall.sh`, `adofai-melonloader.sh`, `adofai-melonloader-uninstall.sh`. `adofai-umm*.sh`는 2.x 앱용입니다. |
+| `linux/` | `adofai-umm.sh`, `adofai-melonloader.sh`와 각각의 제거 스크립트. 게임 폴더를 인자로 받습니다. |
+| `windows/` | `adofai-melonloader.ps1`, `adofai-melonloader-uninstall.ps1`. 모든 Steam 라이브러리에서 게임을 찾습니다. |
 
-## Windows — PowerShell
+MelonLoader 스크립트는 `UMMMods/`의 UMM 모드를 불러오는 UMMBridge도 설치합니다(macOS에서는 JALib 모드가 작동하도록 수정한 포크).
 
-MelonLoader와 UMMBridge 플러그인을 설치합니다 (UMM 모드는 UMMBridge로 로드됨). Windows에서는 MelonLoader가 프록시 `version.dll`을 통해 주입되므로 실행 래퍼나 추가 의존성 설정이 필요 없습니다.
+`macos/umm.sh`의 Unity Mod Manager 설치 방식은 다음과 같습니다.
 
-```powershell
-# PowerShell에서 windows/ 폴더 안에서 실행:
-.\adofai-melonloader.ps1            # 설치
-.\adofai-melonloader-uninstall.ps1  # 제거
-```
-
-스크립트는 레지스트리와 `libraryfolders.vdf`를 통해 모든 Steam 라이브러리에서 게임을 자동으로 찾습니다. MelonLoader 모드는 `Mods/`에, UMM 모드는 `UMMMods/`에 설치됩니다. Steam으로 실행 후 **Ctrl+F10**을 누르세요.
-
-> [!Note]
-> macOS와 Linux(x64)에서 GUI 앱과 `cmm`을 제공합니다. `cmmtui`는 터미널 UI를, `cmmgui`는 앱을 엽니다. Linux에서는 Celestine, MelonLoader 또는 mono로 실행하는 UMM 자체 설치 프로그램을 통한 UMM을 사용할 수 있습니다 (`mono`와 `expect` 필요). Windows는 MelonLoader 스크립트만 제공합니다.
+- **게임 v2.x (Unity 2022):** Mono에서 UMM의 `Console.exe`로 `UnityEngine.CoreModule.dll`을 패치합니다. Apple Silicon에서는 게임의 arm64 슬라이스도 제거하여 Rosetta에서 실행되게 합니다. 제거 후 슬라이스를 복원하려면 Steam에서 게임 파일 무결성을 검사하십시오.
+- **게임 v3.x (Unity 6):** [adof.ai/umm](https://adof.ai/umm)에서 Unity Mod Manager를 내려받고, Doorstop으로 `ADanceOfFireAndIce.app/umm-run.sh`를 거쳐 불러옵니다. Apple Silicon에서는 네이티브로 실행됩니다.
 
 ## 소스에서 빌드
 
@@ -40,28 +32,15 @@ cd cli && dart compile exe bin/cmm.dart -o <out>
 
 빌드를 설치된 앱처럼 써 보려면(macOS, Apple Silicon): `app/macos/dev.sh test`가 단위 테스트, 빌드, 스모크 테스트를 거쳐 응용 프로그램 폴더의 Celestine Client 자리에 설치합니다(기존 앱은 보관). `app/macos/dev.sh restore`로 기존 앱을 되돌립니다.
 
-## 버전별 참고 사항
+## 모드 목록
 
-- **v2.x (Unity 2022):** Mono에서 UMM의 `Console.exe`를 통해 `UnityEngine.CoreModule.dll`을 패치하며, Apple Silicon에서는 게임 바이너리의 arm64 슬라이스를 제거하여 Rosetta에서 실행되도록 합니다 (이 빌드의 UMM 런타임은 x86_64 전용). 제거 후 arm64 슬라이스를 완전히 복원하려면 Steam → 속성 → 설치 파일에서 게임 파일 무결성을 검증하세요.
+앱과 `cmm`은 실행할 때 이 저장소의 [mods.json](mods.json)을 가져오므로, 파일을 수정하고 푸시하면 다시 빌드하지 않고 목록이 바뀝니다. 각 항목의 주요 필드는 다음과 같습니다.
 
-- **v3.x+ (Unity 6):** [adof.ai/umm](https://adof.ai/umm)에서 공식 [Unity Mod Manager](https://github.com/newman55/unity-mod-manager)를 내려받아 설치하며, Doorstop으로 불러옵니다. Steam이 `ADanceOfFireAndIce.app/umm-run.sh`로 게임을 실행해야 하므로 설치할 때 Steam 실행 옵션을 설정합니다. 이 스크립트는 Apple Silicon에서 게임을 네이티브로 실행합니다.
-
-## GUI 기능
-
-- **실행 시 자동 업데이트:** 앱은 실행할 때마다 GitHub 릴리스를 확인하고, 새 버전이 있으면 자체적으로 교체합니다 (수동 다운로드 불필요).
-
-- **MelonLoader 지원:** v3.x+에서는 UMM 대신 [MelonLoader](https://melonwiki.xyz/)를 설치할 수 있습니다 — UMMBridge 플러그인(macOS에서는 JALib 모드가 작동하도록 수정한 modlist.org 포크)을 자동 설치하고, Steam 실행 옵션을 대신 설정하며, 모드를 `UMMMods/`에 설치합니다. UMM이 이미 설치되어 있으면 마이그레이션(UMM 제거, MelonLoader 설치, 기존 UMM 모드를 `UMMMods/`로 이동)을 안내합니다. 전용 MelonLoader 빌드를 제공하는 모드(예: Quartz)는 MelonLoader가 활성 로더일 때 자동으로 해당 빌드를 사용합니다.
-
-- **모드 선택기:** 게임 버전에 맞는 호환 릴리스를 자동으로 선택합니다. v3 호환 릴리스가 없는 모드는 v3.x+에서 숨겨지며, v2 지원이 중단된 모드는 v2.x에서 고정된 이전 빌드로 폴백됩니다.
-
-## 모드 목록 업데이트
-
-모드 선택기는 실행 시 이 저장소에서 가져오는 [mods.json](mods.json)으로 동작합니다 — 파일을 수정하고 푸시하면 **앱을 다시 빌드하지 않고** 모드 목록을 변경할 수 있습니다. 각 항목:
-
-- `id` — 표시 이름.
-- `url` — 기본 다운로드.
-- `urlV2` (선택) — v2.x 빌드에서 사용하는 다운로드.
-- `urlMelon` (선택) — 활성 로더가 MelonLoader일 때 사용하는 다운로드.
-- `v2` / `v3` (기본값 `true`) — 게임 빌드별 제공 여부.
-- `jalib` (기본값 `false`) — JALib 의존 모드: macOS의 MelonLoader에서만 설치 가능 (그 외에는 배너와 함께 숨김). JALib이 직접 업데이트하므로 업그레이드 대상에서 제외.
-- `install` (선택) — 특수 설치 핸들러 키 (예: `quartz` — MelonLoader/UMM 빌드 모두에 대해 플러그인 DLL과 데이터 폴더 배치).
+| 필드 | 의미 | 기본값 |
+|---|---|---|
+| `id`, `slug` | 표시 이름과 커맨드 라인에서 쓰는 이름 | `slug`: `id`의 소문자 |
+| `url` | 다운로드 | 필수 |
+| `urlV2`, `urlMelon` | 게임 v2.x용, MelonLoader용 다운로드 | `url` |
+| `v1`, `v2`, `v3` | 해당 게임 버전에서 제공 | `v2`, `v3`: `true`; `v1`: `v3`과 같음 |
+| `jalib` | JALib 의존 모드: Celestine, NeoUMM 또는 macOS의 MelonLoader가 필요합니다. JALib이 직접 업데이트하므로 업그레이드 대상에서 제외됩니다. | `false` |
+| `repo`, `asset` | `url`의 GitHub 저장소와 파일 이름 패턴(릴리스 목록에 사용) | 없음 |
