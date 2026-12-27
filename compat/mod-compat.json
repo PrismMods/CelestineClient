@@ -1245,6 +1245,19 @@
      "scanned": "26397875",
      "unchecked": 16,
      "url": "https://github.com/PrismMods/CamDisplay/releases/download/v0.2.0/CamDisplayUmm.zip"
+    },
+    "0.3.0": {
+     "checked": 850,
+     "fits": [
+      [
+       113,
+       137
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 29,
+     "url": "https://github.com/PrismMods/CamDisplay/releases/download/v0.3.0/CamDisplayUmm.zip"
     }
    }
   },
@@ -1493,6 +1506,23 @@
      "scanned": "26397875",
      "unchecked": 0,
      "url": "https://github.com/fangshenghan/KeyboardChatterBlocker/releases/download/0.1.3/KeyboardChatterBlocker.v0.1.3.zip"
+    }
+   }
+  },
+  "LegacyPatcher": {
+   "default": {
+    "0.2.1": {
+     "checked": 173,
+     "fits": [
+      [
+       29,
+       30
+      ]
+     ],
+     "recommended": "8328386762863680436",
+     "scanned": "8328386762863680436",
+     "unchecked": 0,
+     "url": "https://github.com/PrismMods/LegacyPatcher/releases/download/v0.2.1/LegacyPatcher-0.2.1.zip"
     }
    }
   },
@@ -1802,6 +1832,34 @@
      "scanned": "26397875",
      "unchecked": 122,
      "url": "https://github.com/PrismMods/Sapphire/releases/download/v1.0.0-a12/Sapphire-1.0.0-a12.zip"
+    },
+    "1.0.0-a13": {
+     "checked": 1816,
+     "fits": [
+      [
+       132,
+       137
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 188,
+     "url": "https://github.com/PrismMods/Sapphire/releases/download/v1.0.0-a13/Sapphire-1.0.0-a13.zip"
+    }
+   },
+   "melon": {
+    "1.0.0-a13": {
+     "checked": 1809,
+     "fits": [
+      [
+       132,
+       137
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 184,
+     "url": "https://github.com/PrismMods/Sapphire/releases/download/v1.0.0-a13/ML-Sapphire-1.0.0-a13.zip"
     }
    }
   },
@@ -1819,6 +1877,38 @@
      "scanned": "7466517138225021380",
      "unchecked": 14,
      "url": "https://github.com/FLOWERs-Modding/ADOFAI_ShowBPM/releases/download/1.2.0/ShowBPM-v1.2.0.zip"
+    }
+   }
+  },
+  "Stats": {
+   "default": {
+    "0.1.0": {
+     "checked": 1033,
+     "fits": [
+      [
+       132,
+       137
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 35,
+     "url": "https://github.com/PrismMods/Stats/releases/download/v0.1.0/Stats-0.1.0.zip"
+    }
+   },
+   "melon": {
+    "0.1.0": {
+     "checked": 1027,
+     "fits": [
+      [
+       132,
+       137
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 31,
+     "url": "https://github.com/PrismMods/Stats/releases/download/v0.1.0/ML-Stats-0.1.0.zip"
     }
    }
   },
@@ -3050,6 +3140,36 @@
      "unchecked": 236,
      "url": "https://github.com/adofaiex/Iridium/releases/tag/r212_final"
     },
+    "2.1.2": {
+     "checked": 1655,
+     "fits": [
+      [
+       110,
+       111
+      ],
+      [
+       131,
+       137
+      ]
+     ],
+     "recommended": "27252795",
+     "scanned": "27252795",
+     "unchecked": 277,
+     "url": "https://github.com/adofaiex/Iridium/releases/tag/r213_final"
+    },
+    "2.1.2_hotfix1": {
+     "checked": 1665,
+     "fits": [
+      [
+       131,
+       137
+      ]
+     ],
+     "recommended": "27252795",
+     "scanned": "27252795",
+     "unchecked": 279,
+     "url": "https://modlist.org/api/mods/iridium/download?loader=umm&platform=macos&gameVersion=2.9.5~2.9.8|%3E%3D3.1.0"
+    },
     "2.1.2_prerelease1": {
      "checked": 1426,
      "fits": [
@@ -3087,6 +3207,23 @@
      "scanned": "27252795",
      "unchecked": 236,
      "url": "https://github.com/adofaiex/Iridium/releases/tag/r212_final"
+    },
+    "2.1.2": {
+     "checked": 1655,
+     "fits": [
+      [
+       110,
+       111
+      ],
+      [
+       131,
+       137
+      ]
+     ],
+     "recommended": "27252795",
+     "scanned": "27252795",
+     "unchecked": 277,
+     "url": "https://github.com/adofaiex/Iridium/releases/tag/r213_final"
     }
    }
   },
@@ -3640,12 +3777,38 @@
      "scanned": "26397875",
      "unchecked": 139,
      "url": "https://modlist.org/api/mods/overlayer/download?loader=melonloader&platform=macos&gameVersion=3.4.0"
+    },
+    "5.10.1": {
+     "checked": 934,
+     "fits": [
+      [
+       113,
+       137
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 139,
+     "url": "https://modlist.org/api/mods/overlayer/download?loader=melonloader&platform=macos&gameVersion=3.4.0"
     }
    }
   },
   "overlayer-module-adofai": {
    "default": {
     "1.5.0": {
+     "checked": 118,
+     "fits": [
+      [
+       76,
+       137
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 4,
+     "url": "https://modlist.org/api/mods/overlayer-module-adofai/download?loader=umm&platform=macos&gameVersion=3.4.0"
+    },
+    "1.5.1": {
      "checked": 118,
      "fits": [
       [
@@ -4125,6 +4288,34 @@
      "scanned": "26397875",
      "unchecked": 62,
      "url": "https://modlist.org/api/mods/topaz/download?loader=umm&platform=macos&gameVersion=3.4.0"
+    },
+    "1.5.0": {
+     "checked": 1414,
+     "fits": [
+      [
+       132,
+       137
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 84,
+     "url": "https://github.com/PrismMods/Topaz/releases/download/v1.5.0/Topaz.zip"
+    }
+   },
+   "melon": {
+    "1.5.0": {
+     "checked": 1407,
+     "fits": [
+      [
+       132,
+       137
+      ]
+     ],
+     "recommended": "26397875",
+     "scanned": "26397875",
+     "unchecked": 80,
+     "url": "https://github.com/PrismMods/Topaz/releases/download/v1.5.0/ML-Topaz.zip"
     }
    }
   },
