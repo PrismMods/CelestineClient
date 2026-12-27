@@ -26,7 +26,8 @@
       "prerelease": true,
       "url": "https://github.com/PrismMods/Sapphire/releases/download/v1.0.0-a12/Sapphire-1.0.0-a12.zip",
       "v2": false,
-      "version": "1.0.0-a12"
+      "version": "1.0.0-a12",
+      "assetMelon": "^ML-Sapphire-.*\\.zip$"
     },
     {
       "id": "Topaz",
@@ -35,7 +36,8 @@
       "asset": "^Topaz\\.zip$",
       "url": "https://github.com/PrismMods/Topaz/releases/download/v1.4.1/Topaz.zip",
       "urlV2": "https://github.com/PrismMods/Topaz/releases/download/v1.3.6/Topaz.zip",
-      "version": "1.4.1"
+      "version": "1.4.1",
+      "assetMelon": "^ML-Topaz\\.zip$"
     },
     {
       "id": "CamDisplay",
@@ -47,6 +49,18 @@
       "url": "https://github.com/PrismMods/CamDisplay/releases/download/v0.2.0/CamDisplayUmm.zip",
       "v2": false,
       "version": "0.2.0"
+    },
+    {
+      "id": "Stats",
+      "slug": "stats",
+      "summary": "Counts your play and shows it on animated pages",
+      "repo": "PrismMods/Stats",
+      "asset": "^Stats-.*\\.zip$",
+      "assetMelon": "^ML-Stats-.*\\.zip$",
+      "prerelease": true,
+      "url": "https://github.com/PrismMods/Stats/releases/download/v0.1.0/Stats-0.1.0.zip",
+      "v2": false,
+      "version": "0.1.0"
     },
     {
       "id": "Quartz",
