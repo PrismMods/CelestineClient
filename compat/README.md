@@ -24,7 +24,9 @@
 
 ## Check new mod releases
 
-GitHub's daily job only bumps versions in mods.json; a release it added shows no game advice until this has run:
+GitHub's daily job only bumps versions in mods.json; a release it added shows no game advice until this has run.
+`release.sh` runs it with every Celestine Client release and commits `mod-compat.json` if it changed (`--no-compat`
+skips it). Between releases, by hand:
 
     git pull && dotnet build -c Release tools/GameCompat && python3 .github/scripts/update_mods.py compat
 

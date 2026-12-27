@@ -6,6 +6,7 @@
 #   ./release.sh             # bump the last part of the latest release
 #   ./release.sh -n 3.0.1.0  # dry run: check and print the plan, change nothing
 #   ./release.sh --no-wait   # don't wait for the builds
+#   ./release.sh --no-compat # don't check the mods against the game builds
 #
 # Versions have four parts, major.minor.patch.small, and a release raises the first part its biggest change calls for:
 #   major  a huge rework, or an entirely new foundation
@@ -13,7 +14,9 @@
 #   patch  small new features and bug fixes
 #   small  minor bug fixes and small UI changes
 #
-# Sets appVersion, commits and pushes that to main, creates a draft release with notes drafted from the commits since the
+# Checks the mod releases added since the last check against the game builds (compat/README.md) and commits
+# compat/mod-compat.json if that changed it: GitHub can't, because the index of the game's builds is on this computer
+# alone. Then sets appVersion, commits and pushes that to main, creates a draft release with notes drafted from the commits since the
 # last release, then pushes the tag. The tag starts the "Release Celestine Client"
 # workflow, which builds the app and amm and uploads them to the draft.
 # Write the "What's new" section and publish the draft on GitHub when ready.
@@ -29,11 +32,13 @@ ASSETS=(Installer-macos-apple-silicon.zip Installer-macos-intel.zip Installer-li
 
 DRY=false
 WAIT=true
+COMPAT=true
 VERSION=""
 for arg in "$@"; do
     case "$arg" in
         -n|--dry-run) DRY=true ;;
         --no-wait) WAIT=false ;;
+        --no-compat) COMPAT=false ;;
         -h|--help) sed -n '3,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;;
         -*) echo "error: unknown option $arg" >&2; exit 2 ;;
         *) VERSION="$arg" ;;
@@ -112,6 +117,23 @@ if $DRY; then
     echo "--- draft notes ---"
     cat "$NOTES"
     echo "-------------------"
+fi
+
+# --- Mod compat: which game builds each mod release fits. Its own commit, ahead of the release's. ---
+GAME_API="${GAME_API:-$HOME/GameBuilds/game-api.json.gz}"
+if ! $COMPAT; then
+    echo "Not checking the mods against the game builds (--no-compat)."
+elif [ ! -f "$GAME_API" ]; then
+    echo "note: no game index at $GAME_API: the mods are not checked against the game builds." >&2
+else
+    echo "Checking new mod releases against the game builds"
+    run dotnet build -c Release -v quiet --nologo tools/GameCompat ||
+        die "tools/GameCompat didn't build; fix it, or pass --no-compat."
+    run python3 .github/scripts/update_mods.py compat ||
+        die "the mod compat check failed; fix it, or pass --no-compat."
+    if $DRY || ! git diff --quiet -- compat/mod-compat.json; then
+        run git commit -q -m "compat: check new mod releases" -- compat/mod-compat.json
+    fi
 fi
 
 # --- Bump the version the updaters compare (and the workflow checks). ---

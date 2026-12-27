@@ -237,4 +237,40 @@ PATH="$SANDBOX_PATH" HOME="$UH" XDG_CONFIG_HOME="$UH/.config" ZDOTDIR="$UH" AMM_
 [ -L "$UH/.bashrc" ] || fail "uninstall replaced the profile symlink"
 cmp -s "$UH/bashrc.real" "$TMP/bashrc.orig" || fail "symlinked .bashrc not restored"
 
+# release.sh: with the index of the game's builds on this computer, the mod compat check runs first and what it
+# changed is a commit of its own ahead of the release's; without the index or with --no-compat the release goes on
+# without it. gh and dotnet are stubbed and origin is a bare repo here, so nothing leaves this folder.
+bash -n "$ROOT/release.sh"
+R="$TMP/rel"
+mkdir -p "$R/bin" "$R/work/core/lib/src" "$R/work/compat" "$R/work/.github/scripts"
+printf '#!/bin/sh\ncase "$1 $2" in\n"release view") case "$*" in *tagName*) echo v3.0.0.0 ;; *) exit 1 ;; esac ;;\n"repo view") echo PrismMods/CelestineClient ;;\nesac\n' > "$R/bin/gh"
+printf '#!/bin/sh\n' > "$R/bin/dotnet"
+chmod +x "$R/bin/gh" "$R/bin/dotnet"
+cp "$ROOT/release.sh" "$R/work/"
+echo "const appVersion = '3.0.0.0';" > "$R/work/core/lib/src/version.dart"
+echo '{}' > "$R/work/compat/mod-compat.json"
+# Stands in for the scan: counts its runs and writes the same result every time.
+printf 'import os\nopen(os.environ["RAN"], "a").write("ran\\n")\nopen("compat/mod-compat.json", "w").write("{\\"checked\\": 1}\\n")\n' > "$R/work/.github/scripts/update_mods.py"
+touch "$R/index"
+git init -q --bare "$R/origin.git"
+(cd "$R/work" && git init -q -b main && git config user.name t && git config user.email t@example.com &&
+    git config commit.gpgsign false && git add -A && git commit -qm start &&
+    git remote add origin "$R/origin.git" && git push -q origin main)
+release() {
+    (cd "$R/work" && PATH="$R/bin:$PATH" RAN="$R/ran" GAME_API="$1" bash ./release.sh --no-wait "${@:2}" >"$R/out" 2>&1) ||
+        { cat "$R/out" >&2; fail "release.sh ${*:2}"; }
+}
+release "$R/index" 3.0.0.1
+[ "$(git -C "$R/work" log --format=%s -2 | tr '\n' '|')" = "Release v3.0.0.1|compat: check new mod releases|" ] || fail "release.sh: no compat commit ahead of the release's"
+[ "$(git -C "$R/work" show --name-only --format= HEAD~1)" = compat/mod-compat.json ] || fail "release.sh: the compat commit holds more than mod-compat.json"
+release "$R/none" 3.0.0.2
+release "$R/index" --no-compat 3.0.0.3
+[ "$(wc -l < "$R/ran" | tr -d ' ')" = 1 ] || fail "release.sh: the compat check ran without the index or with --no-compat"
+release "$R/index" 3.0.0.4 # the check runs, and changes nothing
+[ "$(wc -l < "$R/ran" | tr -d ' ')" = 2 ] || fail "release.sh: the compat check did not run again"
+[ "$(git -C "$R/work" log --format=%s | grep -c '^compat: ')" = 1 ] || fail "release.sh: a compat commit without a change"
+[ "$(git -C "$R/origin.git" rev-parse main)" = "$(git -C "$R/work" rev-parse HEAD)" ] || fail "release.sh: main not pushed"
+git -C "$R/origin.git" rev-parse -q --verify refs/tags/v3.0.0.4 >/dev/null || fail "release.sh: the tag not pushed"
+[ "$(git -C "$R/work" show origin/main:core/lib/src/version.dart)" = "const appVersion = '3.0.0.4';" ] || fail "release.sh: appVersion"
+
 echo "scripts ok"
