@@ -29,7 +29,7 @@ Download from the [latest release](https://github.com/PrismMods/CelestineClient/
 | Error tracing and recommended actions | ✓ | ? | X | ? | X |
 | Restart the game from the menu | ✓ | X | X | X | X |
 | Workshop levels without Steam | ✓ | X | X | X | X |
-| Native on Apple Silicon | ✓ | Next version | 0.34.0 or later | 5.4.23.6 or later | ✓ |
+| Native on Apple Silicon | ✓ | v0.7.4 or later | v0.34.0 or later | v5.4.23.6 or later | ✓ |
 
 - X: not supported. ?: unconfirmed.
 - Plugin: needs a separate plugin. Some are old: the one that loads UMM mods in BepInEx is from 2019, and the one for MelonLoader mods supports MelonLoader 0.5.7.
