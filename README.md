@@ -19,7 +19,7 @@ Download from the [latest release](https://github.com/PrismMods/CelestineClient/
 | Available to download | macOS, Linux | ✓ | ✓ | ✓ | ✓ |
 | Works with other Unity games | X | ✓ | ✓ | ✓ | ✓ |
 | Loads UMM mods | ✓ | Plugin | ✓ | Plugin | ✓ |
-| Loads MelonLoader mods | ✓ | ✓ | X | Plugin | ✓ |
+| Loads MelonLoader mods | ✓ | ✓ | [MelonCompat](https://github.com/PrismMods/MelonCompat) | Plugin | ✓ |
 | Loads BepInEx plugins | X | X | X | ✓ | ✓ |
 | In-game mod menu | ✓ | Plugin | ✓ | Plugin | ✓ |
 | Turn mods on or off in game | ✓ | X | ✓ | X | ✓ |
