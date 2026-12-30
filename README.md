@@ -6,7 +6,7 @@ Celestine Client is a mod manager for [A Dance of Fire and Ice](https://store.st
 
 **Documentation: [prismmods.github.io/celestine/docs](https://prismmods.github.io/celestine/docs/)**
 
-It works with game versions 2.x and 3.x, on macOS 12 or later (Apple Silicon and Intel) and Linux x64. It is tested mainly on a Mac; Linux has had a first round of testing on Arch Linux. No Windows build is available yet.
+It works with game versions 2.x and 3.x, on macOS 12 or later (Apple Silicon and Intel) and Linux x64. Testing takes place mainly on macOS; on Linux, a first round of testing on Arch Linux is complete. A Windows build is not available yet.
 
 ## Install
 
@@ -32,12 +32,12 @@ Download from the [latest release](https://github.com/PrismMods/CelestineClient/
 | Native on Apple Silicon | ✓ | Next version | 0.34.0 or later | 5.4.23.6 or later | ✓ |
 
 - X: not supported. ?: unconfirmed.
-- Plugin: needs a separate plugin. Some are old: the one that loads UMM mods in BepInEx is from 2019, and the one for MelonLoader mods supports MelonLoader 0.5.7.
+- Plugin: needs a separate plugin. Some are outdated: the plugin that loads UMM mods in BepInEx dates from 2019, and the one for MelonLoader mods supports MelonLoader 0.5.7.
 - Reloading only works for mods that allow it.
 - MelonLoader 0.7.3 has no Apple Silicon build. Its changelog lists support for 0.7.4.
 - NeoUMM's menu lists BepInEx plugins without their settings.
 
-Checked in December 2026 against each project's code, releases and documentation.
+This comparison was checked in December 2026 against each project's code, releases and documentation.
 
 ## Build from Source
 
@@ -46,5 +46,5 @@ See [INFO.md](INFO.md).
 ## Notes
 
 - **Unofficial project.** Celestine Client is not made by or affiliated with 7th Beat Games.
-- **Stability.** Mods and mod loaders may crash the game or make it unstable. After a game update, uninstall the mod loader and reinstall it once your mods support the new version. If you run into problems, try playing without mods, reinstall the mod loader, or contact the mod's developers.
+- **Stability.** Mods and mod loaders may crash the game or make it unstable. After a game update, uninstall the mod loader and reinstall it once your mods support the new version. If a problem occurs, try playing without mods, reinstall the mod loader, or contact the mod's developers.
 - **Major AI use.** AI tools wrote much of this project's code, text and graphics. People direct, review and test the work.
